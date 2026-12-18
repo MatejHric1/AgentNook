@@ -1,0 +1,54 @@
+# AgentBar
+
+Malá aplikácia pre Windows: okno s AI pomocníkmi na programovanie (Claude Code, Codex/ChatGPT, neskôr ďalší), ktoré sedí na lište pri hodinách, dá sa vyvolať skratkou, pripnúť k dolnému okraju alebo odtrhnúť ako samostatné okno. Nie je viazaná na jeden editor – pracuje nad ľubovoľným priečinkom, takže funguje aj popri Visual Studiu Community (to si zmenené súbory načíta samo).
+
+Názov „AgentBar“ je pracovný.
+
+Komunikácia s používateľom: **po slovensky**, jednoducho. Používateľ sa na projekte chce naučiť Rust – pri kóde v Ruste krátko vysvetliť, čo je pre nováčika nové (vlastníctvo, `Result`, async), ale nezahlcovať.
+
+## Stack (rozhodnuté)
+- **Tauri 2** – jadro v **Ruste** (spúšťanie agentov, čítanie ich výstupu, okná, ikona na lište, skratka), vzhľad v **TypeScripte** (HTML/CSS vo WebView2).
+- Zamietnuté: C/C++ (pekné okno by trvalo mesiace), Go + Wails (slabšia podpora okien a lišty), C# (používateľ ho pozná, chce niečo nové).
+
+## Ako sa pripájajú dodávatelia
+- Nepíšeme vlastného agenta. Spúšťame hotové nástroje na pozadí a ich výstup (udalosti v JSON) vykresľujeme. Používa sa tak predplatné používateľa, nie platené kľúče API.
+- Claude Code je nainštalovaný (`claude`), režim bez terminálu: `claude -p --output-format stream-json` (prípadne aj `--input-format stream-json`). Presné prepínače overiť v dokumentácii, nie spamäti.
+- Codex (`codex`) zatiaľ nainštalovaný nie je.
+- **Rozhodnuté: Agent Client Protocol (ACP)** – overené naostro 18. 12. 2026, funguje s predplatným. Rust spúšťa cez `node` oficiálny adaptér `@agentclientprotocol/claude-agent-acp` (je v `node_modules`) a rozpráva sa s ním riadkami JSON-RPC ([src-tauri/src/acp.rs](src-tauri/src/acp.rs)). Pre Codex existuje `@agentclientprotocol/codex-acp` – pôjde tým istým kódom.
+
+- **Karty**: každá karta = priečinok + dodávateľ + vlastný proces agenta, bežia naraz. Rust ich drží v `HashMap` podľa mena karty ([src-tauri/src/lib.rs](src-tauri/src/lib.rs)), okno v poli `tabs` ([src/main.ts](src/main.ts)). Agent sa spúšťa až pri prvom otvorení karty.
+- **Codex**: adaptér je nainštalovaný a zapojený (prepínač pri poli na písanie). Vyžaduje prihlásenie účtom ChatGPT – ak agent vráti chybu -32000, okno ponúkne tlačidlo (ACP metóda `authenticate`). Prihlásenie kľúčom API zámerne neponúkame.
+- Udalosti z Rustu do okna nesú meno karty (`{ tab, message }`), podľa neho sa smerujú.
+- Model, úsilie a režim povolení sú výbery pod poľom na písanie – berú sa z `configOptions` a `modes`, ktoré agent vráti (`session/set_config_option`, `session/set_mode`). Spotreba (kontext, limit predplatného) sa číta z `usage_update` a `quota/status_update`.
+- „Rozhovory ▾“ = `session/list` + `session/load` (agent starý rozhovor prehrá ako bežné udalosti) a nový rozhovor v tej istej karte.
+- Karty, ich posledný rozhovor (`resume`) a nedávne projekty sa pamätajú v `localStorage`; po spustení sa obnovia.
+- Príkazy s lomkou: `/usage`, `/model`, `/new` vybavuje AgentBar sám (fungujú pre každého dodávateľa), ostatné idú agentovi. Ponuka po napísaní „/“ spája vlastné príkazy s tými, čo pošle agent (`available_commands_update`).
+- Riadok nástroja má telo podľa `content` z `tool_call(_update)`: `diff` (zmena súboru, porovnanie riadkov robí `diffLines`) alebo text (výstup príkazu). Úvahy sú zbalené („Premýšľal 3 s“). Zhutnenie rozhovoru chodí ako nástroj s `_meta.claudeCode.toolName = "compact"`.
+- Limity predplatného sa dajú vypýtať hneď požiadavkou `quota/status` (príkaz `quota_status`), netreba čakať na `quota/status_update`.
+- Postavička má nálady (`data-mood` v [src/pet.ts](src/pet.ts)): nervózna po minúte s neprečítanou odpoveďou, smutná po pol hodine bez návštevy.
+- MCP servery, skilly a pluginy si Claude berie z bežných nastavení Claude Code používateľa; AgentBar zatiaľ žiadne vlastné nepridáva (`mcpServers: []`).
+
+## Postavička („pet“)
+- Vlastné malé okienko na paneli úloh ([pet.html](pet.html), [src/pet.ts](src/pet.ts), [src/pet.css](src/pet.css)): ohraničená útulná izba v lofi nálade (okno do noci, lampa, polička), nič z nej nevychádza na zvyšok lišty. Dá sa ťahať myšou.
+- Hlavné okno nie je samostatná aplikácia: nemá rám ani tlačidlo na lište, klikom na izbu z nej „vyrastie“ (Rust ho ukotví nad ňu, `anchor_main`).
+- Izba ukazuje stav ([src/mascot.ts](src/mascot.ts), udalosti `pet-state`, `pet-say`, `pet-seen`): správa sa nesie k počítaču, pri práci postavička píše a bublina hovorí, čo agent robí, odpoveď donesie ako balíček, ktorý ostane ležať s bodkou, kým sa neprečíta.
+- Motívy (Vianoce, Lofi noc, Sakura, Daždivý večer, Vesmír, Bez postavičky) sú celé sady v zozname `THEMES` ([src/mascot.ts](src/mascot.ts)): počasie za oknom a hlášky (`lines`). Vzhľad postavičky a izby je v `pet.css`, farby hlavného okna v `styles.css` – oboje pod `[data-theme="…"]`. Nový motív = riadok v `THEMES` + pravidlá v oboch súboroch.
+- Ponuka „Motív ▾“ v lište má okrem motívov dva prepínače (`localStorage`): `agentbar.festive` = vianočná výzdoba v ktoromkoľvek motíve (`data-festive` v `pet.css`), `agentbar.quiet` = bez hlášok postavičky.
+- Zvieratko (mačka / pes, `agentbar.buddy`) sa prepína v tej istej ponuke; kresba je `BUDDY_ART` a správanie `buddyLife` v [src/pet.ts](src/pet.ts).
+- Ikona pri hodinách má položku „Spúšťať s Windows“ (`tauri-plugin-autostart`); pri vývoji je vypnutá, zmysel má až v zostavenej aplikácii (`npm run tauri build`).
+- Zostavená aplikácia zatiaľ hľadá adaptéry agentov v `node_modules` tohto priečinka (cesta sa zapečie pri preklade, `adapter_path`) a potrebuje nainštalovaný Node – na inom počítači preto ešte nepobeží.
+- Postavy z existujúcich diel (napr. Luffy) nekreslíme; dá sa spraviť vlastná postavička v podobnom duchu.
+- Izbu drží nad panelom úloh vlákno `keep_pet_on_top`: zdvihne ju hneď, keď sa zmení okno vpredu (`GetForegroundWindow`), inak raz za sekundu.
+- Postavička je vlastná kresba (SVG), nie postava z existujúceho anime.
+
+## Postup
+1. Okno + ikona na lište + skratka, jeden agent (Claude Code), jeden priečinok, správy tam a späť.
+2. Pekné vykreslenie: text, volania nástrojov, zmeny súborov, žiadosti o povolenie.
+3. Druhý dodávateľ (Codex) a prepínanie.
+4. Viac rozhovorov / priečinkov naraz, pripnutie k okraju obrazovky.
+
+## Zásady
+- Vždy svetlý aj tmavý režim.
+- Hlavné okno má byť pokojná pracovná aplikácia, nie plagát. Hravosť patrí do sveta postavičky (a dá sa vypnúť).
+- Spustenie pri vývoji: `npm run tauri dev` (Rust je v `%USERPROFILE%\.cargo\bin`, nemusí byť v PATH).
+- Podobné hotové aplikácie existujú (Claude pre počítač, Codex, otvorené projekty na Tauri) – toto je vlastný nástroj a učenie, nie produkt na predaj.

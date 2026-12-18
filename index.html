@@ -1,0 +1,46 @@
+<!doctype html>
+<html lang="sk">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta name="color-scheme" content="light dark" />
+    <link rel="stylesheet" href="/src/styles.css" />
+    <title>AgentBar</title>
+    <script type="module" src="/src/main.ts" defer></script>
+  </head>
+
+  <body>
+    <div id="app" class="app">
+      <header class="bar" data-tauri-drag-region>
+        <div id="tabs" class="tabs" data-tauri-drag-region></div>
+        <button id="add" class="add" type="button" title="Otvoriť ďalší projekt" aria-label="Otvoriť ďalší projekt">+</button>
+        <div class="bar-right">
+          <button id="history" class="icon" type="button" title="Rozhovory v tomto projekte" disabled>Rozhovory ▾</button>
+          <button id="smaller" class="icon" type="button" title="Menšie písmo (Ctrl −)" aria-label="Menšie písmo">A−</button>
+          <button id="bigger" class="icon" type="button" title="Väčšie písmo (Ctrl +)" aria-label="Väčšie písmo">A+</button>
+          <button id="theme" class="icon" type="button" title="Motív: postavička, izba a farby okna">Motív ▾</button>
+          <button id="hide" class="hide" type="button" title="Schovať (Esc)" aria-label="Schovať okno">–</button>
+        </div>
+      </header>
+
+      <div id="menu" class="menu" hidden></div>
+
+      <div id="panes" class="panes" aria-live="polite"></div>
+
+      <form id="composer" class="composer">
+        <div id="settings-panel" class="settings" hidden></div>
+        <div id="slash" class="settings slash" hidden></div>
+        <textarea id="input" rows="1" placeholder="Napíš, čo treba spraviť…  ( / ponúkne príkazy )" disabled></textarea>
+        <div class="composer-row">
+          <div id="status" class="status" data-state="idle">
+            <span class="dot"></span>
+            <span id="status-text">Nepripojené</span>
+          </div>
+          <button id="settings" class="pill" type="button" title="Dodávateľ, model, úsilie a povolenia" disabled>Model</button>
+          <button id="send" type="submit" title="Odoslať (Enter)" disabled>↑</button>
+        </div>
+      </form>
+      <div id="usage" class="usage" title="Zaplnenie kontextu rozhovoru a limit predplatného"></div>
+    </div>
+  </body>
+</html>

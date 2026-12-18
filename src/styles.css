@@ -1,0 +1,1099 @@
+/* Farby sú premenné: svetlý režim je základ, tmavý ich len prepíše. */
+:root {
+  --bg: #faf9f5;
+  --surface: #ffffff;
+  --raised: #f0eee6;
+  --line: #dedcd1;
+  --text: #1f1e1d;
+  --muted: #73726c;
+  --accent: #c96442;
+  --accent-text: #ffffff;
+  --ok: #3f9b62;
+  --warn: #b7791f;
+  --error: #b3261e;
+  --code-bg: #f0eee6;
+
+  --mono: "Cascadia Code", "Cascadia Mono", Consolas, monospace;
+  font-family: "Segoe UI Variable Text", "Segoe UI", system-ui, sans-serif;
+  font-size: 14px;
+  line-height: 1.55;
+  color: var(--text);
+}
+
+@media (prefers-color-scheme: dark) {
+  :root {
+    --bg: #1f1f1e;
+    --surface: #262624;
+    --raised: #30302e;
+    --line: #3e3e3a;
+    --text: #ecebe6;
+    --muted: #a3a29a;
+    --accent: #d97757;
+    --accent-text: #1f1f1e;
+    --ok: #5fb37c;
+    --warn: #e0a458;
+    --error: #f2928b;
+    --code-bg: #171716;
+  }
+}
+
+* {
+  box-sizing: border-box;
+}
+
+html,
+body {
+  height: 100%;
+  margin: 0;
+  background: transparent; /* okno je priehľadné, viditeľná je len karta #app */
+}
+
+body {
+  padding: 12px; /* miesto na tieň karty */
+  overflow: hidden;
+}
+
+/* --- Karta okna a jej plynulé otváranie --- */
+
+.app {
+  height: 100%;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  background: var(--bg);
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  box-shadow: 0 6px 22px rgba(0, 0, 0, 0.35);
+
+  /* Zatvorený stav: neviditeľná, kúsok nižšie a o chlp menšia – ako keby vychádzala z izby dole. */
+  opacity: 0;
+  transform: translateY(18px) scale(0.97);
+  transform-origin: 15% 100%;
+  transition:
+    opacity 180ms ease-in,
+    transform 180ms ease-in;
+}
+
+.app.open {
+  opacity: 1;
+  transform: none;
+  transition:
+    opacity 200ms ease-out,
+    transform 260ms cubic-bezier(0.2, 0.9, 0.25, 1);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .app,
+  .app.open {
+    transition: opacity 120ms;
+    transform: none;
+  }
+}
+
+/* --- Spoločné --- */
+
+button,
+select,
+textarea {
+  font: inherit;
+  color: inherit;
+}
+
+button {
+  border: 1px solid var(--line);
+  background: var(--surface);
+  border-radius: 7px;
+  padding: 5px 12px;
+  cursor: pointer;
+}
+
+button:hover:not(:disabled) {
+  background: var(--raised);
+}
+
+button:disabled {
+  opacity: 0.45;
+  cursor: default;
+}
+
+button:focus-visible,
+select:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 1px;
+}
+
+button.primary {
+  background: var(--accent);
+  border-color: var(--accent);
+  color: var(--accent-text);
+}
+
+/* --- Horná lišta (dá sa za ňu ťahať) --- */
+
+.bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 8px 10px 8px 12px;
+  border-bottom: 1px solid var(--line);
+  user-select: none;
+}
+
+/* Karty projektov. Keď sa nezmestia, dajú sa posúvať kolieskom. */
+.tabs {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  gap: 4px;
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+
+.tab {
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  max-width: 170px;
+  border-color: transparent;
+  background: transparent;
+  color: var(--muted);
+  padding: 3px 6px 3px 9px;
+}
+
+/* Bodka pred menom: stav agenta v karte. */
+.tab::before {
+  content: "";
+  flex: none;
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--line);
+}
+.tab[data-state="ready"]::before {
+  background: var(--ok);
+}
+.tab[data-state="busy"]::before {
+  background: var(--warn);
+  animation: pulse 1.2s ease-in-out infinite;
+}
+.tab[data-state="error"]::before {
+  background: var(--error);
+}
+/* Neprečítaná odpoveď alebo žiadosť o povolenie. */
+.tab[data-unread]::before {
+  background: var(--accent);
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent) 30%, transparent);
+}
+
+.tab[data-active] {
+  background: var(--surface);
+  border-color: var(--line);
+  color: var(--text);
+}
+
+.tab-name {
+  font-weight: 600;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.tab-close {
+  flex: none;
+  width: 16px;
+  line-height: 16px;
+  border-radius: 4px;
+  text-align: center;
+  color: var(--muted);
+  opacity: 0;
+}
+.tab:hover .tab-close,
+.tab[data-active] .tab-close {
+  opacity: 1;
+}
+.tab-close:hover {
+  background: var(--raised);
+  color: var(--text);
+}
+
+.add {
+  flex: none;
+  border-color: transparent;
+  background: transparent;
+  color: var(--muted);
+  padding: 0 9px;
+  font-size: 17px;
+  line-height: 1.5;
+}
+
+.icon {
+  flex: none;
+  border-color: transparent;
+  background: transparent;
+  color: var(--muted);
+  padding: 2px 7px;
+  font-size: 12px;
+  white-space: nowrap;
+}
+
+/* Ponuka rozhovorov: vysunie sa pod hornou lištou vpravo. */
+.app {
+  position: relative;
+}
+
+.menu {
+  position: absolute;
+  top: 44px;
+  right: 10px;
+  z-index: 5;
+  width: min(340px, calc(100% - 20px));
+  max-height: 60%;
+  overflow-y: auto;
+  padding: 5px;
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.35);
+  scrollbar-width: thin;
+}
+
+.menu[hidden] {
+  display: none;
+}
+
+.menu-item {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: 12px;
+  width: 100%;
+  border: 0;
+  background: transparent;
+  text-align: left;
+  padding: 6px 9px;
+}
+
+.menu-item span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.menu-item small {
+  flex: none;
+  color: var(--muted);
+}
+
+/* Tlačidlo s názvom modelu – otvára panel nastavení. */
+.pill {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  border-radius: 999px;
+  background: var(--raised);
+  border-color: transparent;
+  color: var(--text);
+  font-size: 12px;
+  padding: 4px 12px;
+}
+
+.pill::after {
+  content: " ▴";
+  color: var(--muted);
+}
+
+/* Panel nastavení: vysunie sa nad pole na písanie. */
+.composer {
+  position: relative;
+}
+
+.settings {
+  position: absolute;
+  left: 0;
+  bottom: calc(100% + 8px);
+  z-index: 5;
+  width: min(360px, 100%);
+  max-height: min(520px, 70vh);
+  overflow-y: auto;
+  padding: 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  box-shadow: 0 10px 28px rgba(0, 0, 0, 0.4);
+  scrollbar-width: thin;
+  animation: pop 140ms ease-out;
+}
+
+.settings[hidden] {
+  display: none;
+}
+
+@keyframes pop {
+  from {
+    opacity: 0;
+    transform: translateY(6px);
+  }
+}
+
+.settings section {
+  flex: none; /* oddiely sa nestláčajú; keď je ich veľa, roluje celý panel */
+}
+
+.settings h4 {
+  display: flex;
+  justify-content: space-between;
+  margin: 0 0 6px;
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: var(--muted);
+}
+
+.settings output {
+  color: var(--text);
+  text-transform: none;
+  letter-spacing: 0;
+  font-size: 12.5px;
+}
+
+/* Voľby vedľa seba (dodávateľ) alebo pod sebou (modely, povolenia). */
+.settings .row {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 6px;
+}
+.settings .row h4 {
+  grid-column: 1 / -1;
+  margin-bottom: 0;
+}
+
+.settings .list {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+.settings .list:has(.choice:nth-of-type(7)) {
+  max-height: 190px;
+  overflow-y: auto;
+  scrollbar-width: thin;
+}
+
+.choice {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: 10px;
+  text-align: left;
+  border-color: transparent;
+  background: transparent;
+  padding: 5px 9px;
+}
+
+.choice small {
+  color: var(--muted);
+  font-size: 11.5px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.choice[data-on] {
+  background: color-mix(in srgb, var(--accent) 16%, transparent);
+  border-color: color-mix(in srgb, var(--accent) 55%, transparent);
+}
+
+.row .choice {
+  justify-content: center;
+  border-color: var(--line);
+}
+
+/* Posuvník úsilia: vyplnená časť v hlavnej farbe, veľký okrúhly úchyt. */
+.settings input[type="range"] {
+  appearance: none;
+  width: 100%;
+  height: 22px;
+  margin: 0;
+  border-radius: 999px;
+  background: linear-gradient(to right, var(--accent) var(--fill, 0%), var(--raised) var(--fill, 0%));
+  cursor: pointer;
+}
+
+.settings input[type="range"]::-webkit-slider-thumb {
+  appearance: none;
+  width: 26px;
+  height: 26px;
+  border-radius: 50%;
+  background: #fff;
+  border: 1px solid var(--line);
+  box-shadow: 0 1px 4px rgba(0, 0, 0, 0.4);
+}
+
+.settings input[type="range"]:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+
+.slider-ends {
+  display: flex;
+  justify-content: space-between;
+  margin-top: 4px;
+  color: var(--muted);
+  font-size: 11px;
+}
+
+/* Spotreba: drobný riadok pod poľom na písanie. */
+.usage {
+  min-height: 16px;
+  margin: -8px 16px 8px;
+  text-align: right;
+  color: var(--muted);
+  font-size: 11.5px;
+}
+
+.options .theme {
+  max-width: 120px;
+}
+
+.panes {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+}
+
+.provider {
+  max-width: 150px;
+}
+
+.bar-right {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.theme {
+  font-size: 12px;
+  color: var(--muted);
+  background: transparent;
+  border: 1px solid transparent;
+  border-radius: 7px;
+  padding: 3px 4px;
+}
+
+.theme:hover {
+  border-color: var(--line);
+}
+
+.theme option {
+  background: var(--surface);
+  color: var(--text);
+}
+
+.hide {
+  border-color: transparent;
+  background: transparent;
+  color: var(--muted);
+  padding: 0 9px;
+  font-size: 16px;
+  line-height: 1.5;
+}
+
+/* --- Rozhovor --- */
+
+.messages[hidden] {
+  display: none;
+}
+
+.messages {
+  flex: 1;
+  min-width: 0;
+  overflow-y: auto;
+  padding: 16px 18px 10px;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  scrollbar-width: thin;
+  scrollbar-color: var(--line) transparent;
+}
+
+.msg {
+  overflow-wrap: anywhere;
+  user-select: text;
+}
+
+/* Správa používateľa: rámček cez celú šírku. */
+.msg.user {
+  white-space: pre-wrap;
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: 9px;
+  padding: 8px 12px;
+  margin: 6px 0 2px;
+}
+
+/* Kroky agenta (text, úvahy, nástroje) majú vľavo bodku – tvoria zvislú časovú os. */
+.msg.agent,
+.msg.thought,
+.tool {
+  position: relative;
+  padding-left: 20px;
+}
+
+.msg.agent::before,
+.msg.thought::before,
+.tool::before {
+  content: "";
+  position: absolute;
+  left: 3px;
+  top: 0.55em;
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--muted);
+}
+
+.msg.thought {
+  color: var(--muted);
+}
+
+.msg.thought summary {
+  list-style: none;
+  cursor: pointer;
+  width: fit-content;
+}
+
+.msg.thought summary::-webkit-details-marker {
+  display: none;
+}
+
+.msg.thought summary:hover {
+  color: var(--text);
+}
+
+.msg.thought > div {
+  white-space: pre-wrap;
+  font-style: italic;
+  margin-top: 4px;
+}
+
+.msg.thought::before {
+  background: transparent;
+  border: 1.5px solid var(--muted);
+}
+
+.msg.note {
+  align-self: center;
+  color: var(--muted);
+  font-size: 12px;
+  text-align: center;
+}
+
+.msg.error {
+  color: var(--error);
+  border: 1px solid currentColor;
+  border-radius: 8px;
+  padding: 7px 11px;
+  white-space: pre-wrap;
+}
+
+/* Formátovaný text odpovede. */
+.msg.agent > :first-child {
+  margin-top: 0;
+}
+.msg.agent > :last-child {
+  margin-bottom: 0;
+}
+.msg.agent p,
+.msg.agent ul,
+.msg.agent ol,
+.msg.agent pre,
+.msg.agent blockquote,
+.msg.agent table {
+  margin: 0.55em 0;
+}
+.msg.agent h1,
+.msg.agent h2,
+.msg.agent h3,
+.msg.agent h4 {
+  font-size: 1em;
+  font-weight: 700;
+  margin: 1em 0 0.3em;
+}
+.msg.agent ul,
+.msg.agent ol {
+  padding-left: 1.4em;
+}
+.msg.agent li {
+  margin: 0.2em 0;
+}
+.msg.agent code {
+  font-family: var(--mono);
+  font-size: 0.9em;
+  background: var(--code-bg);
+  border: 1px solid var(--line);
+  border-radius: 4px;
+  padding: 0.05em 0.35em;
+}
+.msg.agent pre {
+  background: var(--code-bg);
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  padding: 9px 11px;
+  overflow-x: auto;
+}
+.msg.agent pre code {
+  background: none;
+  border: 0;
+  padding: 0;
+}
+.msg.agent blockquote {
+  border-left: 3px solid var(--line);
+  padding-left: 11px;
+  color: var(--muted);
+}
+.msg.agent a {
+  color: var(--accent);
+}
+.msg.agent table {
+  border-collapse: collapse;
+  font-size: 0.95em;
+}
+.msg.agent th,
+.msg.agent td {
+  border: 1px solid var(--line);
+  padding: 3px 8px;
+  text-align: left;
+}
+.msg.agent hr {
+  border: 0;
+  border-top: 1px solid var(--line);
+}
+
+/* Volanie nástroja: bodka, tučný názov, tlmený popis. */
+.tool-head {
+  display: flex;
+  align-items: baseline;
+  gap: 7px;
+  overflow-wrap: anywhere;
+}
+
+.tool[data-has-body] .tool-head {
+  cursor: pointer;
+}
+
+.tool-head b {
+  font-weight: 600;
+  flex: none;
+}
+
+.tool-head > span {
+  color: var(--muted);
+  font-family: var(--mono);
+  font-size: 12.5px;
+}
+
+/* Počty zmien za názvom súboru: +3 −1 */
+.tool-head i {
+  flex: none;
+  display: flex;
+  gap: 6px;
+  margin-left: auto;
+  font-style: normal;
+  font-family: var(--mono);
+  font-size: 12px;
+}
+
+.tool-head i [data-sign="+"] {
+  color: var(--ok);
+}
+
+.tool-head i [data-sign="-"] {
+  color: var(--error);
+}
+
+/* Telo nástroja: zmena súboru alebo výstup príkazu. */
+.tool-body {
+  display: none;
+}
+
+.tool[data-has-body]:not([data-closed]) .tool-body {
+  display: block;
+  margin-top: 6px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: var(--code-bg);
+  max-height: 260px;
+  overflow: auto;
+  scrollbar-width: thin;
+  scrollbar-color: var(--line) transparent;
+  font-family: var(--mono);
+  font-size: 12.5px;
+  line-height: 1.5;
+  user-select: text;
+}
+
+.tool-body pre {
+  margin: 0;
+  padding: 6px 10px;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  font: inherit;
+  color: var(--muted);
+}
+
+.diff > div {
+  padding: 0 10px 0 24px;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  position: relative;
+}
+
+.diff > div::before {
+  content: attr(data-sign);
+  position: absolute;
+  left: 9px;
+  color: var(--muted);
+}
+
+.diff > [data-sign="+"] {
+  background: color-mix(in srgb, var(--ok) 20%, transparent);
+}
+
+.diff > [data-sign="-"] {
+  background: color-mix(in srgb, var(--error) 18%, transparent);
+}
+
+.diff small {
+  display: block;
+  padding: 2px 10px;
+  color: var(--muted);
+}
+
+/* Dlhý príkaz do terminálu skrátime na dva riadky; celý je v bubline po nabehnutí myšou. */
+.tool[data-kind="execute"] .tool-head > span {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  line-clamp: 2;
+  overflow: hidden;
+  background: var(--code-bg);
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  padding: 1px 7px;
+}
+
+.tool[data-status="in_progress"]::before,
+.tool[data-status="pending"]::before {
+  background: var(--warn);
+  animation: pulse 1.2s ease-in-out infinite;
+}
+
+.tool[data-status="completed"]::before {
+  background: var(--ok);
+}
+
+.tool[data-status="failed"]::before {
+  background: var(--error);
+}
+
+/* Nedávny projekt na úvodnej obrazovke. */
+.empty .wide {
+  min-width: 220px;
+  font-weight: 600;
+}
+
+.empty {
+  margin: auto;
+  text-align: center;
+  color: var(--muted);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 12px;
+}
+
+/* Žiadosť o povolenie. */
+.permission {
+  border: 1px solid var(--warn);
+  border-radius: 9px;
+  background: var(--surface);
+  padding: 10px 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.permission-title {
+  font-weight: 600;
+}
+
+.permission-what {
+  font-family: var(--mono);
+  font-size: 12.5px;
+  overflow-wrap: anywhere;
+}
+
+.permission-options {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.permission[data-done] {
+  border-color: var(--line);
+  color: var(--muted);
+}
+
+/* --- Písanie správy: zaoblené pole, pod ním stav a tlačidlo so šípkou --- */
+
+.composer {
+  margin: 4px 12px 10px;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: var(--surface);
+  transition: border-color 120ms;
+}
+
+.composer:focus-within {
+  border-color: var(--accent);
+}
+
+textarea {
+  display: block;
+  width: 100%;
+  background: transparent;
+  border: 0;
+  outline: 0;
+  padding: 11px 13px 4px;
+  resize: none;
+  max-height: 220px;
+}
+
+textarea::placeholder {
+  color: var(--muted);
+}
+
+.composer-row {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 4px 7px 7px 13px;
+  color: var(--muted);
+  font-size: 12px;
+}
+
+.status {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  white-space: nowrap;
+}
+
+.hint {
+  margin-left: auto;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.dot {
+  flex: none;
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--line);
+}
+
+.status[data-state="ready"] .dot {
+  background: var(--ok);
+}
+
+.status[data-state="busy"] .dot {
+  background: var(--warn);
+  animation: pulse 1.2s ease-in-out infinite;
+}
+
+.status[data-state="error"] .dot {
+  background: var(--error);
+}
+
+#send {
+  flex: none;
+  margin-left: auto;
+  width: 30px;
+  height: 30px;
+  padding: 0;
+  border-radius: 8px;
+  background: var(--accent);
+  border-color: var(--accent);
+  color: var(--accent-text);
+  font-size: 16px;
+  font-weight: 700;
+  line-height: 1;
+}
+
+#send:hover:not(:disabled) {
+  background: var(--accent);
+  filter: brightness(1.08);
+}
+
+#send[data-mode="stop"] {
+  font-size: 11px;
+}
+
+@keyframes pulse {
+  50% {
+    opacity: 0.3;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .dot,
+  .tab::before,
+  .tool::before {
+    animation: none !important;
+  }
+}
+
+/* --- Ponuka príkazov s lomkou a karta spotreby (/usage) --- */
+
+.slash {
+  gap: 2px;
+  padding: 6px;
+  width: min(460px, 100%);
+}
+
+.card {
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: var(--surface);
+  padding: 12px 14px;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.card-title {
+  font-weight: 600;
+}
+
+.card small {
+  color: var(--muted);
+  font-size: 11.5px;
+}
+
+.usage-row {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.usage-row > div:first-child {
+  display: flex;
+  justify-content: space-between;
+}
+
+.bar-track {
+  height: 7px;
+  border-radius: 999px;
+  background: linear-gradient(to right, var(--accent) var(--fill, 0%), var(--raised) var(--fill, 0%));
+}
+
+.bar-track[data-high] {
+  background: linear-gradient(to right, var(--error) var(--fill, 0%), var(--raised) var(--fill, 0%));
+}
+
+.slash .choice span {
+  flex: none;
+  white-space: nowrap;
+  font-family: var(--mono);
+  font-size: 12.5px;
+}
+
+.slash .choice small {
+  min-width: 0;
+}
+
+/* --- Motívy: jemne prifarbia aj hlavné okno (svetlý aj tmavý režim) --- */
+/* Mení sa len odtieň pozadia, liniek a farba zvýraznenia – okno ostáva pokojné. */
+
+:root[data-theme="xmas"] {
+  --accent: #b8463c;
+  --bg: #fbf8f5;
+  --raised: #f3ebe6;
+  --line: #e4d7d0;
+  --code-bg: #f3ebe6;
+}
+:root[data-theme="sakura"] {
+  --accent: #b8456f;
+  --bg: #fcf6f8;
+  --raised: #f6e9ee;
+  --line: #ead6de;
+  --code-bg: #f6e9ee;
+}
+:root[data-theme="rain"] {
+  --accent: #3a68ad;
+  --bg: #f5f7fa;
+  --raised: #e8edf4;
+  --line: #d4dbe6;
+  --code-bg: #e8edf4;
+}
+:root[data-theme="space"] {
+  --accent: #6450c4;
+  --bg: #f7f6fc;
+  --raised: #ebe8f7;
+  --line: #dad5ee;
+  --code-bg: #ebe8f7;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root[data-theme="xmas"] {
+    --accent: #e57a68;
+    --bg: #211c1b;
+    --surface: #2a2423;
+    --raised: #352d2b;
+    --line: #473b38;
+    --code-bg: #181413;
+  }
+  :root[data-theme="sakura"] {
+    --accent: #ec8fb0;
+    --bg: #221b1f;
+    --surface: #2b2227;
+    --raised: #372b32;
+    --line: #4a3944;
+    --code-bg: #191317;
+  }
+  :root[data-theme="rain"] {
+    --accent: #7faaf0;
+    --bg: #1a1e24;
+    --surface: #21262e;
+    --raised: #2a313b;
+    --line: #3a4350;
+    --code-bg: #13161b;
+  }
+  :root[data-theme="space"] {
+    --accent: #a898f7;
+    --bg: #1a1826;
+    --surface: #221f33;
+    --raised: #2c2842;
+    --line: #3d3859;
+    --code-bg: #12101c;
+  }
+}
+
+/* Slabá žiara vo farbe motívu pri hornom okraji okna. */
+:root[data-theme]:not([data-theme="calm"]) .app {
+  background-image: radial-gradient(130% 55% at 50% 0, color-mix(in srgb, var(--accent) 11%, transparent), transparent 70%);
+}
+
+.menu hr {
+  border: 0;
+  border-top: 1px solid var(--line);
+  margin: 4px 6px;
+}

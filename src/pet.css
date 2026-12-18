@@ -1,0 +1,786 @@
+/* Svet postavičky: malá útulná izba večer. Rozmery scény sú pre výšku 62 bodov (pet.ts ju zmenší). */
+
+:root {
+  --skin: #ffe1cf;
+  --hair: #8f7ad6;
+  --eye: #3b2a66;
+  --outfit: #4fa3a0;
+  --trim: #3d8582;
+  --legs: #6a6390;
+  --wood: #b98a5e;
+  --lid: #cfd4dc;
+  --wall-top: #2a2238;
+  --wall-bottom: #40304a;
+  --floor: #6e4c3c;
+  --lamp: #ffcf7a;
+  --sky-top: #0e1a3c;
+  --sky-bottom: #2a4580;
+  --frame: #c9a27a;
+  --moon: #fff4c9;
+}
+
+/* --- Motívy: každý prefarbí postavičku, izbu aj výhľad z okna --- */
+
+:root[data-theme="xmas"] {
+  --outfit: #d6453d;
+  --trim: #ffffff;
+}
+
+/* Sakura: ružové vlasy s kvetom, vonku podvečer padajú lupienky. */
+:root[data-theme="sakura"] {
+  --hair: #f29dbd;
+  --eye: #7a2f55;
+  --outfit: #fbf3ea;
+  --trim: #e58aa8;
+  --legs: #9a7590;
+  --wood: #c99a78;
+  --wall-top: #4b2f47;
+  --wall-bottom: #7c4c64;
+  --floor: #8a5a4a;
+  --lamp: #ffd9a8;
+  --sky-top: #f29a8e;
+  --sky-bottom: #fcdcc4;
+  --frame: #e9c9b0;
+  --moon: #fff6e0;
+}
+
+/* Daždivý večer: mačacie uši, žltá pršiplášťová bunda, za oknom leje. */
+:root[data-theme="rain"] {
+  --hair: #5b7fd1;
+  --eye: #1f2f66;
+  --outfit: #f2c94c;
+  --trim: #d6a528;
+  --legs: #4a5578;
+  --wood: #8f7a66;
+  --wall-top: #1b2530;
+  --wall-bottom: #2d3d50;
+  --floor: #474d59;
+  --lamp: #ffd28a;
+  --sky-top: #232c39;
+  --sky-bottom: #4c5d74;
+  --frame: #9aa7b5;
+}
+
+/* Vesmír: skafander s prilbou, v okne hviezdy a planéta. */
+:root[data-theme="space"] {
+  --hair: #58d0c4;
+  --eye: #12404a;
+  --outfit: #eef1f6;
+  --trim: #f08a4b;
+  --legs: #8a92a6;
+  --wood: #7d86a0;
+  --lid: #dfe5f0;
+  --wall-top: #131129;
+  --wall-bottom: #251e4a;
+  --floor: #3b3566;
+  --lamp: #9fd8ff;
+  --sky-top: #04030d;
+  --sky-bottom: #1b1242;
+  --frame: #8f95ad;
+}
+
+html,
+body {
+  margin: 0;
+  height: 100%;
+  overflow: hidden;
+  background: transparent;
+  user-select: none;
+}
+
+/* Izba je ohraničené okienko, z ktorého nič nevyjde von. */
+.world {
+  position: fixed;
+  inset: 2px;
+  border: 1px solid rgba(255, 220, 180, 0.35);
+  border-radius: 10px;
+  background: linear-gradient(var(--wall-top), var(--wall-bottom));
+  overflow: hidden;
+  cursor: pointer;
+}
+
+.strip {
+  position: absolute;
+  left: 0;
+  bottom: 0;
+}
+
+.strip svg {
+  display: block;
+  width: 100%;
+  overflow: visible;
+}
+
+/* Drevená podlaha. */
+.ground {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  height: 4px;
+  background: var(--floor);
+  border-top: 1px solid rgba(255, 255, 255, 0.12);
+}
+
+/* --- Zariadenie izby --- */
+
+/* Okno do noci. Na Vianoce za ním sneží. */
+.window {
+  position: absolute;
+  left: 36%;
+  bottom: 17px;
+  width: 78px;
+  height: 36px;
+  border: 3px solid var(--frame);
+  border-radius: 4px;
+  background: linear-gradient(var(--sky-top), var(--sky-bottom));
+  overflow: hidden;
+  box-shadow: 0 0 14px rgba(120, 160, 255, 0.25);
+}
+.window .bar-v,
+.window .bar-h {
+  position: absolute;
+  background: var(--frame);
+  z-index: 1;
+}
+.window .bar-v {
+  left: calc(50% - 1px);
+  top: 0;
+  width: 2px;
+  height: 100%;
+}
+.window .bar-h {
+  top: calc(50% - 1px);
+  left: 0;
+  height: 2px;
+  width: 100%;
+}
+.moon {
+  position: absolute;
+  right: 9px;
+  top: 4px;
+  width: 9px;
+  height: 9px;
+  border-radius: 50%;
+  background: var(--moon);
+  box-shadow: 0 0 6px var(--moon);
+}
+/* Za dažďa mesiac nevidno; vo vesmíre je namiesto neho planéta s prstencom. */
+:root[data-theme="rain"] .moon {
+  display: none;
+}
+:root[data-theme="space"] .moon {
+  right: 13px;
+  top: 6px;
+  width: 12px;
+  height: 12px;
+  background: linear-gradient(160deg, #f6bd86, #c5654c);
+  box-shadow: none;
+}
+:root[data-theme="space"] .moon::after {
+  content: "";
+  position: absolute;
+  left: -5px;
+  right: -5px;
+  top: 4px;
+  height: 3px;
+  border: 1px solid #ffe2b8;
+  border-radius: 50%;
+  transform: rotate(-18deg);
+}
+
+.shelf {
+  position: absolute;
+  left: 63%;
+  bottom: 27px;
+  width: 58px;
+}
+
+.plant {
+  position: absolute;
+  right: 8px;
+  bottom: 5px;
+  width: 20px;
+}
+
+/* Svetielka pod stropom – len na Vianoce. */
+.lights {
+  display: none;
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: 2px;
+  height: 6px;
+  background:
+    radial-gradient(circle, #f6cf5a 2px, transparent 2.6px) 0 1px / 44px 6px,
+    radial-gradient(circle, #e8574e 2px, transparent 2.6px) 11px 2px / 44px 6px,
+    radial-gradient(circle, #7fc8f0 2px, transparent 2.6px) 22px 1px / 44px 6px,
+    radial-gradient(circle, #8fd39a 2px, transparent 2.6px) 33px 2px / 44px 6px;
+  animation: twinkle 1.6s ease-in-out infinite;
+}
+:root[data-festive] .lights {
+  display: block;
+}
+
+/* --- Stolík s notebookom a lampou --- */
+
+.desk {
+  position: absolute;
+  left: 30px; /* sedí s DESK_LEFT v pet.ts */
+  bottom: 3px;
+  width: 67px;
+  z-index: 2;
+}
+
+.wood {
+  fill: var(--wood);
+}
+.lid {
+  fill: var(--lid);
+}
+.lid-logo {
+  fill: var(--hair);
+}
+.shade {
+  fill: var(--lamp);
+}
+#lamp-light stop {
+  stop-color: var(--lamp);
+}
+/* Svetlo lampy: tlmené, keď sa nič nedeje, jasné pri práci. */
+.glow {
+  opacity: 0.22;
+  transition: opacity 400ms;
+}
+.strip:is([data-state="fetch"], [data-state="typing"]) .glow {
+  opacity: 0.6;
+}
+.mug rect {
+  fill: #f4f1ea;
+}
+.mug path {
+  stroke: #f4f1ea;
+}
+.steam {
+  animation: steam 2s ease-in-out infinite;
+}
+.bulb {
+  animation: twinkle 1.2s steps(2) infinite;
+}
+.bulb:nth-of-type(2) {
+  animation-delay: -0.4s;
+}
+.bulb:nth-of-type(3) {
+  animation-delay: -0.8s;
+}
+
+.hand {
+  display: none;
+}
+.strip[data-state="typing"] .hand {
+  display: inline;
+  animation: tap 0.22s ease-in-out infinite alternate;
+}
+.strip[data-state="typing"] .hand-r {
+  animation-delay: -0.11s;
+}
+.strip[data-state="typing"] .lid-logo {
+  animation: twinkle 0.9s steps(2) infinite;
+}
+
+/* --- Postavička --- */
+
+.hero {
+  position: absolute;
+  bottom: 4px;
+  width: 36px;
+  z-index: 1;
+  transition:
+    left 0ms linear,
+    bottom 150ms ease-out;
+}
+.strip[data-state="typing"] .hero {
+  bottom: 11px;
+}
+
+.hero-body {
+  transform-origin: 50% 100%;
+  animation: breathe 2.6s ease-in-out infinite;
+}
+.hero[data-moving] .hero-body {
+  animation: hop 0.32s ease-in-out infinite;
+}
+.strip[data-state="typing"] .hero-body {
+  animation: nod 0.44s ease-in-out infinite;
+}
+.strip[data-state="arrived"] .hero-body {
+  animation: cheer 0.4s ease-in-out infinite;
+}
+
+.skin,
+.hand {
+  fill: var(--skin);
+}
+.hair {
+  fill: var(--hair);
+}
+.eye {
+  fill: var(--eye);
+}
+.outfit,
+.arm {
+  fill: var(--outfit);
+}
+.trim {
+  fill: var(--trim);
+}
+.leg {
+  fill: var(--legs);
+}
+.blush {
+  fill: #ff8fa3;
+  opacity: 0.6;
+}
+.mouth {
+  fill: none;
+  stroke: #a3504f;
+  stroke-width: 1.6;
+  stroke-linecap: round;
+}
+
+/* --- Nálady: nervózna klope nohou, smutná zvesí hlavu --- */
+
+.mouth-flat,
+.mouth-sad,
+.brow,
+.tear {
+  display: none;
+}
+.brow {
+  fill: none;
+  stroke: var(--eye);
+  stroke-width: 1.6;
+  stroke-linecap: round;
+}
+.tear {
+  fill: #8fd0ff;
+}
+
+.strip[data-mood="nervous"] :is(.mouth-flat, .brow),
+.strip[data-mood="sad"] :is(.mouth-sad, .tear) {
+  display: inline;
+}
+.strip:is([data-mood="nervous"], [data-mood="sad"]) .mouth-happy {
+  display: none;
+}
+
+.strip[data-mood="nervous"] .hero:not([data-moving]) .leg-r {
+  transform-box: fill-box;
+  transform-origin: 50% 0;
+  animation: foot 0.26s ease-in-out infinite alternate;
+}
+.strip[data-mood="nervous"] .hero:not([data-moving]) .hero-body {
+  animation: fidget 1.1s ease-in-out infinite;
+}
+
+.strip[data-mood="sad"] .hero-body {
+  transform: rotate(5deg) translateY(1px);
+  animation: sigh 4s ease-in-out infinite;
+}
+.strip[data-mood="sad"] .eyes {
+  animation: none;
+  transform: scaleY(0.6);
+}
+.strip[data-mood="sad"] .tear {
+  animation: tear 2.4s ease-in infinite;
+}
+/* Smutnej izbe aj lampa svieti slabšie. */
+.strip[data-mood="sad"] .glow {
+  opacity: 0.08;
+}
+
+@keyframes foot {
+  to {
+    transform: rotate(-28deg);
+  }
+}
+@keyframes fidget {
+  25% {
+    transform: rotate(-2deg);
+  }
+  75% {
+    transform: rotate(2deg);
+  }
+}
+@keyframes sigh {
+  50% {
+    transform: rotate(5deg) translateY(2px) scaleY(0.97);
+  }
+}
+@keyframes tear {
+  0% {
+    transform: translateY(0);
+    opacity: 0;
+  }
+  20% {
+    opacity: 1;
+  }
+  100% {
+    transform: translateY(9px);
+    opacity: 0;
+  }
+}
+
+.eyes {
+  transform-box: fill-box;
+  transform-origin: center;
+  animation: blink 4.2s infinite;
+}
+
+.hero[data-moving] .leg-l {
+  animation: step 0.32s ease-in-out infinite;
+}
+.hero[data-moving] .leg-r {
+  animation: step 0.32s ease-in-out infinite -0.16s;
+}
+
+.hat,
+.scarf,
+.tree,
+.phones,
+.flower,
+.ears,
+.helmet {
+  display: none;
+}
+.flower {
+  fill: #fff0f5;
+}
+/* Každý motív má svoj doplnok: slúchadlá, kvet, mačacie uši, prilbu. */
+:root[data-theme="mascot"] .phones,
+:root[data-theme="sakura"] .flower,
+:root[data-theme="rain"] .ears,
+:root[data-theme="space"] .helmet {
+  display: inline;
+}
+:root:is([data-theme="rain"], [data-theme="space"]) .ahoge {
+  display: none;
+}
+.scarf {
+  fill: #3f8f63;
+}
+:root[data-festive] :is(.hat, .scarf, .tree) {
+  display: inline;
+}
+/* Pod čiapku sa iné doplnky nezmestia. */
+:root[data-festive] :is(.ahoge, .mug, .phones, .flower, .ears, .helmet) {
+  display: none;
+}
+
+/* Náklad nesie na hlave. */
+.cargo {
+  display: none;
+  transform: translate(32px, -3px);
+}
+:root[data-festive] .cargo {
+  transform: translate(32px, -10px);
+}
+.strip[data-carry] .cargo {
+  display: inline;
+}
+.cargo-gift,
+:root[data-festive] .cargo-letter {
+  display: none;
+}
+:root[data-festive] .cargo-gift {
+  display: inline;
+}
+
+/* --- Doručený balíček, bodka „neprečítané“ a bublina --- */
+
+.parcel {
+  position: absolute;
+  bottom: 6px;
+  width: 20px;
+  display: none;
+}
+/* Balíček leží, kým sa odpoveď neprečíta. Kým ho postavička ešte nesie, neukazujeme ho. */
+.strip[data-state="arrived"] .parcel,
+.strip[data-unread]:not([data-carry]) .parcel {
+  display: block;
+}
+.strip[data-state="arrived"] .parcel {
+  animation: drop 0.5s cubic-bezier(0.3, 1.6, 0.6, 1);
+}
+.parcel .cargo-letter,
+.parcel .cargo-gift {
+  transform: translateY(2px);
+}
+.badge {
+  display: none;
+  position: absolute;
+  right: -3px;
+  top: 3px;
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: #ff5a5a;
+  border: 1.5px solid #fff;
+  animation: pulse 1.4s ease-in-out infinite;
+}
+.strip[data-unread] .badge {
+  display: block;
+}
+
+.bubble {
+  position: absolute;
+  top: 3px;
+  padding: 1px 7px;
+  border-radius: 8px 8px 8px 2px;
+  background: #fff8ec;
+  color: #3a2c3f;
+  font: 600 10.5px/1.4 "Segoe UI Variable Text", "Segoe UI", system-ui, sans-serif;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  box-shadow: 0 1px 4px rgba(0, 0, 0, 0.4);
+  opacity: 0;
+  transform: translateY(4px) scale(0.9);
+  transform-origin: 0 100%;
+  transition:
+    opacity 160ms,
+    transform 160ms,
+    left 120ms linear;
+  z-index: 3;
+}
+/* Bublina naľavo od postavičky má „chvostík“ na opačnej strane. */
+.bubble[data-left] {
+  border-radius: 8px 8px 2px 8px;
+  transform-origin: 100% 100%;
+}
+.bubble[data-show] {
+  opacity: 1;
+  transform: none;
+}
+
+/* --- Sneh za oknom --- */
+
+.snowbox {
+  position: absolute;
+  inset: 0;
+}
+/* Čiastočka počasia. Veľkosť, rýchlosť a oneskorenie jej nastaví pet.ts cez premenné. */
+.snowbox i {
+  position: absolute;
+  top: -8px;
+  width: var(--size);
+  height: var(--size);
+  border-radius: 50%;
+  background: #fff;
+  opacity: 0;
+  animation:
+    fall var(--fall) linear var(--delay) infinite,
+    sway var(--sway) ease-in-out var(--delay) infinite alternate;
+}
+.snowbox[data-weather="petals"] i {
+  background: #ffc4d8;
+  border-radius: 70% 0 70% 0;
+}
+/* Dážď: tenké šikmé čiarky, padajú rýchlo a rovno. */
+.snowbox[data-weather="rain"] i {
+  width: 1px;
+  border-radius: 1px;
+  background: #c3d6f0;
+  rotate: 10deg;
+  animation: fall var(--fall) linear var(--delay) infinite;
+}
+/* Hviezdy nepadajú, len blikajú na mieste. */
+.snowbox[data-weather="stars"] i {
+  top: var(--top);
+  opacity: var(--alpha);
+  animation: twinkle var(--fall) ease-in-out var(--delay) infinite;
+}
+
+/* --- Pohyby --- */
+
+@keyframes breathe {
+  50% {
+    transform: scaleY(0.975);
+  }
+}
+@keyframes hop {
+  50% {
+    transform: translateY(-3px) rotate(-3deg);
+  }
+}
+@keyframes nod {
+  50% {
+    transform: translateY(1px);
+  }
+}
+@keyframes cheer {
+  50% {
+    transform: translateY(-5px);
+  }
+}
+@keyframes step {
+  50% {
+    transform: translateY(-4px);
+  }
+}
+@keyframes blink {
+  0%,
+  94%,
+  100% {
+    transform: scaleY(1);
+  }
+  97% {
+    transform: scaleY(0.1);
+  }
+}
+@keyframes tap {
+  to {
+    transform: translateY(-3px);
+  }
+}
+@keyframes steam {
+  50% {
+    transform: translateY(-2px);
+    opacity: 0.4;
+  }
+}
+@keyframes twinkle {
+  50% {
+    opacity: 0.4;
+  }
+}
+@keyframes pulse {
+  50% {
+    transform: scale(1.35);
+  }
+}
+@keyframes drop {
+  from {
+    transform: translateY(-26px) scale(0.6);
+  }
+}
+@keyframes fall {
+  0% {
+    translate: 0 0;
+    opacity: 0;
+  }
+  15% {
+    opacity: var(--alpha, 0.8);
+  }
+  100% {
+    translate: 0 50px;
+    opacity: var(--alpha, 0.8);
+  }
+}
+@keyframes sway {
+  from {
+    transform: translateX(-3px);
+  }
+  to {
+    transform: translateX(3px);
+  }
+}
+
+/* Kto má v systéme vypnuté animácie, dostane pokojnú izbu bez pohybu. */
+@media (prefers-reduced-motion: reduce) {
+  .snowbox {
+    display: none;
+  }
+  .strip *,
+  .strip {
+    animation: none !important;
+  }
+}
+
+/* --- Zvieratko (mačka alebo pes) --- */
+
+.buddy {
+  --fur: #f0a55e;
+  --fur-light: #fff1dc;
+  --fur-dark: #c47a3a;
+  position: absolute;
+  bottom: 4px;
+  width: 26px;
+  z-index: 1;
+  transition: left 0ms linear;
+}
+.buddy[data-kind="dog"] {
+  --fur: #c9966a;
+  --fur-light: #f8e8d2;
+  --fur-dark: #8a5a3c;
+}
+.buddy svg {
+  transform-origin: 50% 100%;
+  animation: breathe 3s ease-in-out infinite;
+}
+/* Kreslené hlavou doľava; doprava sa otočí zrkadlovo. */
+.buddy[data-right] {
+  transform: scaleX(-1);
+}
+.buddy[data-moving] svg {
+  animation: hop 0.3s ease-in-out infinite;
+}
+.buddy[data-moving] .b-paw {
+  animation: step 0.3s ease-in-out infinite;
+}
+.buddy[data-moving] .b-paw-2 {
+  animation-delay: -0.15s;
+}
+.b-eyes {
+  fill: #2f2430;
+}
+.b-closed {
+  display: none;
+  fill: none;
+  stroke: #2f2430;
+  stroke-width: 1.2;
+  stroke-linecap: round;
+}
+.b-tail {
+  transform-box: fill-box;
+  transform-origin: 0 100%;
+  animation: wag 2.4s ease-in-out infinite alternate;
+}
+.buddy[data-kind="dog"] .b-tail {
+  animation-duration: 0.35s;
+}
+/* Spí: zavreté oči, pritisnuté k zemi, pomalý dych. */
+.buddy[data-sleep] .b-eyes,
+.buddy[data-sleep] .b-tongue {
+  display: none;
+}
+.buddy[data-sleep] .b-closed {
+  display: inline;
+}
+.buddy[data-sleep] svg {
+  animation: nap 3.4s ease-in-out infinite;
+}
+.buddy[data-sleep] .b-tail {
+  animation: none;
+}
+/* Balíček je tu – raduje sa s postavičkou. */
+.strip[data-state="arrived"] .buddy svg {
+  animation: cheer 0.4s ease-in-out infinite -0.2s;
+}
+@keyframes wag {
+  from {
+    transform: rotate(-10deg);
+  }
+  to {
+    transform: rotate(12deg);
+  }
+}
+@keyframes nap {
+  0%,
+  100% {
+    transform: scaleY(0.86);
+  }
+  50% {
+    transform: scaleY(0.9);
+  }
+}
