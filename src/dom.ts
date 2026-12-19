@@ -14,6 +14,7 @@ export const slashEl = document.querySelector<HTMLElement>("#slash")!;
 export const usageEl = document.querySelector<HTMLElement>("#usage")!;
 export const historyBtn = document.querySelector<HTMLButtonElement>("#history")!;
 export const themeBtn = document.querySelector<HTMLButtonElement>("#theme")!;
+export const helpBtn = document.querySelector<HTMLButtonElement>("#help")!;
 export const menuEl = document.querySelector<HTMLElement>("#menu")!;
 export const composer = document.querySelector<HTMLFormElement>("#composer")!;
 export const input = document.querySelector<HTMLTextAreaElement>("#input")!;

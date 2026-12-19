@@ -4,7 +4,7 @@
 
 import { invoke } from "@tauri-apps/api/core";
 import { getCurrentWindow } from "@tauri-apps/api/window";
-import { addBtn, composer, historyBtn, menuEl, panesEl, settingsBtn, settingsPanel, themeBtn } from "./dom";
+import { addBtn, composer, helpBtn, historyBtn, menuEl, panesEl, settingsBtn, settingsPanel, themeBtn } from "./dom";
 import { openHistory } from "./history";
 import { closeMenu } from "./menu";
 import { sendPrompt, stopPrompt } from "./prompt";
@@ -18,6 +18,7 @@ import "./events";
 import "./commands";
 import "./window";
 import "./update";
+import "./help";
 import "./themes";
 
 // --- Zapojenie ---
@@ -42,7 +43,7 @@ historyBtn.addEventListener("click", () => void openHistory());
 // Klik mimo ponuky ju zavrie.
 document.addEventListener("mousedown", (event) => {
   const target = event.target as Node;
-  const onButton = historyBtn.contains(target) || addBtn.contains(target) || themeBtn.contains(target);
+  const onButton = historyBtn.contains(target) || addBtn.contains(target) || themeBtn.contains(target) || helpBtn.contains(target);
   if (!menuEl.hidden && !menuEl.contains(target) && !onButton) closeMenu();
 });
 
