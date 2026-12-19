@@ -366,6 +366,20 @@ fn toggle_window(app: &AppHandle, hide_only_if_focused: bool) {
 /// Šírka malého sveta postavičky v bodoch. Vysoký je presne ako panel úloh.
 const PET_WIDTH: f64 = 340.0;
 
+/// Zmení šírku izby (v bodoch, ako ich vidí stránka). Výška ostáva – tá je podľa panela úloh.
+/// Ak je hlavné okno otvorené, hneď ho k izbe znova prirovná.
+#[tauri::command]
+fn resize_pet(app: AppHandle, width: f64) -> Result<(), String> {
+    let pet = app.get_webview_window("pet").ok_or("Okno postavičky neexistuje.")?;
+    let scale = pet.scale_factor().map_err(|e| e.to_string())?;
+    let height = pet.outer_size().map_err(|e| e.to_string())?.height;
+    // `clamp` udrží číslo v rozumných medziach, nech sa izba nedá omylom zmenšiť na nič.
+    let width = (width.clamp(140.0, 900.0) * scale) as u32;
+    pet.set_size(PhysicalSize::new(width, height)).map_err(|e| e.to_string())?;
+    anchor_main(&app);
+    Ok(())
+}
+
 /// Položí svet postavičky na panel úloh hlavného monitora (vpravo od stredu).
 /// Okno sa tu neukazuje – ukáže si ho samo (pet.ts), keď vie, kam ho používateľ odtiahol.
 fn place_pet(app: &AppHandle) -> tauri::Result<()> {
@@ -573,11 +587,22 @@ pub fn run() {
             Ok(())
         })
         // Krížik okno len skryje; aplikácia žije ďalej pri hodinách.
-        .on_window_event(|window, event| {
-            if let WindowEvent::CloseRequested { api, .. } = event {
+        .on_window_event(|window, event| match event {
+            WindowEvent::CloseRequested { api, .. } => {
                 api.prevent_close();
                 let _ = window.hide();
             }
+            // Keď izbu potiahneš inam, otvorené hlavné okno ide s ňou.
+            WindowEvent::Moved(_) if window.label() == "pet" => {
+                let app = window.app_handle();
+                let open = app
+                    .get_webview_window("main")
+                    .is_some_and(|main| main.is_visible().unwrap_or(false));
+                if open {
+                    anchor_main(app);
+                }
+            }
+            _ => {}
         })
         .invoke_handler(tauri::generate_handler![
             open_tab,
@@ -594,6 +619,7 @@ pub fn run() {
             cancel_prompt,
             respond_permission,
             toggle_main,
+            resize_pet,
             check_update,
             install_update,
             settings::load_settings,

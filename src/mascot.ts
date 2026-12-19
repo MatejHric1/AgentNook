@@ -154,6 +154,15 @@ export function setBuddy(kind: Buddy) {
   void emit("pet-theme", currentTheme().id);
 }
 
+/** Šírka izby na paneli úloh (v bodoch). Menšia sa hodí, keď je na lište veľa ikon. */
+export const PET_SIZES = { 200: "malá", 340: "stredná", 480: "veľká" } as const;
+export const PET_WIDTH_KEY = "agentbar.pet.width";
+export const currentPetWidth = () => Number(localStorage.getItem(PET_WIDTH_KEY)) || 340;
+export function setPetWidth(width: number) {
+  remember(PET_WIDTH_KEY, String(width));
+  void emit("pet-size", width);
+}
+
 /** Nastaví farby hlavného okna podľa motívu – CSS si ich vyberie podľa data-theme. */
 export function applyTheme() {
   document.documentElement.dataset.theme = currentTheme().id;

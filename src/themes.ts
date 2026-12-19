@@ -1,6 +1,7 @@
 // Ponuka „Motív“.
 
 import { applyTheme, BUDDIES, type Buddy, currentBuddy, currentTheme, FESTIVE_KEY, isFestive, isQuiet, QUIET_KEY, setBuddy, setFlag, setTheme, THEMES } from "./mascot";
+import { currentPetWidth, PET_SIZES, setPetWidth } from "./mascot";
 import { menuEl, themeBtn } from "./dom";
 import { closeMenu, menuItem } from "./menu";
 import { addMessage } from "./messages";
@@ -26,6 +27,10 @@ export function openThemes() {
   menuEl.append(document.createElement("hr"));
   menuItem("Vianočná výzdoba", isFestive() ? "zapnutá" : "vypnutá", () => setFlag(FESTIVE_KEY, !isFestive()));
   menuItem("Hlášky postavičky", isQuiet() ? "vypnuté" : "zapnuté", () => setFlag(QUIET_KEY, !isQuiet()));
+  menuEl.append(document.createElement("hr"));
+  for (const [width, name] of Object.entries(PET_SIZES)) {
+    menuItem(`Izba: ${name}`, Number(width) === currentPetWidth() ? "✓" : "", () => setPetWidth(Number(width)));
+  }
   menuEl.append(document.createElement("hr"));
   for (const [kind, name] of Object.entries(BUDDIES) as [Buddy, string][]) {
     menuItem(kind ? `Zvieratko: ${name}` : "Bez zvieratka", kind === currentBuddy() ? "✓" : "", () => setBuddy(kind));

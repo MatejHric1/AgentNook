@@ -7,6 +7,7 @@ import { listen } from "@tauri-apps/api/event";
 import { PhysicalPosition } from "@tauri-apps/api/dpi";
 import { getCurrentWindow } from "@tauri-apps/api/window";
 import { remember, restoreSettings } from "./store";
+import { currentPetWidth } from "./mascot";
 import { currentBuddy, currentTheme, isFestive, isQuiet, THEMES, type Lines, type MascotState, type Theme, type Weather } from "./mascot";
 
 const DESIGN_HEIGHT = 62;
@@ -479,6 +480,13 @@ void petWindow.onMoved(({ payload }) => {
 async function start() {
   // Po preinštalovaní môže byť pamäť okna prázdna – doplníme ju zo súboru a načítame sa znova.
   if (await restoreSettings()) return location.reload();
+  // Rozmery scény sa rátajú hneď pri načítaní stránky. Ak má byť izba inak široká,
+  // najprv zmeníme okno a stránku načítame znova (okno je zatiaľ neviditeľné).
+  if (Math.abs(window.innerWidth - currentPetWidth()) > 2 && sessionStorage.getItem("resized") !== String(currentPetWidth())) {
+    sessionStorage.setItem("resized", String(currentPetWidth())); // poistka proti načítavaniu dookola
+    await invoke("resize_pet", { width: currentPetWidth() });
+    return location.reload();
+  }
   const saved = localStorage.getItem(POSITION_KEY);
   if (saved) {
     const { x, y } = JSON.parse(saved) as { x: number; y: number };
@@ -496,6 +504,12 @@ void listen<MascotState>("pet-state", ({ payload }) => {
 });
 // Na skúšanie: vynúti náladu (o chvíľu ju prepíše bežné pravidlo).
 void listen<Mood>("pet-mood", ({ payload }) => setMood(payload));
+// Zmena veľkosti izby v ponuke „Motív“: zmeníme okno a scénu postavíme nanovo.
+void listen<number>("pet-size", async ({ payload }) => {
+  sessionStorage.setItem("resized", String(payload));
+  await invoke("resize_pet", { width: payload });
+  location.reload();
+});
 void listen<string>("pet-theme", ({ payload }) => applyTheme(payload));
 void listen<{ text: string; sticky: boolean }>("pet-say", ({ payload }) => say(payload.text, payload.sticky));
 void listen("pet-seen", () => {
