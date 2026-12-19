@@ -15,6 +15,7 @@ use tauri::menu::{CheckMenuItem, Menu, MenuItem};
 use tauri::tray::{MouseButton, MouseButtonState, TrayIconBuilder, TrayIconEvent};
 use tauri::{AppHandle, Emitter, Manager, State, WindowEvent};
 use tauri_plugin_autostart::ManagerExt;
+use tauri_plugin_updater::UpdaterExt;
 use tauri_plugin_global_shortcut::{Code, GlobalShortcutExt, Modifiers, Shortcut, ShortcutState};
 
 use acp::{AUTH_REQUIRED, Agent};
@@ -428,6 +429,33 @@ fn foreground_window() -> isize {
     }
 }
 
+/// Pozrie na GitHub, či nevyšla novšia verzia. Vráti jej číslo, alebo nič.
+/// Pri vývoji sa nepýta – vývojová verzia sa neaktualizuje.
+#[tauri::command]
+async fn check_update(app: AppHandle) -> Result<Option<String>, String> {
+    if cfg!(debug_assertions) {
+        return Ok(None);
+    }
+    let updater = app.updater().map_err(|e| e.to_string())?;
+    let update = updater.check().await.map_err(|e| e.to_string())?;
+    // `Option::map` = ak aktualizácia je, vyber z nej číslo verzie; ak nie je, ostane `None`.
+    Ok(update.map(|update| update.version))
+}
+
+/// Stiahne novú verziu, overí jej podpis, nainštaluje ju a spustí AgentBar znova.
+#[tauri::command]
+async fn install_update(app: AppHandle) -> Result<(), String> {
+    let updater = app.updater().map_err(|e| e.to_string())?;
+    let Some(update) = updater.check().await.map_err(|e| e.to_string())? else {
+        return Ok(()); // medzitým už nie je čo inštalovať
+    };
+    update
+        .download_and_install(|_stiahnute, _celkom| {}, || {})
+        .await
+        .map_err(|e| e.to_string())?;
+    app.restart()
+}
+
 /// Kliknutie na svet postavičky: ukáže alebo skryje hlavné okno.
 #[tauri::command]
 fn toggle_main(app: AppHandle) {
@@ -517,6 +545,7 @@ pub fn run() {
             show_window(app);
         }))
         .plugin(tauri_plugin_dialog::init())
+        .plugin(tauri_plugin_updater::Builder::new().build())
         .plugin(tauri_plugin_autostart::init(
             tauri_plugin_autostart::MacosLauncher::LaunchAgent,
             None,
@@ -550,6 +579,8 @@ pub fn run() {
             cancel_prompt,
             respond_permission,
             toggle_main,
+            check_update,
+            install_update,
             setup::setup_status,
             setup::install_node,
             setup::install_agents

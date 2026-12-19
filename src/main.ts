@@ -1183,6 +1183,7 @@ const LOCAL_COMMANDS: SlashCommand[] = [
   { name: "usage", description: "Spotreba: kontext rozhovoru a limity predplatného" },
   { name: "model", description: "Vybrať model, úsilie a povolenia (alebo rovno: /model sonnet)" },
   { name: "new", description: "Začať nový rozhovor v tomto projekte" },
+  { name: "update", description: "Pozrieť, či nevyšla novšia verzia AgentBaru" },
   { name: "setup", description: "Skontrolovať a doinštalovať, čo AgentBar potrebuje" },
 ];
 
@@ -1279,6 +1280,9 @@ function runLocalCommand(tab: Tab, text: string): boolean {
   const [command, ...rest] = text.slice(1).split(/\s+/);
   const arg = rest.join(" ").toLowerCase();
   switch (command.toLowerCase()) {
+    case "update":
+      void checkUpdate(tab);
+      return true;
     case "setup":
       append(tab, setupCard());
       tab.pane.scrollTop = tab.pane.scrollHeight;
@@ -1583,6 +1587,38 @@ void listen<{ tab: string; agent: number }>("acp-closed", ({ payload }) => {
   again.addEventListener("click", () => void startTab(tab));
   append(tab, again);
 });
+
+// --- Aktualizácie ---
+// Po spustení sa AgentBar pozrie, či na GitHube nevyšla novšia verzia. Ak áno, hore sa ukáže
+// tlačidlo; kliknutím sa stiahne, nainštaluje a AgentBar sa spustí znova.
+
+const updateBtn = document.querySelector<HTMLButtonElement>("#update")!;
+
+/** `tab` = pýta sa používateľ príkazom /update, tak mu odpovieme aj vtedy, keď nič nové nie je. */
+async function checkUpdate(tab?: Tab) {
+  try {
+    const version = await invoke<string | null>("check_update");
+    updateBtn.hidden = !version;
+    updateBtn.textContent = `Aktualizovať na ${version}`;
+    if (tab) addMessage(tab, "note", version ? `Je tu verzia ${version} – tlačidlo je hore v lište.` : "Máš najnovšiu verziu.");
+  } catch (error) {
+    // Bez internetu alebo bez vydanej verzie sa nič nedeje; chybu ukážeme len na vyžiadanie.
+    if (tab) addMessage(tab, "note", `Aktualizácie sa nepodarilo overiť: ${String(error)}`);
+  }
+}
+
+updateBtn.addEventListener("click", async () => {
+  updateBtn.disabled = true;
+  updateBtn.textContent = "Sťahujem aktualizáciu…";
+  try {
+    await invoke("install_update"); // po úspechu sa AgentBar sám spustí znova
+  } catch (error) {
+    updateBtn.disabled = false;
+    updateBtn.textContent = "Aktualizácia zlyhala – skúsiť znova";
+    updateBtn.title = String(error);
+  }
+});
+void checkUpdate();
 
 // --- Ponuka „Motív“: sada (postavička, izba, farby okna) a dva prepínače ---
 

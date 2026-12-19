@@ -1143,3 +1143,10 @@ textarea::placeholder {
   font-family: var(--mono);
   font-size: 12px;
 }
+
+/* Tlačidlo „Aktualizovať na …“ – ukáže sa, len keď je nová verzia. */
+.icon.update {
+  color: var(--accent);
+  border-color: color-mix(in srgb, var(--accent) 55%, transparent);
+  white-space: nowrap;
+}
