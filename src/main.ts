@@ -13,6 +13,7 @@ import { marked } from "marked";
 import {
   applyTheme,
   BUDDIES,
+  type Buddy,
   currentBuddy,
   currentTheme,
   FESTIVE_KEY,
@@ -20,8 +21,8 @@ import {
   isQuiet,
   markSeen,
   mascotSay,
-  nextBuddy,
   QUIET_KEY,
+  setBuddy,
   setFlag,
   setMascot,
   setTheme,
@@ -761,8 +762,113 @@ function openProjects() {
   menuItem("Iný priečinok…", "", () => void addTab());
 }
 
+// --- Sprievodca inštaláciou ---
+// AgentBar potrebuje Node.js a v ňom bežiacich agentov. Čo chýba, vie doinštalovať sám.
+
+interface SetupStatus {
+  /** Verzia Node.js, alebo null, ak nie je nainštalovaný. */
+  node: string | null;
+  agents: boolean;
+}
+
+// Kým sa stav nezistí, predpokladáme, že je všetko v poriadku.
+let setup: SetupStatus = { node: "?", agents: true };
+const setupReady = () => !!setup.node && setup.agents;
+/** Riadok, kam sa práve vypisuje priebeh inštalácie (len jeden naraz). */
+let setupLog: HTMLElement | null = null;
+void listen<string>("setup-log", ({ payload }) => {
+  if (setupLog) setupLog.textContent = payload.slice(0, 160);
+});
+
+/** Karta so stavom a tlačidlami. `onReady` sa zavolá, keď je všetko nainštalované. */
+function setupCard(onReady?: () => void): HTMLElement {
+  const card = document.createElement("div");
+  card.className = "card setup";
+  let running = false;
+
+  const run = async (command: string, log: HTMLElement) => {
+    running = true;
+    render();
+    setupLog = log;
+    let failed = "";
+    try {
+      await invoke(command);
+    } catch (error) {
+      failed = String(error);
+    }
+    setupLog = null;
+    running = false;
+    setup = await invoke<SetupStatus>("setup_status");
+    render();
+    if (failed) card.querySelector(".setup-log")!.textContent = failed;
+    else if (setupReady()) onReady?.();
+  };
+
+  const render = () => {
+    const title = document.createElement("div");
+    title.className = "card-title";
+    title.textContent = setupReady() ? "Všetko potrebné je nainštalované" : "Ešte treba doinštalovať";
+    const log = document.createElement("small");
+    log.className = "setup-log";
+    log.textContent = running ? "Pracujem… môže to trvať pár minút." : "";
+
+    const row = (name: string, state: string, ok: boolean, button: string, command: string, enabled = true) => {
+      const line = document.createElement("div");
+      line.className = "setup-row";
+      line.toggleAttribute("data-ok", ok);
+      const text = document.createElement("div");
+      const strong = document.createElement("b");
+      strong.textContent = name;
+      const small = document.createElement("small");
+      small.textContent = state;
+      text.append(strong, small);
+      const btn = document.createElement("button");
+      btn.type = "button";
+      btn.textContent = button;
+      if (!ok) btn.className = "primary";
+      btn.disabled = running || !enabled;
+      btn.addEventListener("click", () => void run(command, log));
+      line.append(text, btn);
+      return line;
+    };
+
+    card.replaceChildren(
+      title,
+      row(
+        "Node.js",
+        setup.node ? `nainštalovaný (${setup.node})` : "chýba – v ňom agenti bežia. Windows sa opýta na povolenie.",
+        !!setup.node,
+        setup.node ? "Nainštalovať znova" : "Nainštalovať",
+        "install_node",
+      ),
+      row(
+        "Agenti Claude Code a Codex",
+        setup.agents ? "nainštalovaní" : "chýbajú – stiahne sa niekoľko sto MB",
+        setup.agents,
+        setup.agents ? "Stiahnuť znova" : "Stiahnuť",
+        "install_agents",
+        !!setup.node,
+      ),
+      log,
+    );
+  };
+  render();
+  return card;
+}
+
 /** Obrazovka „žiadna karta“: rovno ponúkne naposledy použité projekty. */
 function renderEmpty() {
+  if (!setupReady()) {
+    // Prvé spustenie: najprv doinštalovať, čo chýba; potom sa ukáže bežná obrazovka.
+    showEmpty(emptyEl, "Vitaj v AgentBare. Než začneme, treba pár vecí pripraviť – stačí klikať zhora nadol.");
+    emptyEl.firstElementChild!.append(
+      setupCard(() => {
+        renderEmpty();
+        if (tabs[0]) activate(tabs[0]);
+      }),
+    );
+    return;
+  }
   const recent = recentProjects().slice(0, 5);
   showEmpty(
     emptyEl,
@@ -1077,6 +1183,7 @@ const LOCAL_COMMANDS: SlashCommand[] = [
   { name: "usage", description: "Spotreba: kontext rozhovoru a limity predplatného" },
   { name: "model", description: "Vybrať model, úsilie a povolenia (alebo rovno: /model sonnet)" },
   { name: "new", description: "Začať nový rozhovor v tomto projekte" },
+  { name: "setup", description: "Skontrolovať a doinštalovať, čo AgentBar potrebuje" },
 ];
 
 const METER_NAMES: Record<string, string> = {
@@ -1172,6 +1279,10 @@ function runLocalCommand(tab: Tab, text: string): boolean {
   const [command, ...rest] = text.slice(1).split(/\s+/);
   const arg = rest.join(" ").toLowerCase();
   switch (command.toLowerCase()) {
+    case "setup":
+      append(tab, setupCard());
+      tab.pane.scrollTop = tab.pane.scrollHeight;
+      return true;
     case "usage":
       void showUsage(tab);
       return true;
@@ -1480,11 +1591,23 @@ function openThemes() {
   menuEl.replaceChildren();
   menuEl.hidden = false;
   const now = currentTheme().id;
-  for (const t of THEMES) menuItem(t.name, t.id === now ? "✓" : "", () => setTheme(t.id));
+  for (const t of THEMES) {
+    // Bez postavičky nie je na čo kliknúť, tak rovno povieme, ako sa okno otvára.
+    const hint = t.id === "calm" ? "okno potom: Ctrl+Alt+A" : "";
+    menuItem(t.name, t.id === now ? "✓" : hint, () => {
+      setTheme(t.id);
+      if (t.id === "calm" && active) {
+        addMessage(active, "note", "Postavička je schovaná. Okno otvoríš skratkou Ctrl+Alt+A alebo ikonou pri hodinách; vrátiš ju v ponuke Motív.");
+      }
+    });
+  }
   menuEl.append(document.createElement("hr"));
   menuItem("Vianočná výzdoba", isFestive() ? "zapnutá" : "vypnutá", () => setFlag(FESTIVE_KEY, !isFestive()));
   menuItem("Hlášky postavičky", isQuiet() ? "vypnuté" : "zapnuté", () => setFlag(QUIET_KEY, !isQuiet()));
-  menuItem("Zvieratko", BUDDIES[currentBuddy()], nextBuddy);
+  menuEl.append(document.createElement("hr"));
+  for (const [kind, name] of Object.entries(BUDDIES) as [Buddy, string][]) {
+    menuItem(kind ? `Zvieratko: ${name}` : "Bez zvieratka", kind === currentBuddy() ? "✓" : "", () => setBuddy(kind));
+  }
 }
 
 applyTheme();
@@ -1507,4 +1630,19 @@ try {
 for (const { id, cwd, provider, resume } of saved) {
   createTab(id, cwd, provider in PROVIDERS ? provider : "claude").resume = resume ?? null;
 }
-activate(tabs.find((t) => t.id === localStorage.getItem(ACTIVE_KEY)) ?? tabs[0] ?? null);
+// Najprv zistíme, či je nainštalované všetko potrebné. Ak nie, namiesto kariet sa ukáže sprievodca.
+void (async () => {
+  try {
+    setup = await invoke<SetupStatus>("setup_status");
+  } catch {
+    // Stav sa nepodarilo zistiť – skúsime bežať normálne, chyba sa ukáže pri spustení agenta.
+  }
+  if (setupReady()) {
+    activate(tabs.find((t) => t.id === localStorage.getItem(ACTIVE_KEY)) ?? tabs[0] ?? null);
+    return;
+  }
+  renderEmpty();
+  activate(null);
+  // Okno je inak schované; pri prvom spustení ho ukážeme, nech je jasné, čo robiť.
+  if (!(await getCurrentWindow().isVisible())) void invoke("toggle_main");
+})();

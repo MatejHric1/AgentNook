@@ -195,13 +195,16 @@ strip.innerHTML = `
   <div class="shelf">${SHELF}</div>
   <div class="plant">${PLANT}</div>
   <div class="desk">${DESK}</div>
+  <div class="bed"></div>
   <div class="buddy" hidden></div>
+  <div class="bed-front"></div>
   <div class="hero"><div class="hero-body">${HERO}</div></div>
   <div class="parcel"><svg viewBox="-16 -22 32 34">${CARGO}</svg><b class="badge"></b></div>`;
 
 const hero = strip.querySelector<HTMLElement>(".hero")!;
 const buddy = strip.querySelector<HTMLElement>(".buddy")!;
 const BUDDY_W = 26;
+const BED_W = 36;
 const parcel = strip.querySelector<HTMLElement>(".parcel")!;
 const snowbox = strip.querySelector<HTMLElement>(".snowbox")!;
 
@@ -218,6 +221,7 @@ const DESK_X = DESK_LEFT + (DESK_W - HERO_W) / 2;
 const ZONE_FROM = DESK_LEFT + DESK_W + 6;
 const ZONE_TO = width - HERO_W - 34;
 const DROP_X = width * 0.5;
+const BED_X = width - 30 - BED_W; // pelech stojí vpravo, hneď pri kvetináči
 
 let theme: Theme = currentTheme();
 /** Poradie zmeny stavu – rozbehnutý dej podľa neho zistí, že ho medzitým nahradil iný. */
@@ -319,6 +323,8 @@ async function run(state: MascotState) {
       delete hero.dataset.moving;
       strip.removeAttribute("data-carry");
       strip.dataset.state = "arrived";
+      buddy.removeAttribute("data-sleep"); // balíček zobudí aj zvieratko
+      awakeUntil = Date.now() + 20_000;
       parcel.style.left = `${DROP_X + HERO_W + 2}px`;
       say(line("delivered"), true);
       await sleep(2800);
@@ -398,39 +404,33 @@ function buildWeather(kind: Weather) {
 }
 
 // --- Zvieratko ---
-// Žije si vlastným životom: motá sa okolo postavičky, pri práci si ľahne k stolíku a spí,
-// a keď príde balíček, zaraduje sa s ňou (to robí CSS podľa stavu izby).
+// Býva v pelechu pri kvetináči: väčšinu času spí (pri práci vždy, nech neruší),
+// občas sa zobudí a pozerá, a keď príde balíček, zaraduje sa (to robí CSS podľa stavu izby).
 
 function buildBuddy() {
   const kind = currentBuddy();
   if (buddy.dataset.kind === kind) return;
   buddy.dataset.kind = kind;
-  buddy.innerHTML = kind ? BUDDY_ART[kind] : "";
+  buddy.innerHTML = kind ? `${BUDDY_ART[kind]}<div class="zzz"><i>z</i><i>z</i><i>z</i></div>` : "";
   buddy.hidden = !kind;
-  buddy.style.left = `${random(ZONE_FROM, ZONE_TO)}px`;
+  strip.toggleAttribute("data-buddy", !!kind); // s ním sa ukáže aj pelech
+  buddy.removeAttribute("data-sleep");
+  buddy.style.left = `${BED_X + (BED_W - BUDDY_W) / 2}px`;
 }
 
+/** Do kedy je zvieratko hore (inak spí). */
+let awakeUntil = 0;
+
 async function buddyLife() {
+  for (const bed of strip.querySelectorAll<HTMLElement>(".bed, .bed-front")) bed.style.left = `${BED_X}px`;
   for (;;) {
-    await sleep(random(1200, 4200));
+    await sleep(1500);
     if (buddy.hidden) continue;
-    const working = () => strip.dataset.state === "typing";
-    // Pri práci ide spať vedľa stolíka, inak sa drží kúsok od postavičky.
-    const side = Math.random() < 0.5 ? -1 : 1;
-    const near = hero.offsetLeft + (side < 0 ? -BUDDY_W - random(2, 26) : HERO_W + random(2, 26));
-    const target = working() ? DESK_LEFT + DESK_W + 3 : Math.min(Math.max(near, ZONE_FROM), width - BUDDY_W - 32);
-    const distance = target - buddy.offsetLeft;
-    if (Math.abs(distance) > 4) {
-      buddy.removeAttribute("data-sleep");
-      buddy.toggleAttribute("data-right", distance > 0);
-      const ms = (Math.abs(distance) / 42) * 1000;
-      buddy.dataset.moving = "";
-      buddy.style.transitionDuration = `${ms}ms`;
-      buddy.style.left = `${target}px`;
-      await sleep(ms);
-      delete buddy.dataset.moving;
-    }
-    buddy.toggleAttribute("data-sleep", working());
+    const state = strip.dataset.state;
+    const working = state === "typing" || state === "fetch";
+    if (state === "arrived") awakeUntil = Date.now() + 20_000; // balíček ho zobudí
+    else if (!working && Date.now() > awakeUntil && Math.random() < 0.03) awakeUntil = Date.now() + random(8000, 25_000);
+    buddy.toggleAttribute("data-sleep", working || Date.now() > awakeUntil);
   }
 }
 void buddyLife();

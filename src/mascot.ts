@@ -148,10 +148,8 @@ export function currentBuddy(): Buddy {
   return kind in BUDDIES ? (kind as Buddy) : "";
 }
 
-/** Prepne na ďalšie zvieratko v poradí: žiadne → mačka → pes → žiadne. */
-export function nextBuddy() {
-  const kinds = Object.keys(BUDDIES) as Buddy[];
-  localStorage.setItem(BUDDY_KEY, kinds[(kinds.indexOf(currentBuddy()) + 1) % kinds.length]);
+export function setBuddy(kind: Buddy) {
+  localStorage.setItem(BUDDY_KEY, kind);
   void emit("pet-theme", currentTheme().id);
 }
 

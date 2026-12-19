@@ -34,9 +34,9 @@ Komunikácia s používateľom: **po slovensky**, jednoducho. Používateľ sa n
 - Izba ukazuje stav ([src/mascot.ts](src/mascot.ts), udalosti `pet-state`, `pet-say`, `pet-seen`): správa sa nesie k počítaču, pri práci postavička píše a bublina hovorí, čo agent robí, odpoveď donesie ako balíček, ktorý ostane ležať s bodkou, kým sa neprečíta.
 - Motívy (Vianoce, Lofi noc, Sakura, Daždivý večer, Vesmír, Bez postavičky) sú celé sady v zozname `THEMES` ([src/mascot.ts](src/mascot.ts)): počasie za oknom a hlášky (`lines`). Vzhľad postavičky a izby je v `pet.css`, farby hlavného okna v `styles.css` – oboje pod `[data-theme="…"]`. Nový motív = riadok v `THEMES` + pravidlá v oboch súboroch.
 - Ponuka „Motív ▾“ v lište má okrem motívov dva prepínače (`localStorage`): `agentbar.festive` = vianočná výzdoba v ktoromkoľvek motíve (`data-festive` v `pet.css`), `agentbar.quiet` = bez hlášok postavičky.
-- Zvieratko (mačka / pes, `agentbar.buddy`) sa prepína v tej istej ponuke; kresba je `BUDDY_ART` a správanie `buddyLife` v [src/pet.ts](src/pet.ts).
+- Zvieratko (mačka / pes, `agentbar.buddy`) sa vyberá v tej istej ponuke. Býva v pelechu pri kvetináči: väčšinou spí (`buddyLife` v [src/pet.ts](src/pet.ts)), po izbe nechodí – používateľ to tak chcel.
 - Ikona pri hodinách má položku „Spúšťať s Windows“ (`tauri-plugin-autostart`); pri vývoji je vypnutá, zmysel má až v zostavenej aplikácii (`npm run tauri build`).
-- Zostavená aplikácia zatiaľ hľadá adaptéry agentov v `node_modules` tohto priečinka (cesta sa zapečie pri preklade, `adapter_path`) a potrebuje nainštalovaný Node – na inom počítači preto ešte nepobeží.
+- Inštalátor (`npm run tauri build`, NSIS) agentov neobsahuje – majú stovky MB. [src-tauri/src/setup.rs](src-tauri/src/setup.rs) zistí, či je Node.js a agenti, a vie ich doinštalovať (`winget`, `npm` do `%LOCALAPPDATA%\sk.agentbar.app\agents`). Pri prvom spustení sa ukáže sprievodca, neskôr príkaz `/setup`. Pri vývoji sa agenti berú z `node_modules` projektu.
 - Postavy z existujúcich diel (napr. Luffy) nekreslíme; dá sa spraviť vlastná postavička v podobnom duchu.
 - Izbu drží nad panelom úloh vlákno `keep_pet_on_top`: zdvihne ju hneď, keď sa zmení okno vpredu (`GetForegroundWindow`), inak raz za sekundu.
 - Postavička je vlastná kresba (SVG), nie postava z existujúceho anime.

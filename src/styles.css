@@ -1097,3 +1097,49 @@ textarea::placeholder {
   border-top: 1px solid var(--line);
   margin: 4px 6px;
 }
+
+/* --- Sprievodca inštaláciou --- */
+
+.setup {
+  text-align: left;
+  min-width: min(420px, 100%);
+}
+
+.setup-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 14px;
+  padding: 8px 0;
+  border-top: 1px solid var(--line);
+}
+
+.setup-row > div {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.setup-row small,
+.setup-log {
+  color: var(--muted);
+}
+
+.setup-row[data-ok] b::before {
+  content: "✓ ";
+  color: var(--ok);
+}
+
+.setup-row button {
+  flex: none;
+}
+
+.setup-log {
+  display: block;
+  min-height: 1.5em;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-family: var(--mono);
+  font-size: 12px;
+}

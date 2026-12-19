@@ -2,6 +2,7 @@
 //! a príkazy, ktoré volá okno (TypeScript) cez `invoke(...)`.
 
 mod acp;
+mod setup;
 
 use std::collections::HashMap;
 use std::path::Path;
@@ -56,17 +57,16 @@ impl AppState {
 }
 
 /// Kde leží adaptér, ktorý prekladá daného dodávateľa do ACP.
-/// Pri vývoji ich berieme z `node_modules` projektu.
-fn adapter_path(provider: &str) -> Result<String, String> {
+/// Hľadanie (vývoj: `node_modules` projektu, inak priečinok s údajmi) rieši `setup`.
+fn adapter_path(app: &AppHandle, provider: &str) -> Result<String, String> {
     let package = match provider {
         "claude" => "claude-agent-acp",
         "codex" => "codex-acp",
         other => return Err(format!("Neznámy dodávateľ „{other}“.")),
     };
-    Ok(format!(
-        "{}/../node_modules/@agentclientprotocol/{package}/dist/index.js",
-        env!("CARGO_MANIFEST_DIR")
-    ))
+    setup::adapter_path(app, package)
+        .map(|path| path.to_string_lossy().into_owned())
+        .ok_or_else(|| "Agent nie je nainštalovaný – napíš /setup a doinštaluj ho.".to_string())
 }
 
 /// Otvorí v karte nový rozhovor. Ak agent chce najprv prihlásenie,
@@ -111,7 +111,11 @@ async fn open_tab(
         previous.agent.kill();
     }
 
-    let agent = Arc::new(Agent::spawn(app, tab.clone(), "node", &[adapter_path(&provider)?])?);
+    let adapter = adapter_path(&app, &provider)?;
+    let (node, _) = setup::find_node()
+        .await
+        .ok_or("Chýba Node.js – napíš /setup a doinštaluj ho.")?;
+    let agent = Arc::new(Agent::spawn(app, tab.clone(), &node.to_string_lossy(), &[adapter])?);
 
     // Pozdrav: povieme si verziu protokolu a čo kto vie.
     // Čítanie súborov a terminál si agent rieši sám, preto ich neponúkame.
@@ -545,7 +549,10 @@ pub fn run() {
             send_prompt,
             cancel_prompt,
             respond_permission,
-            toggle_main
+            toggle_main,
+            setup::setup_status,
+            setup::install_node,
+            setup::install_agents
         ])
         .run(tauri::generate_context!())
         .expect("AgentBar sa nepodarilo spustiť");
