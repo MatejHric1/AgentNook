@@ -33,6 +33,7 @@ Komunikácia s používateľom: **po slovensky**, jednoducho. Používateľ sa n
 - Nastavenia (karty, motív, písmo, poloha izby) žijú v `localStorage` a každá zmena sa cez `remember()` zo [src/store.ts](src/store.ts) zapíše aj do `%APPDATA%\\sk.agentbar.app\\settings.json` ([src-tauri/src/settings.rs](src-tauri/src/settings.rs)). Pri štarte sa zo súboru doplní, čo v okne chýba. Nové nastavenie ukladať cez `remember`, nie priamo.
 - Testy: `npm test` (vitest, súbory `src/*.test.ts` – čisté funkcie z `diff` a `format`) a `cargo test` v `src-tauri` (ukladanie nastavení). Logiku, ktorá sa dá oddeliť od stránky, dávať do `format.ts` a otestovať.
 - Prehľad skratiek je pod tlačidlom „?“ (F1), zoznam `SHORTCUTS` v [src/help.ts](src/help.ts) – novú skratku doň vždy dopísať.
+- Veľkosť a poloha hlavného okna ([src/window.ts](src/window.ts)): ťahaním za okraj karty (`.grip`), naplno tlačidlom ▢ / F11 / dvojklikom na lištu (natívne `maximize`), veľkosť sa pamätá (`agentbar.window.size`, príkaz `resize_main`). Pripináčik 📌 (`agentbar.window.pin`, `agentbar.window.pos`, príkaz `pin_main`): pripnuté okno ostáva, kde ho používateľ položil; odopnuté vyrastá z izby. `anchor_main` pripnuté ani roztiahnuté okno neposúva.
 - Skratky v okne: Ctrl+O vybrať priečinok nového projektu, Ctrl+T nedávne projekty, Ctrl+N nový rozhovor, Ctrl+D zmazať rozhovor (vždy s potvrdením; ACP `session/delete`), Ctrl +/−/0 písmo, Esc schovať.
 
 ## Postavička („pet“)

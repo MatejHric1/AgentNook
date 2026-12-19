@@ -7,6 +7,7 @@ mod setup;
 
 use std::collections::HashMap;
 use std::path::Path;
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
@@ -304,6 +305,12 @@ fn respond_permission(
 fn anchor_main(app: &AppHandle) -> Option<()> {
     let main = app.get_webview_window("main")?;
     let pet = app.get_webview_window("pet")?;
+    if PINNED.load(Ordering::Relaxed) {
+        return None; // pripnuté okno ostáva tam, kam si ho používateľ položil
+    }
+    if main.is_maximized().ok()? {
+        return None; // okno je roztiahnuté na celú obrazovku – k izbe ho neťaháme
+    }
     if !pet.is_visible().ok()? {
         return None; // štýl „Bez postavičky“ – okno ostane tam, kde bolo
     }
@@ -365,6 +372,58 @@ fn toggle_window(app: &AppHandle, hide_only_if_focused: bool) {
 
 /// Šírka malého sveta postavičky v bodoch. Vysoký je presne ako panel úloh.
 const PET_WIDTH: f64 = 340.0;
+
+/// Je hlavné okno pripnuté (pripináčik v lište)? `AtomicBool` je pravda/nepravda, ktorú smie
+/// bezpečne čítať a meniť viac vlákien naraz – netreba k nej zámok ako pri `Mutex`.
+static PINNED: AtomicBool = AtomicBool::new(false);
+
+/// Pripne alebo odopne hlavné okno. Pripnuté sa neprirovnáva k izbe; ak stránka pošle
+/// zapamätanú polohu a tá leží na niektorej obrazovke, okno sa na ňu vráti.
+/// Po odopnutí okno znova „vyrastie“ z izby.
+#[tauri::command]
+fn pin_main(app: AppHandle, pinned: bool, x: Option<i32>, y: Option<i32>) -> Result<(), String> {
+    let main = app.get_webview_window("main").ok_or("Hlavné okno neexistuje.")?;
+    PINNED.store(pinned, Ordering::Relaxed);
+    if !pinned {
+        anchor_main(&app);
+        return Ok(());
+    }
+    if let (Some(x), Some(y)) = (x, y) {
+        // Poloha mohla byť uložená na obrazovke, ktorá už nie je pripojená – vtedy ju nepoužijeme.
+        let monitors = app.available_monitors().map_err(|e| e.to_string())?;
+        let on_screen = monitors.iter().any(|m| {
+            let (left, top) = (m.position().x, m.position().y);
+            let (right, bottom) = (left + m.size().width as i32, top + m.size().height as i32);
+            x + 100 > left && x + 100 < right && y + 40 > top && y + 40 < bottom
+        });
+        if on_screen {
+            main.set_position(PhysicalPosition::new(x, y)).map_err(|e| e.to_string())?;
+        }
+    }
+    Ok(())
+}
+
+/// Nastaví veľkosť hlavného okna (v bodoch, ako ich vidí stránka) – stránka si ju pamätá
+/// a po štarte ju takto vráti. Veľkosť držíme v medziach obrazovky a okno znova prirovnáme k izbe.
+#[tauri::command]
+fn resize_main(app: AppHandle, width: f64, height: f64) -> Result<(), String> {
+    let main = app.get_webview_window("main").ok_or("Hlavné okno neexistuje.")?;
+    if main.is_maximized().unwrap_or(false) {
+        return Ok(());
+    }
+    // `map_err` premení cudziu chybu na text, ktorý vieme poslať stránke.
+    let monitor = main
+        .current_monitor()
+        .map_err(|e| e.to_string())?
+        .ok_or("Nenašiel som obrazovku.")?;
+    let scale = monitor.scale_factor();
+    let max_w = monitor.size().width as f64 / scale;
+    let max_h = monitor.size().height as f64 / scale - 60.0; // nech ostane miesto na panel úloh
+    let size = tauri::LogicalSize::new(width.clamp(380.0, max_w), height.clamp(420.0, max_h));
+    main.set_size(size).map_err(|e| e.to_string())?;
+    anchor_main(&app);
+    Ok(())
+}
 
 /// Zmení šírku izby (v bodoch, ako ich vidí stránka). Výška ostáva – tá je podľa panela úloh.
 /// Ak je hlavné okno otvorené, hneď ho k izbe znova prirovná.
@@ -620,6 +679,8 @@ pub fn run() {
             respond_permission,
             toggle_main,
             resize_pet,
+            resize_main,
+            pin_main,
             check_update,
             install_update,
             settings::load_settings,

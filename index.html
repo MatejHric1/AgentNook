@@ -10,6 +10,12 @@
   </head>
 
   <body>
+    <!-- Úchyty na zmenu veľkosti: okno nemá rám, tak si okraje karty robíme sami. -->
+    <div class="grip" data-grip="North"></div>
+    <div class="grip" data-grip="West"></div>
+    <div class="grip" data-grip="East"></div>
+    <div class="grip" data-grip="NorthWest"></div>
+    <div class="grip" data-grip="NorthEast"></div>
     <div id="app" class="app">
       <header class="bar" data-tauri-drag-region>
         <div id="tabs" class="tabs" data-tauri-drag-region></div>
@@ -21,6 +27,8 @@
           <button id="bigger" class="icon" type="button" title="Väčšie písmo (Ctrl +)" aria-label="Väčšie písmo">A+</button>
           <button id="theme" class="icon" type="button" title="Motív: postavička, izba a farby okna">Motív ▾</button>
           <button id="help" class="icon" type="button" title="Klávesové skratky (F1)" aria-label="Klávesové skratky">?</button>
+          <button id="pin" class="hide pin" type="button" aria-pressed="false" title="Pripnúť okno: ostane tam, kam ho potiahneš, a zapamätá si to">📌</button>
+          <button id="max" class="hide" type="button" title="Na celú obrazovku / späť (F11)" aria-label="Zväčšiť okno na celú obrazovku">▢</button>
           <button id="hide" class="hide" type="button" title="Schovať (Esc)" aria-label="Schovať okno">–</button>
         </div>
       </header>

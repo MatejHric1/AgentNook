@@ -15,6 +15,7 @@ const SHORTCUTS: [keys: string, what: string][] = [
   ["/", "ponuka príkazov (/usage, /model, /setup…)"],
   ["Ctrl + / −", "väčšie / menšie písmo"],
   ["Ctrl+0", "pôvodná veľkosť písma"],
+  ["F11", "okno na celú obrazovku / späť"],
   ["F1", "tento prehľad"],
   ["Esc", "zavrieť ponuku, inak schovať okno"],
 ];

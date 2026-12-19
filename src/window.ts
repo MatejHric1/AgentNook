@@ -1,5 +1,6 @@
 // Okno ako celok: veľkosť písma a plynulé otváranie a zatváranie.
 
+import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
 import { getCurrentWindow } from "@tauri-apps/api/window";
 import { appEl, input, menuEl, settingsPanel } from "./dom";
@@ -31,6 +32,76 @@ window.addEventListener("keydown", (event) => {
   event.preventDefault();
 });
 
+// --- Veľkosť okna: ťahaním za okraj karty, alebo naplno tlačidlom ▢ / F11 / dvojklikom na lištu ---
+// Veľkosť (nie tú roztiahnutú naplno) si pamätáme a po štarte ju Rust vráti.
+
+export const SIZE_KEY = "agentbar.window.size";
+const win = getCurrentWindow();
+type Grip = "North" | "West" | "East" | "NorthWest" | "NorthEast";
+
+for (const grip of document.querySelectorAll<HTMLElement>(".grip")) {
+  grip.addEventListener("mousedown", (event) => {
+    if (event.button !== 0) return;
+    event.preventDefault();
+    void win.startResizeDragging(grip.dataset.grip as Grip);
+  });
+}
+
+export function toggleMax() {
+  void win.toggleMaximize();
+}
+document.querySelector("#max")!.addEventListener("click", toggleMax);
+window.addEventListener("keydown", (event) => {
+  if (event.key !== "F11") return;
+  event.preventDefault();
+  toggleMax();
+});
+
+let sizeTimer = 0;
+window.addEventListener("resize", () => {
+  clearTimeout(sizeTimer);
+  sizeTimer = window.setTimeout(async () => {
+    const max = await win.isMaximized();
+    document.documentElement.toggleAttribute("data-max", max);
+    if (!max) remember(SIZE_KEY, `${window.innerWidth}x${window.innerHeight}`);
+  }, 200);
+});
+
+const [savedW, savedH] = (localStorage.getItem(SIZE_KEY) ?? "").split("x").map(Number);
+if (savedW && savedH) void invoke("resize_main", { width: savedW, height: savedH });
+void win.isMaximized().then((max) => document.documentElement.toggleAttribute("data-max", max));
+
+// --- Pripináčik: pripnuté okno ostáva tam, kam ho používateľ potiahol (a pamätá si to) ---
+// Odopnuté okno vyrastá z izby a chodí s ňou.
+
+export const PIN_KEY = "agentbar.window.pin";
+export const POS_KEY = "agentbar.window.pos";
+const pinBtn = document.querySelector<HTMLButtonElement>("#pin")!;
+let pinned = localStorage.getItem(PIN_KEY) === "1";
+
+function applyPin(restore: boolean) {
+  pinBtn.setAttribute("aria-pressed", String(pinned));
+  const [x, y] = (localStorage.getItem(POS_KEY) ?? "").split(",").map(Number);
+  const known = restore && Number.isFinite(x) && Number.isFinite(y);
+  void invoke("pin_main", { pinned, x: known ? x : null, y: known ? y : null });
+}
+
+pinBtn.addEventListener("click", async () => {
+  pinned = !pinned;
+  remember(PIN_KEY, pinned ? "1" : "0");
+  if (pinned) {
+    const pos = await win.outerPosition();
+    remember(POS_KEY, `${pos.x},${pos.y}`);
+  }
+  applyPin(false);
+});
+
+void win.onMoved(async ({ payload }) => {
+  if (!pinned || (await win.isMaximized())) return;
+  remember(POS_KEY, `${payload.x},${payload.y}`);
+});
+applyPin(true);
+
 // --- Plynulé otváranie a zatváranie ---
 // Okno je priehľadné a jeho obsah (#app) má dva stavy: zatvorený (neviditeľný, kúsok nižšie)
 // a otvorený (trieda „open“). Prechod medzi nimi robí CSS. Pri zatváraní najprv dobehne
@@ -53,7 +124,7 @@ export function openApp() {
 export function closeApp() {
   appEl.classList.remove("open");
   clearTimeout(closing);
-  closing = window.setTimeout(() => void getCurrentWindow().hide(), CLOSE_MS);
+  closing = window.setTimeout(() => void win.hide(), CLOSE_MS);
 }
 
 void listen("main-shown", openApp); // Rust okno práve ukázal

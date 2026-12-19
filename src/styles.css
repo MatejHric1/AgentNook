@@ -1243,3 +1243,25 @@ button.danger:hover {
 .shortcut span {
   color: var(--muted);
 }
+
+/* --- Zmena veľkosti okna --- */
+/* Neviditeľné úchyty na okrajoch karty (karta je od okraja okna odsadená o 12 bodov). */
+
+.grip {
+  position: fixed;
+  z-index: 20;
+}
+.grip[data-grip="North"] { top: 8px; left: 28px; right: 28px; height: 8px; cursor: ns-resize; }
+.grip[data-grip="West"] { top: 28px; bottom: 28px; left: 8px; width: 8px; cursor: ew-resize; }
+.grip[data-grip="East"] { top: 28px; bottom: 28px; right: 8px; width: 8px; cursor: ew-resize; }
+.grip[data-grip="NorthWest"] { top: 8px; left: 8px; width: 20px; height: 20px; cursor: nwse-resize; }
+.grip[data-grip="NorthEast"] { top: 8px; right: 8px; width: 20px; height: 20px; cursor: nesw-resize; }
+
+/* Pripináčik: bledý, kým okno nie je pripnuté. */
+.pin { font-size: 13px; opacity: 0.45; filter: grayscale(1); }
+.pin[aria-pressed="true"] { opacity: 1; filter: none; }
+
+/* Naplno: bez okraja na tieň, bez zaoblenia a bez úchytov. */
+:root[data-max] body { padding: 0; }
+:root[data-max] .app { border-radius: 0; border-color: transparent; box-shadow: none; }
+:root[data-max] .grip { display: none; }
