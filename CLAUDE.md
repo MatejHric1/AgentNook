@@ -23,6 +23,7 @@ Komunikácia s používateľom: **po slovensky**, jednoducho. Používateľ sa n
 - „Rozhovory ▾“ = `session/list` + `session/load` (agent starý rozhovor prehrá ako bežné udalosti) a nový rozhovor v tej istej karte.
 - Karty, ich posledný rozhovor (`resume`) a nedávne projekty sa pamätajú v `localStorage`; po spustení sa obnovia.
 - Rozhovor bez projektu: „Len rozhovor (bez projektu)“ pod „+“ otvorí kartu „Chat“ nad priečinkom `%APPDATA%\sk.agentbar.app\Chat` (príkaz `chat_folder`); medzi nedávne projekty sa nezapisuje.
+- Hlavička okna má dva riadky: `.bar` (karty, „+“, tlačidlá okna 📌 ▢ – ✕) a `.toolbar` (priečinok aktívnej karty `#where`, ponuky Rozhovory / písmo / Motív / ?). Nové tlačidlá ponúk dávať do `.toolbar`, nech karty majú miesto.
 - Karty sa dajú ťahaním preusporiadať (`pointerdown` v `createTab`, `dropIndex`; HTML5 drag-and-drop vo WebView2 s Tauri nefunguje). Rozhovory v ponuke sa dajú pripnúť navrch (`agentbar.chats.pinned`, `pinnedFirst`).
 - Ponuka Rozhovory má pri viac ako 5 rozhovoroch pole na hľadanie (`menuSearch`, `matchesQuery` vo `format.ts`).
 - Príkazy s lomkou: `/usage`, `/model`, `/new` vybavuje AgentBar sám (fungujú pre každého dodávateľa), ostatné idú agentovi. Ponuka po napísaní „/“ spája vlastné príkazy s tými, čo pošle agent (`available_commands_update`).

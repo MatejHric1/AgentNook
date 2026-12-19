@@ -1,7 +1,7 @@
 // Lišta, stav a pole na písanie – ukazujú vždy aktívnu kartu.
 
 import { mascotSay } from "./mascot";
-import { historyBtn, input, sendBtn, settingsBtn, statusEl, statusTextEl, usageEl } from "./dom";
+import { historyBtn, input, sendBtn, settingsBtn, statusEl, statusTextEl, usageEl, whereEl } from "./dom";
 import { folderName } from "./format";
 import { active, tabs } from "./state";
 import { Status, Tab } from "./types";
@@ -28,6 +28,8 @@ export function renderChrome() {
   sendBtn.dataset.mode = tab?.busy ? "stop" : "send";
   historyBtn.disabled = !ready || !!tab?.busy;
   usageEl.textContent = [tab?.context, tab?.quota].filter(Boolean).join(" · ");
+  whereEl.textContent = tab?.cwd ?? "";
+  whereEl.title = tab?.cwd ?? "";
 }
 
 export function autoGrow() {

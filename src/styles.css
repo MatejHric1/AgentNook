@@ -135,15 +135,33 @@ button.primary {
   align-items: center;
   justify-content: space-between;
   gap: 6px;
-  padding: 8px 10px 8px 12px;
+  padding: 8px 10px 4px 12px;
+  user-select: none;
+}
+
+/* Druhý riadok hlavičky: priečinok aktívnej karty vľavo, ponuky vpravo. */
+.toolbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 0 10px 5px 15px;
   border-bottom: 1px solid var(--line);
   user-select: none;
+}
+.where {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 12px;
+  color: var(--muted);
 }
 
 /* Karty projektov. Keď je ich veľa, najprv sa zúžia (meno sa skráti bodkami),
    až potom sa dajú posúvať kolieskom – žiadna tak neostane odrezaná napoly. */
 .tabs {
-  flex: 1;
+  flex: 0 1 auto;
   min-width: 0;
   display: flex;
   gap: 4px;
@@ -222,6 +240,7 @@ button.primary {
 
 .add {
   flex: none;
+  margin-right: auto; /* „+“ hneď za kartami, tlačidlá okna až vpravo */
   border-color: transparent;
   background: transparent;
   color: var(--muted);
@@ -247,7 +266,7 @@ button.primary {
 
 .menu {
   position: absolute;
-  top: 44px;
+  top: 74px;
   right: 10px;
   z-index: 5;
   width: min(340px, calc(100% - 20px));
@@ -1299,9 +1318,3 @@ button.danger:hover {
 :root[data-max] body { padding: 0; }
 :root[data-max] .app { border-radius: 0; border-color: transparent; box-shadow: none; }
 :root[data-max] .grip { display: none; }
-
-/* Úzke okno: tlačidlá písma ustúpia kartám (Ctrl + / − fungujú ďalej). */
-@media (max-width: 760px) {
-  #smaller, #bigger { display: none; }
-  .bar-right { gap: 2px; }
-}

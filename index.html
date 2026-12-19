@@ -21,18 +21,24 @@
         <div id="tabs" class="tabs" data-tauri-drag-region></div>
         <button id="add" class="add" type="button" title="Otvoriť ďalší projekt (Ctrl+O priečinok, Ctrl+T nedávne)" aria-label="Otvoriť ďalší projekt">+</button>
         <div class="bar-right">
-          <button id="update" class="icon update" type="button" hidden></button>
-          <button id="history" class="icon" type="button" title="Rozhovory v tomto projekte" disabled>Rozhovory ▾</button>
-          <button id="smaller" class="icon" type="button" title="Menšie písmo (Ctrl −)" aria-label="Menšie písmo">A−</button>
-          <button id="bigger" class="icon" type="button" title="Väčšie písmo (Ctrl +)" aria-label="Väčšie písmo">A+</button>
-          <button id="theme" class="icon" type="button" title="Motív: postavička, izba a farby okna">Motív ▾</button>
-          <button id="help" class="icon" type="button" title="Klávesové skratky (F1)" aria-label="Klávesové skratky">?</button>
           <button id="pin" class="hide pin" type="button" aria-pressed="false" title="Pripnúť okno: ostane tam, kam ho potiahneš, a zapamätá si to">📌</button>
           <button id="max" class="hide" type="button" title="Na celú obrazovku / späť (F11)" aria-label="Zväčšiť okno na celú obrazovku">▢</button>
           <button id="hide" class="hide" type="button" title="Schovať (Esc)" aria-label="Schovať okno">–</button>
           <button id="quit" class="hide quit" type="button" title="Ukončiť AgentBar (aj agentov a izbu)" aria-label="Ukončiť AgentBar">✕</button>
         </div>
       </header>
+      <!-- Druhý riadok: kde aktívna karta pracuje a ponuky. Karty tak majú celý prvý riadok pre seba. -->
+      <div class="toolbar" data-tauri-drag-region>
+        <span id="where" class="where" data-tauri-drag-region></span>
+        <div class="bar-right">
+          <button id="update" class="icon update" type="button" hidden></button>
+          <button id="history" class="icon" type="button" title="Rozhovory v tomto projekte" disabled>Rozhovory ▾</button>
+          <button id="smaller" class="icon" type="button" title="Menšie písmo (Ctrl −)" aria-label="Menšie písmo">A−</button>
+          <button id="bigger" class="icon" type="button" title="Väčšie písmo (Ctrl +)" aria-label="Väčšie písmo">A+</button>
+          <button id="theme" class="icon" type="button" title="Motív: postavička, izba a farby okna">Motív ▾</button>
+          <button id="help" class="icon" type="button" title="Klávesové skratky (F1)" aria-label="Klávesové skratky">?</button>
+        </div>
+      </div>
 
       <div id="menu" class="menu" hidden></div>
 
