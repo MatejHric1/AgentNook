@@ -1,8 +1,9 @@
-// Vyskakovacia ponuka pod lištou (rozhovory, projekty, motívy).
+// The pop-up menu under the title bar (chats, projects, themes).
 
 import { menuEl } from "./dom";
+import { t } from "./i18n";
 
-// --- Staršie rozhovory ---
+// --- Older chats ---
 
 export function closeMenu() {
   menuEl.hidden = true;
@@ -29,15 +30,15 @@ export function menuItem(label: string, detail: string, action: () => void): HTM
 const TRASH_ICON = `<svg viewBox="0 0 16 16" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2.5 4.5h11M6.5 4.5V3h3v1.5M4 4.5l.6 8.5h6.8l.6-8.5M6.7 7v4M9.3 7v4"/></svg>`;
 
 /**
- * Položka s košom vpravo. Kôš nemaže hneď: riadok sa najprv zmení na otázku
- * „Zmazať natrvalo?“ a až „Zmazať“ zavolá `remove`. Ponuka pri tom ostáva otvorená.
+ * An item with a trash can on the right. The trash can doesn't delete right away: the row first
+ * turns into the question "Delete permanently?" and only "Delete" calls `remove`. The menu stays open.
  */
 export function menuItemWithTrash(
   label: string,
   detail: string,
   action: () => void,
   remove: () => Promise<void>,
-  extra: HTMLElement[] = [], // ďalšie tlačidlá pred košom (napr. pripnutie)
+  extra: HTMLElement[] = [], // extra buttons before the trash can (e.g. pin)
 ) {
   const row = document.createElement("div");
   row.className = "menu-row";
@@ -46,16 +47,16 @@ export function menuItemWithTrash(
   const trash = document.createElement("button");
   trash.type = "button";
   trash.className = "trash";
-  trash.title = "Zmazať rozhovor";
-  trash.setAttribute("aria-label", `Zmazať rozhovor ${label}`);
+  trash.title = t("Delete chat");
+  trash.setAttribute("aria-label", t("Delete chat {0}", label));
   trash.innerHTML = TRASH_ICON;
 
   trash.addEventListener("click", () => {
     const question = document.createElement("span");
-    question.textContent = "Zmazať natrvalo?";
+    question.textContent = t("Delete permanently?");
     const keep = document.createElement("button");
     keep.type = "button";
-    keep.textContent = "Nechať";
+    keep.textContent = t("Keep");
     keep.addEventListener("click", () => {
       row.classList.remove("asking");
       row.replaceChildren(item, ...extra, trash);
@@ -63,14 +64,14 @@ export function menuItemWithTrash(
     const yes = document.createElement("button");
     yes.type = "button";
     yes.className = "danger";
-    yes.textContent = "Zmazať";
+    yes.textContent = t("Delete");
     yes.addEventListener("click", async () => {
       yes.disabled = keep.disabled = true;
       try {
         await remove();
         row.remove();
       } catch (error) {
-        question.textContent = `Nepodarilo sa: ${String(error)}`;
+        question.textContent = t("Failed: {0}", t(String(error)));
         keep.disabled = false;
       }
     });
@@ -84,7 +85,7 @@ export function menuItemWithTrash(
   return row;
 }
 
-/** Pole na hľadanie navrchu ponuky. `onType` dostane napísaný text, `onEnter` sa volá po Enteri. */
+/** A search box at the top of the menu. `onType` gets the typed text, `onEnter` is called on Enter. */
 export function menuSearch(placeholder: string, onType: (query: string) => void, onEnter: () => void) {
   const box = document.createElement("input");
   box.type = "search";

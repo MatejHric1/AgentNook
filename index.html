@@ -1,5 +1,5 @@
 <!doctype html>
-<html lang="sk">
+<html lang="en">
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
@@ -10,7 +10,7 @@
   </head>
 
   <body>
-    <!-- Úchyty na zmenu veľkosti: okno nemá rám, tak si okraje karty robíme sami. -->
+    <!-- Resize grips: the window has no frame, so we make the card's edges ourselves. -->
     <div class="grip" data-grip="North"></div>
     <div class="grip" data-grip="West"></div>
     <div class="grip" data-grip="East"></div>
@@ -19,24 +19,24 @@
     <div id="app" class="app">
       <header class="bar" data-tauri-drag-region>
         <div id="tabs" class="tabs" data-tauri-drag-region></div>
-        <button id="add" class="add" type="button" title="Otvoriť ďalší projekt (Ctrl+O priečinok, Ctrl+T nedávne)" aria-label="Otvoriť ďalší projekt">+</button>
+        <button id="add" class="add" type="button" title="Open another project (Ctrl+O folder, Ctrl+T recent)" aria-label="Open another project" data-i18n-attrs="title aria-label">+</button>
         <div class="bar-right">
-          <button id="pin" class="hide pin" type="button" aria-pressed="false" title="Pripnúť okno: ostane tam, kam ho potiahneš, a zapamätá si to">📌</button>
-          <button id="max" class="hide" type="button" title="Na celú obrazovku / späť (F11)" aria-label="Zväčšiť okno na celú obrazovku">▢</button>
-          <button id="hide" class="hide" type="button" title="Schovať (Esc)" aria-label="Schovať okno">–</button>
-          <button id="quit" class="hide quit" type="button" title="Ukončiť AgentBar (aj agentov a izbu)" aria-label="Ukončiť AgentBar">✕</button>
+          <button id="pin" class="hide pin" type="button" aria-pressed="false" title="Pin the window: it stays where you drag it and remembers the spot" data-i18n-attrs="title">📌</button>
+          <button id="max" class="hide" type="button" title="Full screen / restore (F11)" aria-label="Expand the window to full screen" data-i18n-attrs="title aria-label">▢</button>
+          <button id="hide" class="hide" type="button" title="Hide (Esc)" aria-label="Hide window" data-i18n-attrs="title aria-label">–</button>
+          <button id="quit" class="hide quit" type="button" title="Quit AgentBar (the agents and the room too)" aria-label="Quit AgentBar" data-i18n-attrs="title aria-label">✕</button>
         </div>
       </header>
-      <!-- Druhý riadok: kde aktívna karta pracuje a ponuky. Karty tak majú celý prvý riadok pre seba. -->
+      <!-- Second row: where the active tab works, and the menus. The tabs get the whole first row to themselves. -->
       <div class="toolbar" data-tauri-drag-region>
         <span id="where" class="where" data-tauri-drag-region></span>
         <div class="bar-right">
           <button id="update" class="icon update" type="button" hidden></button>
-          <button id="history" class="icon" type="button" title="Rozhovory v tomto projekte" disabled>Rozhovory ▾</button>
-          <button id="smaller" class="icon" type="button" title="Menšie písmo (Ctrl −)" aria-label="Menšie písmo">A−</button>
-          <button id="bigger" class="icon" type="button" title="Väčšie písmo (Ctrl +)" aria-label="Väčšie písmo">A+</button>
-          <button id="theme" class="icon" type="button" title="Motív: postavička, izba a farby okna">Motív ▾</button>
-          <button id="help" class="icon" type="button" title="Klávesové skratky (F1)" aria-label="Klávesové skratky">?</button>
+          <button id="history" class="icon" type="button" title="Conversations in this project" data-i18n data-i18n-attrs="title" disabled>Conversations ▾</button>
+          <button id="smaller" class="icon" type="button" title="Smaller text (Ctrl −)" aria-label="Smaller text" data-i18n-attrs="title aria-label">A−</button>
+          <button id="bigger" class="icon" type="button" title="Larger text (Ctrl +)" aria-label="Larger text" data-i18n-attrs="title aria-label">A+</button>
+          <button id="theme" class="icon" type="button" title="Theme: mascot, room and window colors" data-i18n data-i18n-attrs="title">Theme ▾</button>
+          <button id="help" class="icon" type="button" title="Keyboard shortcuts (F1)" aria-label="Keyboard shortcuts" data-i18n-attrs="title aria-label">?</button>
         </div>
       </div>
 
@@ -47,17 +47,17 @@
       <form id="composer" class="composer">
         <div id="settings-panel" class="settings" hidden></div>
         <div id="slash" class="settings slash" hidden></div>
-        <textarea id="input" rows="1" placeholder="Napíš, čo treba spraviť…  ( / ponúkne príkazy )" disabled></textarea>
+        <textarea id="input" rows="1" placeholder="Describe what needs doing…  ( / shows commands )" data-i18n-attrs="placeholder" disabled></textarea>
         <div class="composer-row">
           <div id="status" class="status" data-state="idle">
             <span class="dot"></span>
-            <span id="status-text">Nepripojené</span>
+            <span id="status-text" data-i18n>Not connected</span>
           </div>
-          <button id="settings" class="pill" type="button" title="Dodávateľ, model, úsilie a povolenia" disabled>Model</button>
-          <button id="send" type="submit" title="Odoslať (Enter)" disabled>↑</button>
+          <button id="settings" class="pill" type="button" title="Provider, model, effort and permissions" data-i18n-attrs="title" disabled>Model</button>
+          <button id="send" type="submit" title="Send (Enter)" data-i18n-attrs="title" disabled>↑</button>
         </div>
       </form>
-      <div id="usage" class="usage" title="Zaplnenie kontextu rozhovoru a limit predplatného"></div>
+      <div id="usage" class="usage" title="How full the conversation context is, and the subscription limit" data-i18n-attrs="title"></div>
     </div>
   </body>
 </html>

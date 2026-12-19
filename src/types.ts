@@ -1,14 +1,13 @@
-// Tvary údajov: správy protokolu ACP, karta a jej stav.
+// Data shapes: ACP protocol messages, a tab and its state.
 
-
-// --- Tvary správ protokolu ACP (len to, čo zatiaľ používame) ---
+// --- ACP protocol message shapes (only what we use so far) ---
 
 export interface ContentBlock {
   type: string;
   text?: string;
 }
 
-/** Čo nástroj ukazuje: zmenu súboru (diff) alebo text (napr. výstup príkazu). */
+/** What a tool shows: a file change (diff) or text (e.g. command output). */
 export interface ToolContent {
   type: string;
   path?: string;
@@ -19,21 +18,21 @@ export interface ToolContent {
 
 export interface SessionUpdate {
   sessionUpdate: string;
-  /** Pri texte jeden kúsok, pri nástroji zoznam toho, čo ukazuje. */
+  /** For text a single chunk, for a tool a list of what it shows. */
   content?: ContentBlock | ToolContent[];
   _meta?: { claudeCode?: { toolName?: string } };
   toolCallId?: string;
   title?: string | null;
   status?: string | null;
-  /** Druh nástroja: read, edit, execute, search… */
+  /** Tool kind: read, edit, execute, search… */
   kind?: string | null;
   configOptions?: ConfigOption[];
   currentModeId?: string;
-  /** Spotreba kontextu: koľko tokenov je použitých z koľkých. */
+  /** Context usage: how many tokens are used out of how many. */
   used?: number;
   size?: number;
   cost?: { amount: number; currency: string } | null;
-  /** Príkazy s lomkou, ktoré agent ponúka (napr. /compact alebo skilly z pluginov). */
+  /** Slash commands the agent offers (e.g. /compact or skills from plugins). */
   availableCommands?: SlashCommand[];
 }
 
@@ -42,7 +41,7 @@ export interface SlashCommand {
   description?: string;
 }
 
-/** Nastavenie rozhovoru, ktoré agent ponúka ako výber (model, úsilie…). */
+/** A chat setting the agent offers as a choice (model, effort…). */
 export interface ConfigOption {
   id: string;
   name: string;
@@ -81,7 +80,7 @@ export interface AcpMessage {
   };
 }
 
-/** Udalosť z Rustu: správa od agenta a meno karty, ktorej patrí. */
+/** An event from Rust: a message from the agent and the name of the tab it belongs to. */
 export interface TabEvent {
   tab: string;
   message: AcpMessage;
@@ -108,11 +107,11 @@ export interface OpenResult {
   agentNumber: number;
   agentInfo?: { title?: string; name?: string };
   authMethods?: AuthMethod[];
-  /** `null` = agent chce najprv prihlásenie. */
+  /** `null` = the agent wants a sign-in first. */
   session: Session | null;
 }
 
-// --- Dodávatelia a karty ---
+// --- Providers and tabs ---
 
 export const PROVIDERS = {
   claude: "Claude Code",
@@ -126,39 +125,39 @@ export interface Tab {
   id: string;
   cwd: string;
   provider: Provider;
-  /** Vlastný zoznam správ – pri prepnutí karty sa len ukáže iný. */
+  /** Its own message list – switching tabs just shows a different one. */
   pane: HTMLElement;
   button: HTMLButtonElement;
-  /** Agenta spúšťame až pri prvom otvorení karty, nie všetkých naraz pri štarte. */
+  /** The agent starts when the tab is first opened, not all of them at once at startup. */
   started: boolean;
   sessionId: string | null;
   agentNumber: number | null;
   status: { state: Status; text: string };
   busy: boolean;
-  /** Odsek, do ktorého práve pritekajú kúsky textu (odpoveď alebo úvaha). */
+  /** The paragraph text chunks are currently streaming into (a reply or a thought). */
   streaming: { kind: string; el: HTMLElement; text: string; started: number } | null;
-  /** Riadky volaní nástrojov podľa ich čísla, aby sme ich vedeli neskôr aktualizovať. */
+  /** Tool call rows by their id, so we can update them later. */
   toolRows: Map<string, HTMLElement>;
-  /** Otvorené žiadosti o povolenie: funkcia, ktorá ich zruší. */
+  /** Open permission requests: a function that cancels each. */
   openPermissions: Set<() => void>;
-  /** Rozpísaná správa, aby sa pri prepnutí karty nestratila. */
+  /** The message being typed, so it isn't lost when switching tabs. */
   draft: string;
   unread: boolean;
-  /** Čo agent ponúka na výber: model, úsilie… a režim povolení. */
+  /** What the agent offers to choose from: model, effort… and the permission mode. */
   options: ConfigOption[];
   modes: Modes | null;
-  /** Texty o spotrebe: zaplnenie kontextu a limit predplatného. */
+  /** Usage texts: how full the context is and the subscription limit. */
   context: string;
   quota: string;
-  /** Práve sa prehráva starší rozhovor – postavičku tým nerušíme. */
+  /** An older chat is being replayed – we don't bother the mascot with it. */
   replaying: boolean;
-  /** Číslo rozhovoru, v ktorom sa má po reštarte pokračovať (alebo nič). */
+  /** The id of the chat to continue after a restart (or none). */
   resume: string | null;
-  /** Podklady pre /usage a ponuku príkazov. */
+  /** Data for /usage and the command menu. */
   usage: { used: number; size: number; cost?: { amount: number; currency: string } | null } | null;
   meters: QuotaMeter[];
   commands: SlashCommand[];
 }
 
-/** Skupiny limitov predplatného, ako ich posiela agent. */
+/** Subscription limit groups, as the agent sends them. */
 export type Pools = { poolId: string; meters?: QuotaMeter[] }[];

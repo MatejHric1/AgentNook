@@ -1,8 +1,8 @@
-// Trvalé nastavenia: karty, motív, veľkosť písma, poloha izby…
+// Persistent settings: tabs, theme, text size, room position…
 //
-// Živé hodnoty sú v `localStorage` (číta sa hneď a obe okná ho majú spoločný).
-// Každá zmena sa navyše zapíše do súboru cez Rust (settings.json). Pri štarte sa
-// zo súboru doplní to, čo v `localStorage` chýba – napr. po preinštalovaní.
+// The live values are in `localStorage` (read instantly and shared by both windows).
+// Every change is also written to a file through Rust (settings.json). At startup,
+// whatever is missing in `localStorage` is filled in from the file – e.g. after a reinstall.
 
 import { invoke } from "@tauri-apps/api/core";
 import { mergeSettings } from "./format";
@@ -10,7 +10,7 @@ import { mergeSettings } from "./format";
 const PREFIX = "agentbar.";
 let timer = 0;
 
-/** Všetko, čo si AgentBar pamätá, ako obyčajný slovník. */
+/** Everything AgentBar remembers, as a plain dictionary. */
 function snapshot(): Record<string, string> {
   const data: Record<string, string> = {};
   for (let i = 0; i < localStorage.length; i++) {
@@ -20,22 +20,22 @@ function snapshot(): Record<string, string> {
   return data;
 }
 
-/** Zápis do súboru chvíľu odložíme, aby sa pri sérii zmien nezapisovalo zakaždým. */
+/** The write to the file is delayed a little, so a burst of changes doesn't write every time. */
 function scheduleSave() {
   clearTimeout(timer);
   timer = window.setTimeout(() => void invoke("save_settings", { data: snapshot() }).catch(() => {}), 400);
 }
 
-/** Zapamätá si hodnotu – v okne aj v súbore. */
+/** Remembers a value – in the window and in the file. */
 export function remember(key: string, value: string) {
   localStorage.setItem(key, value);
   scheduleSave();
 }
 
 /**
- * Doplní z uloženého súboru to, čo v pamäti okna chýba.
- * Vráti true, ak niečo pribudlo – vtedy sa oplatí stránku načítať znova,
- * lebo časť nastavení sa číta hneď pri štarte.
+ * Fills in from the saved file whatever is missing in the window's storage.
+ * Returns true if anything was added – then the page is worth reloading,
+ * because some settings are read right at startup.
  */
 export async function restoreSettings(): Promise<boolean> {
   try {
@@ -43,10 +43,10 @@ export async function restoreSettings(): Promise<boolean> {
     const local = snapshot();
     const added = mergeSettings(local, file, PREFIX);
     for (const [key, value] of Object.entries(added)) localStorage.setItem(key, value);
-    // Ak súbor ešte neexistuje (prvé spustenie po tejto zmene), založíme ho z toho, čo máme.
+    // If the file doesn't exist yet (first run after this change), create it from what we have.
     if (Object.keys(file).length === 0 && Object.keys(local).length > 0) scheduleSave();
     return Object.keys(added).length > 0;
   } catch {
-    return false; // bez súboru bežíme ďalej len s pamäťou okna
+    return false; // without the file we carry on with the window's storage only
   }
 }

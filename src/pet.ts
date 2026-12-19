@@ -1,11 +1,12 @@
-// Okno s postavičkou: malá útulná izba vysoká ako panel úloh.
-// Dá sa myšou potiahnuť inam; kliknutie naň ukáže alebo skryje AgentBar.
-// Scéna je nakreslená pre výšku 62 bodov a zmenší sa podľa skutočnej výšky okna.
+// The mascot's window: a small cosy room as tall as the taskbar.
+// It can be dragged elsewhere with the mouse; clicking it shows or hides AgentBar.
+// The scene is drawn for a height of 62 px and is scaled to the real window height.
 
 import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
 import { PhysicalPosition } from "@tauri-apps/api/dpi";
 import { getCurrentWindow } from "@tauri-apps/api/window";
+import { initLang } from "./lang";
 import { remember, restoreSettings } from "./store";
 import { currentPetWidth } from "./mascot";
 import { currentBuddy, currentTheme, isFestive, isQuiet, THEMES, type Lines, type MascotState, type Theme, type Weather } from "./mascot";
@@ -15,7 +16,7 @@ const POSITION_KEY = "agentbar.pet.position";
 const HERO_W = 36;
 const DESK_W = 67;
 
-/** Obálka (bežný štýl) aj darček (Vianoce) – CSS ukáže len jedno z nich. */
+/** An envelope (regular style) and a gift (Christmas) – CSS shows only one of them. */
 const CARGO = `
   <g class="cargo-letter">
     <rect x="-13" y="-9" width="26" height="18" rx="2.5" fill="#fffdf6" stroke="#8a8676" stroke-width="1.5"/>
@@ -126,7 +127,7 @@ const DESK = `
   <rect class="wood" x="97" y="32" width="4" height="24"/>
 </svg>`;
 
-/** Zvieratko: mačka alebo pes. Kreslené hlavou doľava; pri chôdzi doprava sa zrkadlovo otočí. */
+/** The pet: a cat or a dog. Drawn facing left; mirrored when walking right. */
 const BUDDY_ART = {
   cat: `
 <svg viewBox="0 0 46 32">
@@ -163,7 +164,7 @@ const BUDDY_ART = {
 </svg>`,
 };
 
-/** Polička s knihami a malým kaktusom. */
+/** A shelf with books and a small cactus. */
 const SHELF = `
 <svg viewBox="0 0 64 26">
   <rect x="3" y="6" width="5" height="14" rx="1" fill="#d98b6a"/>
@@ -176,7 +177,7 @@ const SHELF = `
   <rect class="wood" x="0" y="20" width="64" height="3.5" rx="1.5"/>
 </svg>`;
 
-/** Kvetináč na zemi. */
+/** A plant pot on the floor. */
 const PLANT = `
 <svg viewBox="0 0 26 40">
   <ellipse cx="7" cy="16" rx="5" ry="10" fill="#5f9e6e" transform="rotate(-24 7 16)"/>
@@ -190,7 +191,7 @@ const world = document.querySelector<HTMLElement>("#world")!;
 const strip = document.querySelector<HTMLElement>("#strip")!;
 const bubble = document.querySelector<HTMLElement>("#bubble")!;
 
-// Izba: vzadu okno, polička a kvet, vpredu stolík s lampou. Postavička chodí medzi nimi.
+// The room: a window, a shelf and a plant at the back, a desk with a lamp in front. The mascot walks between them.
 strip.innerHTML = `
   <div class="lights"></div>
   <div class="window"><div class="moon"></div><div class="snowbox"></div><i class="bar-v"></i><i class="bar-h"></i></div>
@@ -210,47 +211,47 @@ const BED_W = 36;
 const parcel = strip.querySelector<HTMLElement>(".parcel")!;
 const snowbox = strip.querySelector<HTMLElement>(".snowbox")!;
 
-// Scénu zmenšíme tak, aby sa na výšku zmestila do sveta. Šírka je potom v „kreslených“ bodoch.
+// Scale the scene so its height fits the world. The width is then in "drawn" units.
 const scale = world.clientHeight / DESIGN_HEIGHT;
 strip.style.zoom = String(scale);
 const width = world.clientWidth / scale;
 strip.style.width = `${width}px`;
 strip.style.height = `${DESIGN_HEIGHT}px`;
 
-// Kde sa čo deje: stolík stojí vľavo (jeho miesto je aj v pet.css), prechádzka je napravo od neho.
+// What happens where: the desk stands on the left (its position is also in pet.css), the walking zone is to its right.
 const DESK_LEFT = 30;
 const DESK_X = DESK_LEFT + (DESK_W - HERO_W) / 2;
 const ZONE_FROM = DESK_LEFT + DESK_W + 6;
 const ZONE_TO = width - HERO_W - 34;
 const DROP_X = width * 0.5;
-const BED_X = width - 30 - BED_W; // pelech stojí vpravo, hneď pri kvetináči
+const BED_X = width - 30 - BED_W; // the pet bed stands on the right, next to the plant pot
 
 let theme: Theme = currentTheme();
-/** Poradie zmeny stavu – rozbehnutý dej podľa neho zistí, že ho medzitým nahradil iný. */
+/** State change counter – a running sequence uses it to tell that another one has replaced it. */
 let step = 0;
 let bubbleTimer = 0;
 
 const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
 const random = (from: number, to: number) => from + Math.random() * (to - from);
 
-/** Náhodná hláška z motívu pre danú chvíľu (alebo nič, ak motív žiadnu nemá). */
+/** A random remark from the theme for the given moment (or nothing if the theme has none). */
 function line(kind: keyof Lines): string {
-  if (isQuiet()) return ""; // hlášky sú vypnuté v ponuke „Motív“
+  if (isQuiet()) return ""; // remarks are turned off in the "Theme" menu
   const list = theme.lines[kind];
   return list[Math.floor(Math.random() * list.length)] ?? "";
 }
 
-/** Ukáže bublinu. `sticky` = ostane, kým ju niečo neprepíše; inak po chvíli zmizne. */
+/** Shows the bubble. `sticky` = it stays until something overwrites it; otherwise it fades after a moment. */
 function say(text: string, sticky = false) {
   clearTimeout(bubbleTimer);
-  if (text) bubble.textContent = text; // pri skrývaní text necháme, nech pekne dohasne
+  if (text) bubble.textContent = text; // when hiding, keep the text so it fades out nicely
   bubble.toggleAttribute("data-show", text !== "");
   placeBubble();
   if (text && !sticky) bubbleTimer = window.setTimeout(() => say(""), 3000);
 }
 
-/** Postaví bublinu vedľa postavičky – na tú stranu, kde je viac miesta, aby jej nezakryla tvár.
- *  Bublina sa nezmenšuje so scénou (text by nebolo vidno), preto rátame v skutočných bodoch. */
+/** Places the bubble next to the mascot – on the side with more room, so it doesn't cover her face.
+ *  The bubble is not scaled with the scene (the text would be unreadable), so we work in real pixels. */
 function placeBubble() {
   const heroLeft = hero.offsetLeft * scale;
   const heroRight = heroLeft + HERO_W * scale;
@@ -261,10 +262,10 @@ function placeBubble() {
   bubble.toggleAttribute("data-left", !onRight);
   bubble.style.left = onRight ? `${heroRight + 1}px` : `${Math.max(3, heroLeft - bubble.offsetWidth - 1)}px`;
 }
-// Postavička chodí, tak bublinu priebežne posúvame za ňou.
+// The mascot walks, so keep moving the bubble along with her.
 setInterval(() => bubble.hasAttribute("data-show") && placeBubble(), 120);
 
-/** Presunie postavičku na miesto `target`. `speed` je v bodoch za sekundu. */
+/** Moves the mascot to `target`. `speed` is in units per second. */
 async function walkTo(target: number, speed: number, maxMs = Infinity) {
   const distance = Math.abs(target - hero.offsetLeft);
   const ms = Math.min((distance / speed) * 1000, maxMs);
@@ -274,14 +275,14 @@ async function walkTo(target: number, speed: number, maxMs = Infinity) {
   await sleep(ms);
 }
 
-/** Vykoná stav. Po každom čakaní overí, či ešte platí (`mine === step`). */
+/** Runs a state. After every wait it checks whether it is still current (`mine === step`). */
 async function run(state: MascotState) {
   const mine = ++step;
   const stale = () => mine !== step;
   strip.dataset.state = state;
   strip.toggleAttribute("data-carry", state === "fetch" || state === "deliver");
   say("");
-  if (state !== "idle") setMood(""); // pri práci na náladu nie je čas
+  if (state !== "idle") setMood(""); // no time for moods while working
 
   switch (state) {
     case "idle":
@@ -289,20 +290,20 @@ async function run(state: MascotState) {
       while (!stale()) {
         await sleep(random(1500, 6000));
         if (stale()) return;
-        if (mood === "sad") continue; // smutná len stojí
-        // Nervózna sa drží pri balíčku, inak sa prechádza po izbe.
+        if (mood === "sad") continue; // when sad she just stands there
+        // When nervous she stays by the parcel, otherwise she strolls around the room.
         const target = mood === "nervous" ? DROP_X : random(ZONE_FROM, ZONE_TO);
         if (Math.abs(target - hero.offsetLeft) < 3) continue;
         await walkTo(target, mood === "nervous" ? 60 : 24);
         if (stale()) return;
         delete hero.dataset.moving;
-        // Občas si niečo povie len tak.
+        // Now and then she says something for no reason.
         if (!mood && Math.random() < 0.12) say(line("idle"));
       }
       break;
 
     case "fetch":
-      strip.removeAttribute("data-unread"); // starý balíček si berie späť
+      strip.removeAttribute("data-unread"); // she takes the old parcel back
       say(line("fetch"));
       await walkTo(DESK_X, 170, 900);
       if (!stale()) void run("typing");
@@ -312,12 +313,12 @@ async function run(state: MascotState) {
       hero.style.transitionDuration = "0ms";
       hero.style.left = `${DESK_X}px`;
       delete hero.dataset.moving;
-      say(line("typing")); // o chvíľu ju prepíše to, čo agent naozaj robí
+      say(line("typing")); // soon overwritten by what the agent is really doing
       break;
 
     case "deliver":
-      // Balíček ostane ležať s červenou bodkou, kým si odpoveď neprečítaš
-      // (hlavné okno pošle „pet-seen“, keď je otvorené a aktívne).
+      // The parcel stays with a red dot until you read the reply
+      // (the main window sends "pet-seen" when it is open and focused).
       strip.setAttribute("data-unread", "");
       unreadSince = Date.now();
       await walkTo(DROP_X, 170, 900);
@@ -325,7 +326,7 @@ async function run(state: MascotState) {
       delete hero.dataset.moving;
       strip.removeAttribute("data-carry");
       strip.dataset.state = "arrived";
-      buddy.removeAttribute("data-sleep"); // balíček zobudí aj zvieratko
+      buddy.removeAttribute("data-sleep"); // the parcel wakes the pet too
       awakeUntil = Date.now() + 20_000;
       parcel.style.left = `${DROP_X + HERO_W + 2}px`;
       say(line("delivered"), true);
@@ -335,13 +336,13 @@ async function run(state: MascotState) {
   }
 }
 
-// --- Nálady ---
-// Keď balíček dlho leží neprečítaný, postavička znervóznie (klope nohou a pripomína sa).
-// Keď sa do okna dlho nikto nepozrel, zosmutnie. Stačí otvoriť chat a je zas veselá.
+// --- Moods ---
+// When the parcel lies unread for a long time, the mascot gets nervous (taps her foot and nags).
+// When nobody has looked into the window for a long time, she gets sad. Opening the chat cheers her up again.
 
 type Mood = "" | "nervous" | "sad";
-const NERVOUS_AFTER = 60_000; // minúta s neprečítanou odpoveďou
-const SAD_AFTER = 30 * 60_000; // pol hodiny bez návštevy
+const NERVOUS_AFTER = 60_000; // a minute with an unread reply
+const SAD_AFTER = 30 * 60_000; // half an hour without a visit
 
 let mood: Mood = "";
 let unreadSince = 0;
@@ -359,7 +360,7 @@ function updateMood() {
   if (strip.dataset.state !== "idle") return;
   const now = Date.now();
   if (strip.hasAttribute("data-unread") && now - unreadSince > NERVOUS_AFTER) {
-    // Občas sa pripomenie znova.
+    // Now and then she nags again.
     if (mood === "nervous" && Math.random() < 0.2) say(line("nervous"));
     setMood("nervous");
   } else if (now - lastVisit > SAD_AFTER) {
@@ -370,13 +371,13 @@ function updateMood() {
 }
 setInterval(updateMood, 5000);
 
-/** Niekto sa prišiel pozrieť (otvoril chat, klikol na izbu, poslal správu). */
+/** Someone came to look (opened the chat, clicked the room, sent a message). */
 function visited() {
   lastVisit = Date.now();
   updateMood();
 }
 
-// Počasie za oknom izby: koľko čiastočiek, aké veľké a ako rýchlo padajú (alebo blikajú).
+// Weather behind the room's window: how many particles, how big, and how fast they fall (or twinkle).
 const WEATHER: Record<Exclude<Weather, "">, { count: number; size: [number, number]; speed: [number, number] }> = {
   snow: { count: 12, size: [1.5, 3], speed: [3, 7] },
   petals: { count: 7, size: [3, 4.5], speed: [5, 9] },
@@ -384,7 +385,7 @@ const WEATHER: Record<Exclude<Weather, "">, { count: number; size: [number, numb
   stars: { count: 13, size: [1, 2.2], speed: [1.5, 4] },
 };
 
-/** Vonku sneží, prší, padajú lupienky alebo svietia hviezdy – všetko len v okne izby. */
+/** Outside it snows, rains, petals fall or stars shine – all of it only inside the room's window. */
 function buildWeather(kind: Weather) {
   snowbox.replaceChildren();
   snowbox.dataset.weather = kind;
@@ -394,7 +395,7 @@ function buildWeather(kind: Weather) {
     const bit = document.createElement("i");
     const fall = random(...speed);
     bit.style.left = `${random(0, 100)}%`;
-    // Ako sa čiastočka hýbe, určí CSS; tu jej len dáme vlastné čísla, nech nie sú všetky rovnaké.
+    // CSS decides how a particle moves; here we only give it its own numbers so they aren't all alike.
     bit.style.setProperty("--top", `${random(4, 80)}%`);
     bit.style.setProperty("--size", `${random(...size)}px`);
     bit.style.setProperty("--alpha", String(random(0.5, 1)));
@@ -405,9 +406,9 @@ function buildWeather(kind: Weather) {
   }
 }
 
-// --- Zvieratko ---
-// Býva v pelechu pri kvetináči: väčšinu času spí (pri práci vždy, nech neruší),
-// občas sa zobudí a pozerá, a keď príde balíček, zaraduje sa (to robí CSS podľa stavu izby).
+// --- Pet ---
+// It lives in the bed by the plant pot: it sleeps most of the time (always during work, so it doesn't disturb),
+// sometimes wakes up and looks around, and when a parcel arrives it cheers (CSS does that from the room's state).
 
 function buildBuddy() {
   const kind = currentBuddy();
@@ -415,12 +416,12 @@ function buildBuddy() {
   buddy.dataset.kind = kind;
   buddy.innerHTML = kind ? `${BUDDY_ART[kind]}<div class="zzz"><i>z</i><i>z</i><i>z</i></div>` : "";
   buddy.hidden = !kind;
-  strip.toggleAttribute("data-buddy", !!kind); // s ním sa ukáže aj pelech
+  strip.toggleAttribute("data-buddy", !!kind); // the bed shows up along with it
   buddy.removeAttribute("data-sleep");
   buddy.style.left = `${BED_X + (BED_W - BUDDY_W) / 2}px`;
 }
 
-/** Do kedy je zvieratko hore (inak spí). */
+/** Until when the pet is awake (otherwise it sleeps). */
 let awakeUntil = 0;
 
 async function buddyLife() {
@@ -430,7 +431,7 @@ async function buddyLife() {
     if (buddy.hidden) continue;
     const state = strip.dataset.state;
     const working = state === "typing" || state === "fetch";
-    if (state === "arrived") awakeUntil = Date.now() + 20_000; // balíček ho zobudí
+    if (state === "arrived") awakeUntil = Date.now() + 20_000; // the parcel wakes it up
     else if (!working && Date.now() > awakeUntil && Math.random() < 0.03) awakeUntil = Date.now() + random(8000, 25_000);
     buddy.toggleAttribute("data-sleep", working || Date.now() > awakeUntil);
   }
@@ -442,34 +443,34 @@ const petWindow = getCurrentWindow();
 function applyTheme(id: string) {
   theme = THEMES.find((t) => t.id === id) ?? THEMES[0];
   document.documentElement.dataset.theme = theme.id;
-  // Vianočná výzdoba patrí k Vianociam vždy, k ostatným motívom sa dá zapnúť.
+  // Christmas decorations always come with the Christmas theme; other themes can turn them on.
   document.documentElement.toggleAttribute("data-festive", theme.id === "xmas" || isFestive());
   buildWeather(theme.weather);
   buildBuddy();
-  // Pri „Bez postavičky“ z izby ostane len malá ikonka (pet.css) – okno sa neschováva,
-  // aby bolo stále kam kliknúť.
+  // With "No mascot" only a small icon is left of the room (pet.css) – the window is not hidden,
+  // so there is always something to click.
   void petWindow.show();
 }
 
 const ICON_WIDTH = 44;
-/** Aké široké má okno byť: izba podľa nastavenia, alebo len ikonka. */
+/** How wide the window should be: the room as configured, or just the icon. */
 const wantedWidth = () => (currentTheme().id === "calm" ? ICON_WIDTH : currentPetWidth());
 
 /**
- * Ak má okno inú šírku, než treba, zmení ju a načíta stránku znova – rozmery scény sa
- * rátajú hneď pri načítaní. Vráti true, ak sa stránka práve načítava nanovo.
+ * If the window has a different width than needed, changes it and reloads the page – the scene's
+ * dimensions are computed right at load. Returns true if the page is being reloaded.
  */
 async function fitWindow(): Promise<boolean> {
   const wanted = wantedWidth();
   if (Math.abs(window.innerWidth - wanted) <= 2) return false;
-  if (sessionStorage.getItem("resized") === String(wanted)) return false; // poistka proti načítavaniu dookola
+  if (sessionStorage.getItem("resized") === String(wanted)) return false; // guard against a reload loop
   sessionStorage.setItem("resized", String(wanted));
   await invoke("resize_pet", { width: wanted });
   location.reload();
   return true;
 }
 
-// --- Ťahanie myšou a kliknutie ---
+// --- Dragging and clicking ---
 
 let pressed: { x: number; y: number } | null = null;
 
@@ -481,22 +482,22 @@ world.addEventListener("mousemove", (event) => {
   const moved = Math.abs(event.screenX - pressed.x) + Math.abs(event.screenY - pressed.y);
   if (moved > 4) {
     pressed = null;
-    void petWindow.startDragging(); // odteraz okno ťahá Windows
+    void petWindow.startDragging(); // from now on Windows drags the window
   }
 });
 world.addEventListener("mouseup", () => {
   if (!pressed) return;
   pressed = null;
-  void invoke("toggle_main"); // bol to klik, nie ťahanie: okno vyrastie zo sveta
+  void invoke("toggle_main"); // it was a click, not a drag: the window grows out of the world
 });
 
-// Kam si svet odtiahneš, tam ho nájdeš aj nabudúce.
+// Wherever you drag the world, that's where you'll find it next time.
 void petWindow.onMoved(({ payload }) => {
   remember(POSITION_KEY, JSON.stringify({ x: payload.x, y: payload.y }));
 });
 
 async function start() {
-  // Po preinštalovaní môže byť pamäť okna prázdna – doplníme ju zo súboru a načítame sa znova.
+  // After a reinstall the window's storage may be empty – fill it from the file and reload.
   if (await restoreSettings()) return location.reload();
   if (await fitWindow()) return;
   const saved = localStorage.getItem(POSITION_KEY);
@@ -508,20 +509,21 @@ async function start() {
   applyTheme(theme.id);
   void run("idle");
 }
+initLang(false);
 void start();
 
 void listen<MascotState>("pet-state", ({ payload }) => {
   if (payload === "fetch") visited();
   void run(payload);
 });
-// Na skúšanie: vynúti náladu (o chvíľu ju prepíše bežné pravidlo).
+// For testing: forces a mood (the regular rule soon overwrites it).
 void listen<Mood>("pet-mood", ({ payload }) => setMood(payload));
-// Zmena veľkosti izby v ponuke „Motív“: zmeníme okno a scénu postavíme nanovo.
+// Room size changed in the "Theme" menu: resize the window and rebuild the scene.
 void listen<number>("pet-size", () => {
   sessionStorage.removeItem("resized");
   void fitWindow();
 });
-// Zmena motívu: medzi izbou a ikonkou sa mení aj šírka okna.
+// Theme changed: between the room and the icon the window width changes too.
 void listen<string>("pet-theme", async ({ payload }) => {
   sessionStorage.removeItem("resized");
   if (!(await fitWindow())) applyTheme(payload);

@@ -1,5 +1,5 @@
-// Spustí testy okna (vitest). Vitest na Windows zlyhá, keď je písmeno disku v ceste
-// malé (c:\AgentBar) – tak ho pred spustením zmeníme na veľké.
+// Runs the window's tests (vitest). Vitest on Windows fails when the drive letter in the path
+// is lowercase (c:\AgentBar) – so we change it to uppercase before starting.
 import { spawnSync } from "node:child_process";
 
 const cwd = process.cwd().replace(/^[a-z]:/, (drive) => drive.toUpperCase());

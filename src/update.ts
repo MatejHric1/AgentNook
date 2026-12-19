@@ -1,36 +1,37 @@
-// Aktualizácie aplikácie.
+// App updates.
 
 import { invoke } from "@tauri-apps/api/core";
+import { t } from "./i18n";
 import { addMessage } from "./messages";
 import { Tab } from "./types";
 
-// --- Aktualizácie ---
-// Po spustení sa AgentBar pozrie, či na GitHube nevyšla novšia verzia. Ak áno, hore sa ukáže
-// tlačidlo; kliknutím sa stiahne, nainštaluje a AgentBar sa spustí znova.
+// --- Updates ---
+// After starting, AgentBar checks GitHub for a newer version. If there is one, a button shows
+// up at the top; clicking it downloads and installs the update and restarts AgentBar.
 
 export const updateBtn = document.querySelector<HTMLButtonElement>("#update")!;
 
-/** `tab` = pýta sa používateľ príkazom /update, tak mu odpovieme aj vtedy, keď nič nové nie je. */
+/** `tab` = the user asked with /update, so we answer even when there is nothing new. */
 export async function checkUpdate(tab?: Tab) {
   try {
     const version = await invoke<string | null>("check_update");
     updateBtn.hidden = !version;
-    updateBtn.textContent = `Aktualizovať na ${version}`;
-    if (tab) addMessage(tab, "note", version ? `Je tu verzia ${version} – tlačidlo je hore v lište.` : "Máš najnovšiu verziu.");
+    updateBtn.textContent = t("Update to {0}", String(version));
+    if (tab) addMessage(tab, "note", version ? t("Version {0} is out – the button is up in the title bar.", version) : t("You have the latest version."));
   } catch (error) {
-    // Bez internetu alebo bez vydanej verzie sa nič nedeje; chybu ukážeme len na vyžiadanie.
-    if (tab) addMessage(tab, "note", `Aktualizácie sa nepodarilo overiť: ${String(error)}`);
+    // Without internet or a published release nothing happens; the error is shown only on request.
+    if (tab) addMessage(tab, "note", t("Couldn't check for updates: {0}", String(error)));
   }
 }
 
 updateBtn.addEventListener("click", async () => {
   updateBtn.disabled = true;
-  updateBtn.textContent = "Sťahujem aktualizáciu…";
+  updateBtn.textContent = t("Downloading the update…");
   try {
-    await invoke("install_update"); // po úspechu sa AgentBar sám spustí znova
+    await invoke("install_update"); // on success AgentBar restarts itself
   } catch (error) {
     updateBtn.disabled = false;
-    updateBtn.textContent = "Aktualizácia zlyhala – skúsiť znova";
+    updateBtn.textContent = t("Update failed – try again");
     updateBtn.title = String(error);
   }
 });

@@ -1,4 +1,4 @@
-/* Svet postavičky: malá útulná izba večer. Rozmery scény sú pre výšku 62 bodov (pet.ts ju zmenší). */
+/* The mascot's world: a small cosy room in the evening. The scene is sized for a height of 62 px (pet.ts scales it down). */
 
 :root {
   --skin: #ffe1cf;
@@ -19,14 +19,14 @@
   --moon: #fff4c9;
 }
 
-/* --- Motívy: každý prefarbí postavičku, izbu aj výhľad z okna --- */
+/* --- Themes: each one recolours the mascot, the room and the view from the window --- */
 
 :root[data-theme="xmas"] {
   --outfit: #d6453d;
   --trim: #ffffff;
 }
 
-/* Sakura: ružové vlasy s kvetom, vonku podvečer padajú lupienky. */
+/* Sakura: pink hair with a flower, petals falling outside at dusk. */
 :root[data-theme="sakura"] {
   --hair: #f29dbd;
   --eye: #7a2f55;
@@ -44,7 +44,7 @@
   --moon: #fff6e0;
 }
 
-/* Daždivý večer: mačacie uši, žltá pršiplášťová bunda, za oknom leje. */
+/* Rainy evening: cat ears, a yellow raincoat, pouring rain behind the window. */
 :root[data-theme="rain"] {
   --hair: #5b7fd1;
   --eye: #1f2f66;
@@ -61,7 +61,7 @@
   --frame: #9aa7b5;
 }
 
-/* Vesmír: skafander s prilbou, v okne hviezdy a planéta. */
+/* Space: a spacesuit with a helmet, stars and a planet in the window. */
 :root[data-theme="space"] {
   --hair: #58d0c4;
   --eye: #12404a;
@@ -88,7 +88,7 @@ body {
   user-select: none;
 }
 
-/* Izba je ohraničené okienko, z ktorého nič nevyjde von. */
+/* The room is a bounded little window; nothing leaves it. */
 .world {
   position: fixed;
   inset: 2px;
@@ -111,7 +111,7 @@ body {
   overflow: visible;
 }
 
-/* Drevená podlaha. */
+/* Wooden floor. */
 .ground {
   position: absolute;
   left: 0;
@@ -122,9 +122,9 @@ body {
   border-top: 1px solid rgba(255, 255, 255, 0.12);
 }
 
-/* --- Zariadenie izby --- */
+/* --- Room furnishings --- */
 
-/* Okno do noci. Na Vianoce za ním sneží. */
+/* A window into the night. At Christmas it snows behind it. */
 .window {
   position: absolute;
   left: 36%;
@@ -165,7 +165,7 @@ body {
   background: var(--moon);
   box-shadow: 0 0 6px var(--moon);
 }
-/* Za dažďa mesiac nevidno; vo vesmíre je namiesto neho planéta s prstencom. */
+/* In the rain the moon is hidden; in space a ringed planet takes its place. */
 :root[data-theme="rain"] .moon {
   display: none;
 }
@@ -203,7 +203,7 @@ body {
   width: 20px;
 }
 
-/* Svetielka pod stropom – len na Vianoce. */
+/* Fairy lights under the ceiling – Christmas only. */
 .lights {
   display: none;
   position: absolute;
@@ -222,11 +222,11 @@ body {
   display: block;
 }
 
-/* --- Stolík s notebookom a lampou --- */
+/* --- Desk with a laptop and a lamp --- */
 
 .desk {
   position: absolute;
-  left: 30px; /* sedí s DESK_LEFT v pet.ts */
+  left: 30px; /* matches DESK_LEFT in pet.ts */
   bottom: 3px;
   width: 67px;
   z-index: 2;
@@ -247,7 +247,7 @@ body {
 #lamp-light stop {
   stop-color: var(--lamp);
 }
-/* Svetlo lampy: tlmené, keď sa nič nedeje, jasné pri práci. */
+/* Lamp light: dim when nothing is happening, bright while working. */
 .glow {
   opacity: 0.22;
   transition: opacity 400ms;
@@ -288,7 +288,7 @@ body {
   animation: twinkle 0.9s steps(2) infinite;
 }
 
-/* --- Postavička --- */
+/* --- Mascot --- */
 
 .hero {
   position: absolute;
@@ -348,7 +348,7 @@ body {
   stroke-linecap: round;
 }
 
-/* --- Nálady: nervózna klope nohou, smutná zvesí hlavu --- */
+/* --- Moods: nervous taps a foot, sad hangs her head --- */
 
 .mouth-flat,
 .mouth-sad,
@@ -394,7 +394,7 @@ body {
 .strip[data-mood="sad"] .tear {
   animation: tear 2.4s ease-in infinite;
 }
-/* Smutnej izbe aj lampa svieti slabšie. */
+/* In a sad room even the lamp shines dimmer. */
 .strip[data-mood="sad"] .glow {
   opacity: 0.08;
 }
@@ -456,7 +456,7 @@ body {
 .flower {
   fill: #fff0f5;
 }
-/* Každý motív má svoj doplnok: slúchadlá, kvet, mačacie uši, prilbu. */
+/* Each theme has its own accessory: headphones, a flower, cat ears, a helmet. */
 :root[data-theme="mascot"] .phones,
 :root[data-theme="sakura"] .flower,
 :root[data-theme="rain"] .ears,
@@ -472,12 +472,12 @@ body {
 :root[data-festive] :is(.hat, .scarf, .tree) {
   display: inline;
 }
-/* Pod čiapku sa iné doplnky nezmestia. */
+/* No other accessory fits under the hat. */
 :root[data-festive] :is(.ahoge, .mug, .phones, .flower, .ears, .helmet) {
   display: none;
 }
 
-/* Náklad nesie na hlave. */
+/* She carries the cargo on her head. */
 .cargo {
   display: none;
   transform: translate(32px, -3px);
@@ -496,7 +496,7 @@ body {
   display: inline;
 }
 
-/* --- Doručený balíček, bodka „neprečítané“ a bublina --- */
+/* --- Delivered parcel, the "unread" dot and the bubble --- */
 
 .parcel {
   position: absolute;
@@ -504,7 +504,7 @@ body {
   width: 20px;
   display: none;
 }
-/* Balíček leží, kým sa odpoveď neprečíta. Kým ho postavička ešte nesie, neukazujeme ho. */
+/* The parcel stays until the reply is read. While the mascot is still carrying it, it is not shown. */
 .strip[data-state="arrived"] .parcel,
 .strip[data-unread]:not([data-carry]) .parcel {
   display: block;
@@ -553,7 +553,7 @@ body {
     left 120ms linear;
   z-index: 3;
 }
-/* Bublina naľavo od postavičky má „chvostík“ na opačnej strane. */
+/* A bubble to the left of the mascot has its "tail" on the opposite side. */
 .bubble[data-left] {
   border-radius: 8px 8px 2px 8px;
   transform-origin: 100% 100%;
@@ -563,13 +563,13 @@ body {
   transform: none;
 }
 
-/* --- Sneh za oknom --- */
+/* --- Snow behind the window --- */
 
 .snowbox {
   position: absolute;
   inset: 0;
 }
-/* Čiastočka počasia. Veľkosť, rýchlosť a oneskorenie jej nastaví pet.ts cez premenné. */
+/* A weather particle. pet.ts sets its size, speed and delay through variables. */
 .snowbox i {
   position: absolute;
   top: -8px;
@@ -586,7 +586,7 @@ body {
   background: #ffc4d8;
   border-radius: 70% 0 70% 0;
 }
-/* Dážď: tenké šikmé čiarky, padajú rýchlo a rovno. */
+/* Rain: thin slanted streaks, falling fast and straight. */
 .snowbox[data-weather="rain"] i {
   width: 1px;
   border-radius: 1px;
@@ -594,14 +594,14 @@ body {
   rotate: 10deg;
   animation: fall var(--fall) linear var(--delay) infinite;
 }
-/* Hviezdy nepadajú, len blikajú na mieste. */
+/* Stars don't fall, they just twinkle in place. */
 .snowbox[data-weather="stars"] i {
   top: var(--top);
   opacity: var(--alpha);
   animation: twinkle var(--fall) ease-in-out var(--delay) infinite;
 }
 
-/* --- Pohyby --- */
+/* --- Motion --- */
 
 @keyframes breathe {
   50% {
@@ -686,7 +686,7 @@ body {
   }
 }
 
-/* Kto má v systéme vypnuté animácie, dostane pokojnú izbu bez pohybu. */
+/* Anyone with animations turned off in the system gets a calm room without motion. */
 @media (prefers-reduced-motion: reduce) {
   .snowbox {
     display: none;
@@ -697,7 +697,7 @@ body {
   }
 }
 
-/* --- Zvieratko (mačka alebo pes) --- */
+/* --- Pet (cat or dog) --- */
 
 .buddy {
   --fur: #f0a55e;
@@ -718,7 +718,7 @@ body {
   transform-origin: 50% 100%;
   animation: breathe 3s ease-in-out infinite;
 }
-/* Kreslené hlavou doľava; doprava sa otočí zrkadlovo. */
+/* Drawn facing left; mirrored to face right. */
 .buddy[data-right] {
   transform: scaleX(-1);
 }
@@ -749,7 +749,7 @@ body {
 .buddy[data-kind="dog"] .b-tail {
   animation-duration: 0.35s;
 }
-/* Spí: zavreté oči, pritisnuté k zemi, pomalý dych. */
+/* Asleep: eyes closed, pressed to the floor, slow breathing. */
 .buddy[data-sleep] .b-eyes,
 .buddy[data-sleep] .b-tongue {
   display: none;
@@ -763,7 +763,7 @@ body {
 .buddy[data-sleep] .b-tail {
   animation: none;
 }
-/* Balíček je tu – raduje sa s postavičkou. */
+/* The parcel is here – it celebrates with the mascot. */
 .strip[data-state="arrived"] .buddy svg {
   animation: cheer 0.4s ease-in-out infinite -0.2s;
 }
@@ -785,7 +785,7 @@ body {
   }
 }
 
-/* --- Pelech: zadná časť je za zvieratkom, predný okraj pred ním, takže v ňom naozaj leží --- */
+/* --- Pet bed: the back is behind the pet, the front rim in front of it, so it really lies inside --- */
 
 .bed,
 .bed-front {
@@ -808,7 +808,7 @@ body {
   border-radius: 50%;
   background: var(--bed-dark);
 }
-/* Vankúš vnútri. */
+/* The cushion inside. */
 .bed::after {
   content: "";
   position: absolute;
@@ -827,7 +827,7 @@ body {
   bottom: 6px;
 }
 
-/* Jemné „z z z“ stúpajúce nad spiacim zvieratkom. */
+/* A soft "z z z" rising above the sleeping pet. */
 .zzz {
   display: none;
   position: absolute;
@@ -866,7 +866,7 @@ body {
   }
 }
 
-/* --- Motív „Bez postavičky“: obyčajná ikonka ako ostatné na paneli úloh --- */
+/* --- "No mascot" theme: a plain icon like the others on the taskbar --- */
 
 .app-icon {
   display: none;
@@ -892,8 +892,8 @@ body {
 :root[data-theme="calm"] .world:hover {
   background: rgba(255, 255, 255, 0.1);
 }
-/* Bodka stavu: žltá bliká pri práci, červená svieti, kým odpoveď nie je prečítaná.
-   Stav je zapísaný na (skrytej) scéne, preto :has(). */
+/* Status dot: yellow blinks while working, red stays lit until the reply is read.
+   The state is stored on the (hidden) scene, hence :has(). */
 .app-icon i {
   display: none;
   position: absolute;

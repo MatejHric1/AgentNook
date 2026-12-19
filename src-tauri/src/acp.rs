@@ -1,14 +1,14 @@
-//! Spojenie s agentom cez Agent Client Protocol (ACP).
+//! The connection to an agent over the Agent Client Protocol (ACP).
 //!
-//! Agent je obyčajný program spustený na pozadí. Rozprávame sa s ním cez jeho
-//! štandardný vstup a výstup: každý riadok je jedna správa vo formáte JSON-RPC.
-//! Sú tri druhy správ:
-//!   * požiadavka  – má `id` aj `method`, čaká sa na ňu odpoveď,
-//!   * odpoveď     – má `id` a `result` alebo `error`,
-//!   * oznámenie   – má len `method`, odpoveď sa nečaká.
+//! An agent is an ordinary program running in the background. We talk to it through its
+//! standard input and output: every line is one message in the JSON-RPC format.
+//! There are three kinds of messages:
+//!   * request       – has an `id` and a `method`, a response is expected,
+//!   * response      – has an `id` and a `result` or an `error`,
+//!   * notification  – has only a `method`, no response is expected.
 //!
-//! Tento súbor nevie nič o Claudovi ani o Codexe – rieši len prenos správ.
-//! Preto ho neskôr použijeme pre každého agenta, ktorý ACP ovláda.
+//! This file knows nothing about Claude or Codex – it only handles the transport of messages.
+//! That is why we can use it for every agent that speaks ACP.
 
 use std::collections::HashMap;
 use std::process::Stdio;
@@ -21,28 +21,28 @@ use tokio::io::{AsyncBufReadExt, AsyncWriteExt, BufReader};
 use tokio::process::{Child, Command};
 use tokio::sync::{mpsc, oneshot};
 
-/// Požiadavky, na ktoré ešte neprišla odpoveď: číslo požiadavky → „kam poslať odpoveď“.
+/// Requests that have not been answered yet: request id → "where to send the response".
 ///
-/// `Arc` = zdieľané vlastníctvo (mapu potrebuje aj odosielajúca, aj čítajúca časť),
-/// `Mutex` = naraz do nej smie siahať len jeden.
+/// `Arc` = shared ownership (both the sending and the reading part need the map),
+/// `Mutex` = only one of them may touch it at a time.
 type Pending = Arc<Mutex<HashMap<u64, oneshot::Sender<Result<Value, Value>>>>>;
 
-/// Každý spustený agent dostane poradové číslo, aby okno vedelo rozlíšiť
-/// „skončil starý agent“ od „skončil ten, s ktorým sa práve rozprávam“.
+/// Every started agent gets a sequence number, so the window can tell
+/// "an old agent ended" from "the one I am talking to right now ended".
 static AGENT_COUNTER: AtomicU64 = AtomicU64::new(1);
 
-/// Chyba, ktorú vrátil agent: číselný kód (0, ak ho nepoznáme) a čitateľný text.
+/// An error returned by the agent: a numeric code (0 if we do not know it) and a readable text.
 pub struct RpcError {
     pub code: i64,
     pub message: String,
 }
 
-/// Kód, ktorým agent hovorí „najprv sa prihlás“.
+/// The code the agent uses to say "sign in first".
 pub const AUTH_REQUIRED: i64 = -32000;
 
 pub struct Agent {
     pub number: u64,
-    /// Fronta riadkov, ktoré sa majú zapísať agentovi na vstup.
+    /// The queue of lines to be written to the agent's input.
     outgoing: mpsc::UnboundedSender<String>,
     pending: Pending,
     next_id: AtomicU64,
@@ -50,9 +50,9 @@ pub struct Agent {
 }
 
 impl Agent {
-    /// Spustí program agenta a rozbehne na pozadí tri úlohy:
-    /// zapisovanie na jeho vstup, čítanie jeho výstupu a čítanie chybových hlásení.
-    /// `tab` je meno karty, ktorej agent patrí – pribalíme ho ku každej udalosti pre okno.
+    /// Starts the agent's program and launches three background tasks:
+    /// writing to its input, reading its output and reading its error messages.
+    /// `tab` is the name of the tab the agent belongs to – we attach it to every event for the window.
     pub fn spawn(app: AppHandle, tab: String, program: &str, args: &[String]) -> Result<Agent, String> {
         let mut command = Command::new(program);
         command
@@ -62,24 +62,24 @@ impl Agent {
             .stderr(Stdio::piped())
             .kill_on_drop(true);
 
-        // Na Windows by sa inak pri spustení mihlo čierne okno konzoly.
+        // On Windows a black console window would otherwise flash at start.
         #[cfg(windows)]
         command.creation_flags(0x0800_0000); // CREATE_NO_WINDOW
 
         let mut child = command
             .spawn()
-            .map_err(|e| format!("Nepodarilo sa spustiť „{program}“: {e}"))?;
+            .map_err(|e| format!("Could not start \"{program}\": {e}"))?;
 
-        // `take()` vyberie rúru von z `child`, takže ju môžeme odovzdať úlohe na pozadí.
-        let mut stdin = child.stdin.take().ok_or("Agent nemá vstup.")?;
-        let stdout = child.stdout.take().ok_or("Agent nemá výstup.")?;
-        let stderr = child.stderr.take().ok_or("Agent nemá chybový výstup.")?;
+        // `take()` moves the pipe out of `child`, so we can hand it to a background task.
+        let mut stdin = child.stdin.take().ok_or("The agent has no input.")?;
+        let stdout = child.stdout.take().ok_or("The agent has no output.")?;
+        let stderr = child.stderr.take().ok_or("The agent has no error output.")?;
 
         let number = AGENT_COUNTER.fetch_add(1, Ordering::Relaxed);
         let pending: Pending = Arc::default();
         let (outgoing, mut to_write) = mpsc::unbounded_channel::<String>();
 
-        // 1. Zapisovanie: čo príde do fronty, zapíšeme agentovi ako jeden riadok.
+        // 1. Writing: whatever arrives in the queue is written to the agent as one line.
         tauri::async_runtime::spawn(async move {
             while let Some(line) = to_write.recv().await {
                 let written = async {
@@ -88,30 +88,30 @@ impl Agent {
                     stdin.flush().await
                 };
                 if written.await.is_err() {
-                    break; // agent už nebeží
+                    break; // the agent is no longer running
                 }
             }
         });
 
-        // 2. Čítanie výstupu: každý riadok je jedna správa.
+        // 2. Reading the output: every line is one message.
         let reader_pending = pending.clone();
         let reader_outgoing = outgoing.clone();
         tauri::async_runtime::spawn(async move {
             let mut lines = BufReader::new(stdout).lines();
             while let Ok(Some(line)) = lines.next_line().await {
                 let Ok(message) = serde_json::from_str::<Value>(&line) else {
-                    continue; // nie je to JSON, preskočíme
+                    continue; // not JSON, skip it
                 };
                 handle_incoming(&app, &tab, &reader_pending, &reader_outgoing, message);
             }
-            // Výstup sa zavrel = agent skončil. Zahodením odosielačov sa všetky
-            // čakajúce požiadavky dozvedia, že odpoveď už nepríde.
+            // The output closed = the agent ended. Dropping the senders tells all
+            // waiting requests that no response will come.
             reader_pending.lock().unwrap().clear();
             let _ = app.emit("acp-closed", json!({ "tab": tab, "agent": number }));
         });
 
-        // 3. Chybový výstup: adaptér tam píše svoj denník. Musíme ho čítať,
-        //    inak by sa rúra zaplnila a agent by zamrzol.
+        // 3. The error output: the adapter writes its log there. We must read it,
+        //    otherwise the pipe would fill up and the agent would freeze.
         tauri::async_runtime::spawn(async move {
             let mut lines = BufReader::new(stderr).lines();
             while let Ok(Some(line)) = lines.next_line().await {
@@ -128,17 +128,17 @@ impl Agent {
         })
     }
 
-    /// Pošle požiadavku a počká na odpoveď. Chybu vráti ako obyčajný text.
+    /// Sends a request and waits for the response. Returns an error as plain text.
     pub async fn request(&self, method: &str, params: Value) -> Result<Value, String> {
         self.request_raw(method, params).await.map_err(|e| e.message)
     }
 
-    /// To isté, ale pri chybe vráti aj jej číselný kód – hodí sa, keď podľa neho
-    /// chceme niečo rozhodnúť (napr. „treba sa prihlásiť“).
+    /// The same, but on error it also returns the numeric code – handy when we want
+    /// to decide something by it (e.g. "sign-in required").
     pub async fn request_raw(&self, method: &str, params: Value) -> Result<Value, RpcError> {
         let id = self.next_id.fetch_add(1, Ordering::Relaxed);
 
-        // Jednorazový kanál: čítajúca úloha doň vloží odpoveď, my si ju tu vyzdvihneme.
+        // A one-shot channel: the reading task puts the response in, we pick it up here.
         let (answer_tx, answer_rx) = oneshot::channel();
         self.pending.lock().unwrap().insert(id, answer_tx);
 
@@ -156,22 +156,22 @@ impl Agent {
             }),
             Err(_) => Err(RpcError {
                 code: 0,
-                message: "Agent sa ukončil skôr, než odpovedal.".to_string(),
+                message: "The agent exited before it answered.".to_string(),
             }),
         }
     }
 
-    /// Pošle oznámenie – odpoveď sa nečaká.
+    /// Sends a notification – no response is expected.
     pub fn notify(&self, method: &str, params: Value) -> Result<(), String> {
         self.send(json!({ "jsonrpc": "2.0", "method": method, "params": params }))
     }
 
-    /// Odpovie na požiadavku, ktorú poslal agent nám (napr. žiadosť o povolenie).
+    /// Answers a request the agent sent to us (e.g. a permission request).
     pub fn respond(&self, id: Value, result: Value) -> Result<(), String> {
         self.send(json!({ "jsonrpc": "2.0", "id": id, "result": result }))
     }
 
-    /// Ukončí proces agenta.
+    /// Stops the agent's process.
     pub fn kill(&self) {
         let _ = self.child.lock().unwrap().start_kill();
     }
@@ -179,11 +179,11 @@ impl Agent {
     fn send(&self, message: Value) -> Result<(), String> {
         self.outgoing
             .send(message.to_string())
-            .map_err(|_| "Agent už nebeží.".to_string())
+            .map_err(|_| "The agent is no longer running.".to_string())
     }
 }
 
-/// Rozhodne, čo s jednou prijatou správou.
+/// Decides what to do with one received message.
 fn handle_incoming(
     app: &AppHandle,
     tab: &str,
@@ -195,7 +195,7 @@ fn handle_incoming(
     let method = message.get("method").and_then(Value::as_str);
 
     match (id, method) {
-        // Odpoveď na našu požiadavku: nájdeme, kto na ňu čaká, a odovzdáme mu ju.
+        // A response to our request: find who is waiting for it and hand it over.
         (Some(id), None) => {
             let waiting = id.as_u64().and_then(|n| pending.lock().unwrap().remove(&n));
             if let Some(answer_tx) = waiting {
@@ -206,24 +206,24 @@ fn handle_incoming(
                 let _ = answer_tx.send(outcome);
             }
         }
-        // Požiadavka od agenta, ktorú zatiaľ nevieme obslúžiť: slušne odmietneme,
-        // aby agent nečakal donekonečna.
+        // A request from the agent that we cannot serve yet: refuse politely,
+        // so the agent does not wait forever.
         (Some(id), Some(method)) if method != "session/request_permission" => {
             let refusal = json!({
                 "jsonrpc": "2.0",
                 "id": id,
-                "error": { "code": -32601, "message": format!("AgentBar nepodporuje „{method}“.") }
+                "error": { "code": -32601, "message": format!("AgentBar does not support \"{method}\".") }
             });
             let _ = outgoing.send(refusal.to_string());
         }
-        // Všetko ostatné (priebežné udalosti, žiadosti o povolenie) pošleme oknu.
+        // Everything else (streamed events, permission requests) goes to the window.
         _ => {
             let _ = app.emit("acp-message", json!({ "tab": tab, "message": message }));
         }
     }
 }
 
-/// Z chyby JSON-RPC vytiahne čitateľný text.
+/// Pulls a readable text out of a JSON-RPC error.
 fn error_text(error: &Value) -> String {
     match error.get("message").and_then(Value::as_str) {
         Some(message) => message.to_string(),

@@ -1,17 +1,17 @@
 <!doctype html>
-<html lang="sk">
+<html lang="en">
   <head>
     <meta charset="UTF-8" />
     <link rel="stylesheet" href="/src/pet.css" />
-    <title>AgentBar – postavička</title>
+    <title>AgentBar – mascot</title>
     <script type="module" src="/src/pet.ts" defer></script>
   </head>
   <body>
-    <div id="world" class="world" title="Klik: otvoriť/zavrieť AgentBar · ťahaním presunieš">
+    <div id="world" class="world" title="Click: open/close AgentBar · drag to move" data-i18n-attrs="title">
       <div class="ground"></div>
       <div id="strip" class="strip" data-state="idle"></div>
       <div id="bubble" class="bubble"></div>
-      <!-- Motív „Bez postavičky“: namiesto izby len ikonka s bodkou stavu. -->
+      <!-- "No mascot" theme: just an icon with a status dot instead of the room. -->
       <div class="app-icon">
         <svg viewBox="0 0 32 32" aria-hidden="true">
           <rect x="2" y="2" width="28" height="28" rx="8" fill="#d97757" />

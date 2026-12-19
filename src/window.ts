@@ -1,16 +1,17 @@
-// Okno ako celok: veľkosť písma a plynulé otváranie a zatváranie.
+// The window as a whole: text size, window size, pinning, and smooth opening and closing.
 
 import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
 import { getCurrentWindow } from "@tauri-apps/api/window";
 import { appEl, input, menuEl, settingsPanel } from "./dom";
+import { t } from "./i18n";
 import { closeMenu } from "./menu";
 import { toggleSettings } from "./settings-panel";
 import { remember } from "./store";
 import { active } from "./state";
 import { clearUnread } from "./tabs";
 
-// --- Veľkosť písma: tlačidlá A− / A+ hore, alebo Ctrl a plus/mínus ---
+// --- Text size: the A− / A+ buttons at the top, or Ctrl with plus/minus ---
 
 export const ZOOM_KEY = "agentbar.zoom";
 export let zoom = Number(localStorage.getItem(ZOOM_KEY)) || 1;
@@ -32,8 +33,8 @@ window.addEventListener("keydown", (event) => {
   event.preventDefault();
 });
 
-// --- Veľkosť okna: ťahaním za okraj karty, alebo naplno tlačidlom ▢ / F11 / dvojklikom na lištu ---
-// Veľkosť (nie tú roztiahnutú naplno) si pamätáme a po štarte ju Rust vráti.
+// --- Window size: drag the edge of the card, or maximize with the ▢ button / F11 / a double-click on the title bar ---
+// The size (not the maximized one) is remembered and Rust restores it at startup.
 
 export const SIZE_KEY = "agentbar.window.size";
 const win = getCurrentWindow();
@@ -71,8 +72,8 @@ const [savedW, savedH] = (localStorage.getItem(SIZE_KEY) ?? "").split("x").map(N
 if (savedW && savedH) void invoke("resize_main", { width: savedW, height: savedH });
 void win.isMaximized().then((max) => document.documentElement.toggleAttribute("data-max", max));
 
-// --- Pripináčik: pripnuté okno ostáva tam, kam ho používateľ potiahol (a pamätá si to) ---
-// Odopnuté okno vyrastá z izby a chodí s ňou.
+// --- The pin: a pinned window stays where the user dragged it (and remembers the spot) ---
+// An unpinned window grows out of the room and moves with it.
 
 export const PIN_KEY = "agentbar.window.pin";
 export const POS_KEY = "agentbar.window.pos";
@@ -102,14 +103,14 @@ void win.onMoved(async ({ payload }) => {
 });
 applyPin(true);
 
-// --- Krížik: ukončí celý AgentBar. Prvý klik sa len opýta, druhý (do 3 s) naozaj ukončí. ---
+// --- The ✕ button quits all of AgentBar. The first click only asks, the second (within 3 s) really quits. ---
 
 const quitBtn = document.querySelector<HTMLButtonElement>("#quit")!;
 let quitTimer = 0;
 quitBtn.addEventListener("click", () => {
   if (quitBtn.classList.contains("asking")) return void invoke("quit_app");
   quitBtn.classList.add("asking");
-  quitBtn.textContent = "Ukončiť?";
+  quitBtn.textContent = t("Quit?");
   clearTimeout(quitTimer);
   quitTimer = window.setTimeout(() => {
     quitBtn.classList.remove("asking");
@@ -117,12 +118,12 @@ quitBtn.addEventListener("click", () => {
   }, 3000);
 });
 
-// --- Plynulé otváranie a zatváranie ---
-// Okno je priehľadné a jeho obsah (#app) má dva stavy: zatvorený (neviditeľný, kúsok nižšie)
-// a otvorený (trieda „open“). Prechod medzi nimi robí CSS. Pri zatváraní najprv dobehne
-// animácia a až potom sa okno naozaj schová – preto sa pri ďalšom otvorení nič neblysne.
+// --- Smooth opening and closing ---
+// The window is transparent and its content (#app) has two states: closed (invisible, slightly lower)
+// and open (the "open" class). CSS handles the transition between them. When closing, the animation
+// finishes first and only then is the window really hidden – so nothing flashes on the next open.
 
-export const CLOSE_MS = 180; // sedí s dĺžkou prechodu v styles.css
+export const CLOSE_MS = 180; // matches the transition length in styles.css
 export let closing = 0;
 
 export function onFocus() {
@@ -142,9 +143,9 @@ export function closeApp() {
   closing = window.setTimeout(() => void win.hide(), CLOSE_MS);
 }
 
-void listen("main-shown", openApp); // Rust okno práve ukázal
-void listen("main-hide-request", closeApp); // Rust žiada schovať (klik na izbu, skratka)
-// Ak sa stránka načíta, keď je okno už vidno (napr. po úprave kódu), rovno ju otvoríme.
+void listen("main-shown", openApp); // Rust has just shown the window
+void listen("main-hide-request", closeApp); // Rust asks to hide it (click on the room, shortcut)
+// If the page loads while the window is already visible (e.g. after a code edit), open it right away.
 void getCurrentWindow()
   .isVisible()
   .then((visible) => visible && openApp());

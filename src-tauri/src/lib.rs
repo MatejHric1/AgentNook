@@ -1,5 +1,5 @@
-//! Jadro aplikácie: okno, ikona pri hodinách, klávesová skratka
-//! a príkazy, ktoré volá okno (TypeScript) cez `invoke(...)`.
+//! The core of the app: the window, the tray icon next to the clock, the keyboard shortcut
+//! and the commands the window (TypeScript) calls through `invoke(...)`.
 
 mod acp;
 mod settings;
@@ -15,16 +15,16 @@ use serde_json::{Value, json};
 use tauri::{PhysicalPosition, PhysicalSize};
 use tauri::menu::{CheckMenuItem, Menu, MenuItem};
 use tauri::tray::{MouseButton, MouseButtonState, TrayIconBuilder, TrayIconEvent};
-use tauri::{AppHandle, Emitter, Manager, State, WindowEvent};
+use tauri::{AppHandle, Emitter, Manager, State, WindowEvent, Wry};
 use tauri_plugin_autostart::ManagerExt;
 use tauri_plugin_updater::UpdaterExt;
 use tauri_plugin_global_shortcut::{Code, GlobalShortcutExt, Modifiers, Shortcut, ShortcutState};
 
 use acp::{AUTH_REQUIRED, Agent};
 
-/// Jedna karta v okne: agent, priečinok, v ktorom pracuje, a číslo relácie.
-/// Relácia môže chýbať – napr. kým sa používateľ neprihlási.
-/// `Clone` je tu lacný – `Arc` sa neskopíruje celý, len sa zvýši počet odkazov naň.
+/// One tab in the window: the agent, the folder it works in and the session id.
+/// The session may be missing – e.g. until the user signs in.
+/// `Clone` is cheap here – an `Arc` is not copied whole, only its reference count goes up.
 #[derive(Clone)]
 struct Tab {
     agent: Arc<Agent>,
@@ -32,48 +32,48 @@ struct Tab {
     session_id: Option<String>,
 }
 
-/// Stav zdieľaný medzi všetkými príkazmi: karty podľa ich mena.
-/// Každá karta má vlastného agenta, takže môžu pracovať naraz.
+/// State shared by all commands: the tabs, by name.
+/// Every tab has its own agent, so they can work at the same time.
 #[derive(Default)]
 struct AppState {
     tabs: Mutex<HashMap<String, Tab>>,
 }
 
 impl AppState {
-    /// Vráti kópiu karty. Zámok držíme len na ten okamih – nikdy nie počas
-    /// čakania na agenta, inak by sa nedalo napr. stlačiť „Zastaviť“.
+    /// Returns a copy of the tab. We hold the lock only for that moment – never while
+    /// waiting for the agent, otherwise e.g. "Stop" could not be pressed.
     fn tab(&self, id: &str) -> Result<Tab, String> {
         self.tabs
             .lock()
             .unwrap()
             .get(id)
             .cloned()
-            .ok_or_else(|| "Táto karta nemá spusteného agenta.".to_string())
+            .ok_or_else(|| "This tab has no running agent.".to_string())
     }
 
-    /// Agent karty spolu s číslom relácie (chyba, ak relácia ešte nie je).
+    /// The tab's agent together with the session id (an error if there is no session yet).
     fn session(&self, id: &str) -> Result<(Arc<Agent>, String), String> {
         let tab = self.tab(id)?;
-        let session_id = tab.session_id.ok_or("Rozhovor ešte nie je pripravený.")?;
+        let session_id = tab.session_id.ok_or("The conversation is not ready yet.")?;
         Ok((tab.agent, session_id))
     }
 }
 
-/// Kde leží adaptér, ktorý prekladá daného dodávateľa do ACP.
-/// Hľadanie (vývoj: `node_modules` projektu, inak priečinok s údajmi) rieši `setup`.
+/// Where the adapter that translates the given provider into ACP lives.
+/// The search (development: the project's `node_modules`, otherwise the data folder) is done by `setup`.
 fn adapter_path(app: &AppHandle, provider: &str) -> Result<String, String> {
     let package = match provider {
         "claude" => "claude-agent-acp",
         "codex" => "codex-acp",
-        other => return Err(format!("Neznámy dodávateľ „{other}“.")),
+        other => return Err(format!("Unknown provider \"{other}\".")),
     };
     setup::adapter_path(app, package)
         .map(|path| path.to_string_lossy().into_owned())
-        .ok_or_else(|| "Agent nie je nainštalovaný – napíš /setup a doinštaluj ho.".to_string())
+        .ok_or_else(|| "The agent is not installed – type /setup to install it.".to_string())
 }
 
-/// Otvorí v karte nový rozhovor. Ak agent chce najprv prihlásenie,
-/// vráti `null` (nie chybu) – okno potom ponúkne tlačidlo na prihlásenie.
+/// Opens a new conversation in the tab. If the agent wants a sign-in first,
+/// it returns `null` (not an error) – the window then offers a sign-in button.
 async fn new_session(state: &AppState, tab_id: &str) -> Result<Value, String> {
     let tab = state.tab(tab_id)?;
     let params = json!({ "cwd": tab.cwd, "mcpServers": [] });
@@ -82,9 +82,9 @@ async fn new_session(state: &AppState, tab_id: &str) -> Result<Value, String> {
         Ok(session) => {
             let session_id = session["sessionId"]
                 .as_str()
-                .ok_or("Agent nevrátil číslo relácie.")?
+                .ok_or("The agent did not return a session id.")?
                 .to_string();
-            // Kartu medzitým mohol používateľ zavrieť – vtedy už nie je kam zapísať.
+            // The user may have closed the tab in the meantime – then there is nowhere to write it.
             if let Some(tab) = state.tabs.lock().unwrap().get_mut(tab_id) {
                 tab.session_id = Some(session_id);
             }
@@ -95,7 +95,7 @@ async fn new_session(state: &AppState, tab_id: &str) -> Result<Value, String> {
     }
 }
 
-/// Spustí v karte agenta daného dodávateľa nad daným priečinkom.
+/// Starts the given provider's agent in the tab, working in the given folder.
 #[tauri::command]
 async fn open_tab(
     app: AppHandle,
@@ -105,10 +105,10 @@ async fn open_tab(
     provider: String,
 ) -> Result<Value, String> {
     if !Path::new(&cwd).is_dir() {
-        return Err(format!("Priečinok „{cwd}“ neexistuje."));
+        return Err(format!("The folder \"{cwd}\" does not exist."));
     }
 
-    // Ak v karte už agent beží (napr. sa mení dodávateľ), ukončíme ho.
+    // If an agent is already running in the tab (e.g. the provider is being changed), stop it.
     let previous = state.tabs.lock().unwrap().remove(&tab);
     if let Some(previous) = previous {
         previous.agent.kill();
@@ -117,11 +117,11 @@ async fn open_tab(
     let adapter = adapter_path(&app, &provider)?;
     let (node, _) = setup::find_node()
         .await
-        .ok_or("Chýba Node.js – napíš /setup a doinštaluj ho.")?;
+        .ok_or("Node.js is missing – type /setup to install it.")?;
     let agent = Arc::new(Agent::spawn(app, tab.clone(), &node.to_string_lossy(), &[adapter])?);
 
-    // Pozdrav: povieme si verziu protokolu a čo kto vie.
-    // Čítanie súborov a terminál si agent rieši sám, preto ich neponúkame.
+    // The handshake: we agree on the protocol version and on who can do what.
+    // The agent reads files and runs the terminal itself, so we do not offer those.
     let hello = agent
         .request(
             "initialize",
@@ -151,8 +151,8 @@ async fn open_tab(
     }))
 }
 
-/// Prihlási agenta zvoleným spôsobom (napr. účtom ChatGPT – otvorí sa prehliadač)
-/// a potom otvorí rozhovor. Čaká, kým používateľ prihlásenie dokončí.
+/// Signs the agent in with the chosen method (e.g. a ChatGPT account – a browser opens)
+/// and then opens a conversation. Waits until the user finishes signing in.
 #[tauri::command]
 async fn login(state: State<'_, AppState>, tab: String, method_id: String) -> Result<Value, String> {
     let agent = state.tab(&tab)?.agent;
@@ -162,13 +162,13 @@ async fn login(state: State<'_, AppState>, tab: String, method_id: String) -> Re
     new_session(&state, &tab).await
 }
 
-/// Začne v karte čistý rozhovor (agent beží ďalej).
+/// Starts a clean conversation in the tab (the agent keeps running).
 #[tauri::command]
 async fn new_chat(state: State<'_, AppState>, tab: String) -> Result<Value, String> {
     new_session(&state, &tab).await
 }
 
-/// Zoznam starších rozhovorov v priečinku karty.
+/// The list of older conversations in the tab's folder.
 #[tauri::command]
 async fn list_sessions(state: State<'_, AppState>, tab: String) -> Result<Value, String> {
     let tab = state.tab(&tab)?;
@@ -177,7 +177,7 @@ async fn list_sessions(state: State<'_, AppState>, tab: String) -> Result<Value,
         .await
 }
 
-/// Natrvalo zmaže rozhovor z disku (aj zo zoznamu „Rozhovory“).
+/// Permanently deletes a conversation from disk (and from the "Conversations" list).
 #[tauri::command]
 async fn delete_session(
     state: State<'_, AppState>,
@@ -190,16 +190,16 @@ async fn delete_session(
         .await
 }
 
-/// Limity predplatného práve teraz – okno sa na ne pýta, aby nemuselo čakať na prvú správu.
-/// Agent, ktorý túto otázku nepozná, vráti chybu; okno ju potichu prejde.
+/// The subscription limits right now – the window asks for them so it need not wait for the first message.
+/// An agent that does not know this request returns an error; the window quietly ignores it.
 #[tauri::command]
 async fn quota_status(state: State<'_, AppState>, tab: String) -> Result<Value, String> {
     let tab = state.tab(&tab)?;
     tab.agent.request("quota/status", json!({})).await
 }
 
-/// Načíta starší rozhovor. Agent ho pri tom celý „prehrá“ – pošle jeho správy
-/// ako bežné udalosti, takže ich okno vykreslí rovnako ako živé.
+/// Loads an older conversation. The agent "replays" all of it – it sends its messages
+/// as ordinary events, so the window renders them the same way as live ones.
 #[tauri::command]
 async fn load_session(
     state: State<'_, AppState>,
@@ -207,7 +207,7 @@ async fn load_session(
     session_id: String,
 ) -> Result<Value, String> {
     let current = state.tab(&tab)?;
-    // Číslo relácie zapíšeme hneď, lebo prehrávané správy začnú chodiť skôr než odpoveď.
+    // We store the session id right away, because replayed messages start arriving before the response.
     if let Some(entry) = state.tabs.lock().unwrap().get_mut(&tab) {
         entry.session_id = Some(session_id.clone());
     }
@@ -220,7 +220,7 @@ async fn load_session(
         .await
 }
 
-/// Zmení nastavenie rozhovoru (model, úsilie…). Vráti nový zoznam nastavení.
+/// Changes a conversation setting (model, effort…). Returns the new list of settings.
 #[tauri::command]
 async fn set_option(
     state: State<'_, AppState>,
@@ -237,7 +237,7 @@ async fn set_option(
         .await
 }
 
-/// Zmení režim povolení (pýtať sa vždy / povoliť úpravy / plán / automaticky).
+/// Changes the permission mode (always ask / accept edits / plan / automatic).
 #[tauri::command]
 async fn set_mode(state: State<'_, AppState>, tab: String, mode_id: String) -> Result<Value, String> {
     let (agent, session_id) = state.session(&tab)?;
@@ -249,7 +249,7 @@ async fn set_mode(state: State<'_, AppState>, tab: String, mode_id: String) -> R
         .await
 }
 
-/// Zavrie kartu a ukončí jej agenta.
+/// Closes the tab and stops its agent.
 #[tauri::command]
 fn close_tab(state: State<'_, AppState>, tab: String) {
     if let Some(closed) = state.tabs.lock().unwrap().remove(&tab) {
@@ -257,8 +257,8 @@ fn close_tab(state: State<'_, AppState>, tab: String) {
     }
 }
 
-/// Pošle správu používateľa. Vráti sa až vtedy, keď agent dokončí celý ťah;
-/// priebežný text a volania nástrojov chodia medzitým ako udalosti `acp-message`.
+/// Sends the user's message. Returns only when the agent has finished the whole turn;
+/// streamed text and tool calls arrive in the meantime as `acp-message` events.
 #[tauri::command]
 async fn send_prompt(state: State<'_, AppState>, tab: String, text: String) -> Result<Value, String> {
     let (agent, session_id) = state.session(&tab)?;
@@ -273,15 +273,15 @@ async fn send_prompt(state: State<'_, AppState>, tab: String, text: String) -> R
         .await
 }
 
-/// Požiada agenta, aby prestal pracovať na aktuálnej správe.
+/// Asks the agent to stop working on the current message.
 #[tauri::command]
 fn cancel_prompt(state: State<'_, AppState>, tab: String) -> Result<(), String> {
     let (agent, session_id) = state.session(&tab)?;
     agent.notify("session/cancel", json!({ "sessionId": session_id }))
 }
 
-/// Odpovie na žiadosť o povolenie. `option_id` je možnosť, ktorú používateľ
-/// vybral; `None` znamená, že žiadosť zrušil.
+/// Answers a permission request. `option_id` is the option the user picked;
+/// `None` means they cancelled the request.
 #[tauri::command]
 fn respond_permission(
     state: State<'_, AppState>,
@@ -299,40 +299,40 @@ fn respond_permission(
         .respond(request_id, json!({ "outcome": outcome }))
 }
 
-/// Postaví hlavné okno tesne nad izbu postavičky (alebo pod ňu, ak hore nie je miesto),
-/// aby vyzeralo, že z nej vyrástlo. `Option` tu znamená „ak sa niečo nedá zistiť, nechaj tak“ –
-/// otáznik `?` vtedy funkciu ticho ukončí.
+/// Puts the main window right above the pet's room (or below it, if there is no space above),
+/// so it looks as if it grew out of it. `Option` here means "if something cannot be found out,
+/// leave things as they are" – the question mark `?` then quietly ends the function.
 fn anchor_main(app: &AppHandle) -> Option<()> {
     let main = app.get_webview_window("main")?;
     let pet = app.get_webview_window("pet")?;
     if PINNED.load(Ordering::Relaxed) {
-        return None; // pripnuté okno ostáva tam, kam si ho používateľ položil
+        return None; // a pinned window stays where the user put it
     }
     if main.is_maximized().ok()? {
-        return None; // okno je roztiahnuté na celú obrazovku – k izbe ho neťaháme
+        return None; // the window is maximized – we do not pull it to the room
     }
     if !pet.is_visible().ok()? {
-        return None; // štýl „Bez postavičky“ – okno ostane tam, kde bolo
+        return None; // the "No character" theme – the window stays where it was
     }
 
     let pet_pos = pet.outer_position().ok()?;
     let pet_size = pet.outer_size().ok()?;
     let size = main.outer_size().ok()?;
     let monitor = pet.current_monitor().ok()??;
-    // Okno je priehľadné a karta v ňom má okolo seba 12 bodov na tieň (styles.css, body padding).
-    // O ten okraj okno posunieme, aby s izbou lícovala karta, nie neviditeľný okraj.
+    // The window is transparent and the card inside has 12 px around it for the shadow (styles.css, body padding).
+    // We shift the window by that margin, so the card lines up with the room, not the invisible edge.
     let scale = monitor.scale_factor();
     let pad = (12.0 * scale) as i32;
     let gap = (6.0 * scale) as i32;
 
-    // Vodorovne: zarovnať s izbou, ale nevyjsť z obrazovky.
+    // Horizontally: align with the room, but stay on the screen.
     let screen_left = monitor.position().x;
     let screen_right = screen_left + monitor.size().width as i32;
     let x = (pet_pos.x - pad)
         .min(screen_right - size.width as i32)
         .max(screen_left);
 
-    // Zvislo: nad izbu; ak tam nie je miesto, tak pod ňu.
+    // Vertically: above the room; if there is no space there, below it.
     let mut y = pet_pos.y - size.height as i32 + pad - gap;
     if y < monitor.position().y {
         y = pet_pos.y + pet_size.height as i32 - pad + gap;
@@ -341,20 +341,20 @@ fn anchor_main(app: &AppHandle) -> Option<()> {
     main.set_position(PhysicalPosition::new(x, y)).ok()
 }
 
-/// Ukáže okno a dá mu pozornosť.
+/// Shows the window and gives it focus.
 fn show_window(app: &AppHandle) {
     anchor_main(app);
     if let Some(window) = app.get_webview_window("main") {
         let _ = window.unminimize();
         let _ = window.show();
         let _ = window.set_focus();
-        // Okno je zatiaľ priehľadné; stránka po tejto správe plynulo „vysunie“ svoj obsah.
+        // The window is still transparent; after this message the page smoothly "slides out" its content.
         let _ = window.emit("main-shown", ());
     }
 }
 
-/// Prepne okno: viditeľné skryje, skryté ukáže.
-/// Pri skratke navyše platí: ak je okno viditeľné, ale schované za inými, vytiahne ho dopredu.
+/// Toggles the window: hides a visible one, shows a hidden one.
+/// For the shortcut there is one more rule: if the window is visible but behind others, bring it to the front.
 fn toggle_window(app: &AppHandle, hide_only_if_focused: bool) {
     let Some(window) = app.get_webview_window("main") else {
         return;
@@ -363,33 +363,33 @@ fn toggle_window(app: &AppHandle, hide_only_if_focused: bool) {
     let focused = window.is_focused().unwrap_or(false);
 
     if visible && (focused || !hide_only_if_focused) {
-        // Neschováme ho hneď: požiadame stránku, tá dohrá animáciu a schová sa sama.
+        // We do not hide it right away: we ask the page, it plays the animation and hides itself.
         let _ = window.emit("main-hide-request", ());
     } else {
         show_window(app);
     }
 }
 
-/// Šírka malého sveta postavičky v bodoch. Vysoký je presne ako panel úloh.
+/// The width of the pet's little world in logical pixels. It is exactly as tall as the taskbar.
 const PET_WIDTH: f64 = 340.0;
 
-/// Je hlavné okno pripnuté (pripináčik v lište)? `AtomicBool` je pravda/nepravda, ktorú smie
-/// bezpečne čítať a meniť viac vlákien naraz – netreba k nej zámok ako pri `Mutex`.
+/// Is the main window pinned (the pin in the title bar)? An `AtomicBool` is a true/false value
+/// that several threads may safely read and change at once – it needs no lock, unlike a `Mutex`.
 static PINNED: AtomicBool = AtomicBool::new(false);
 
-/// Pripne alebo odopne hlavné okno. Pripnuté sa neprirovnáva k izbe; ak stránka pošle
-/// zapamätanú polohu a tá leží na niektorej obrazovke, okno sa na ňu vráti.
-/// Po odopnutí okno znova „vyrastie“ z izby.
+/// Pins or unpins the main window. A pinned window is not aligned to the room; if the page sends
+/// a remembered position and it lies on one of the screens, the window returns to it.
+/// After unpinning, the window "grows" out of the room again.
 #[tauri::command]
 fn pin_main(app: AppHandle, pinned: bool, x: Option<i32>, y: Option<i32>) -> Result<(), String> {
-    let main = app.get_webview_window("main").ok_or("Hlavné okno neexistuje.")?;
+    let main = app.get_webview_window("main").ok_or("The main window does not exist.")?;
     PINNED.store(pinned, Ordering::Relaxed);
     if !pinned {
         anchor_main(&app);
         return Ok(());
     }
     if let (Some(x), Some(y)) = (x, y) {
-        // Poloha mohla byť uložená na obrazovke, ktorá už nie je pripojená – vtedy ju nepoužijeme.
+        // The position may have been saved on a screen that is no longer connected – then we do not use it.
         let monitors = app.available_monitors().map_err(|e| e.to_string())?;
         let on_screen = monitors.iter().any(|m| {
             let (left, top) = (m.position().x, m.position().y);
@@ -403,8 +403,8 @@ fn pin_main(app: AppHandle, pinned: bool, x: Option<i32>, y: Option<i32>) -> Res
     Ok(())
 }
 
-/// Priečinok pre rozhovory bez projektu (`%APPDATA%\sk.agentbar.app\Chat`). Agent vždy
-/// potrebuje nejaký priečinok, tak mu dáme vlastný prázdny; vytvoríme ho, ak ešte nie je.
+/// The folder for conversations without a project (`%APPDATA%\sk.agentbar.app\Chat`). The agent always
+/// needs some folder, so we give it an empty one of our own; we create it if it does not exist yet.
 #[tauri::command]
 fn chat_folder(app: AppHandle) -> Result<String, String> {
     let dir = app.path().app_data_dir().map_err(|e| e.to_string())?.join("Chat");
@@ -412,50 +412,50 @@ fn chat_folder(app: AppHandle) -> Result<String, String> {
     Ok(dir.to_string_lossy().into_owned())
 }
 
-/// Ukončí celý AgentBar (krížik v lište okna) – to isté ako „Ukončiť“ pri hodinách.
+/// Quits the whole AgentBar (the cross in the window's title bar) – the same as "Quit" in the tray menu.
 #[tauri::command]
 fn quit_app(app: AppHandle) {
     app.exit(0);
 }
 
-/// Nastaví veľkosť hlavného okna (v bodoch, ako ich vidí stránka) – stránka si ju pamätá
-/// a po štarte ju takto vráti. Veľkosť držíme v medziach obrazovky a okno znova prirovnáme k izbe.
+/// Sets the size of the main window (in logical pixels, as the page sees them) – the page remembers it
+/// and restores it this way after start. We keep the size within the screen and align the window to the room again.
 #[tauri::command]
 fn resize_main(app: AppHandle, width: f64, height: f64) -> Result<(), String> {
-    let main = app.get_webview_window("main").ok_or("Hlavné okno neexistuje.")?;
+    let main = app.get_webview_window("main").ok_or("The main window does not exist.")?;
     if main.is_maximized().unwrap_or(false) {
         return Ok(());
     }
-    // `map_err` premení cudziu chybu na text, ktorý vieme poslať stránke.
+    // `map_err` turns a foreign error into text we can send to the page.
     let monitor = main
         .current_monitor()
         .map_err(|e| e.to_string())?
-        .ok_or("Nenašiel som obrazovku.")?;
+        .ok_or("Could not find the screen.")?;
     let scale = monitor.scale_factor();
     let max_w = monitor.size().width as f64 / scale;
-    let max_h = monitor.size().height as f64 / scale - 60.0; // nech ostane miesto na panel úloh
+    let max_h = monitor.size().height as f64 / scale - 60.0; // leave room for the taskbar
     let size = tauri::LogicalSize::new(width.clamp(380.0, max_w), height.clamp(420.0, max_h));
     main.set_size(size).map_err(|e| e.to_string())?;
     anchor_main(&app);
     Ok(())
 }
 
-/// Zmení šírku izby (v bodoch, ako ich vidí stránka). Výška ostáva – tá je podľa panela úloh.
-/// Ak je hlavné okno otvorené, hneď ho k izbe znova prirovná.
+/// Changes the width of the room (in logical pixels, as the page sees them). The height stays – it follows the taskbar.
+/// If the main window is open, it is aligned to the room again right away.
 #[tauri::command]
 fn resize_pet(app: AppHandle, width: f64) -> Result<(), String> {
-    let pet = app.get_webview_window("pet").ok_or("Okno postavičky neexistuje.")?;
+    let pet = app.get_webview_window("pet").ok_or("The room window does not exist.")?;
     let scale = pet.scale_factor().map_err(|e| e.to_string())?;
     let height = pet.outer_size().map_err(|e| e.to_string())?.height;
-    // `clamp` udrží číslo v rozumných medziach, nech sa izba nedá omylom zmenšiť na nič.
+    // `clamp` keeps the number within sensible bounds, so the room cannot be shrunk to nothing by mistake.
     let width = (width.clamp(36.0, 900.0) * scale) as u32;
     pet.set_size(PhysicalSize::new(width, height)).map_err(|e| e.to_string())?;
     anchor_main(&app);
     Ok(())
 }
 
-/// Položí svet postavičky na panel úloh hlavného monitora (vpravo od stredu).
-/// Okno sa tu neukazuje – ukáže si ho samo (pet.ts), keď vie, kam ho používateľ odtiahol.
+/// Puts the pet's world on the taskbar of the primary monitor (right of the centre).
+/// The window is not shown here – it shows itself (pet.ts) once it knows where the user dragged it.
 fn place_pet(app: &AppHandle) -> tauri::Result<()> {
     let Some(pet) = app.get_webview_window("pet") else {
         return Ok(());
@@ -467,8 +467,8 @@ fn place_pet(app: &AppHandle) -> tauri::Result<()> {
     let screen = monitor.size();
     let scale = monitor.scale_factor();
 
-    // Panel úloh = to, čo z obrazovky ostane po odrátaní pracovnej plochy.
-    // Ak sa panel skrýva automaticky, vyjde nula – vtedy rátame s bežnou výškou.
+    // The taskbar = what is left of the screen after subtracting the work area.
+    // If the taskbar hides automatically, the result is zero – then we assume the usual height.
     let mut taskbar = screen.height.saturating_sub(monitor.work_area().size.height);
     if taskbar == 0 {
         taskbar = (48.0 * scale) as u32;
@@ -481,18 +481,18 @@ fn place_pet(app: &AppHandle) -> tauri::Result<()> {
     Ok(())
 }
 
-/// Panel úloh sa rád vytiahne nad naše okno a postavičku zakryje.
-/// Preto ju mnohokrát za sekundu skontrolujeme a ak nad ňou niečo je, znova ju položíme na vrch okien „vždy navrchu“.
-/// Robíme to jedným volaním Windows (`SetWindowPos`), ktoré okno len posunie vyššie –
-/// nikdy ho ani na okamih nespustí nižšie, takže izba nebliká.
+/// The taskbar likes to pull itself above our window and cover the pet.
+/// So we check it many times a second and, if something is above it, put it back on top of the "always on top" windows.
+/// We do it with a single Windows call (`SetWindowPos`) that only moves the window higher –
+/// it never drops it lower, not even for a moment, so the room does not flicker.
 fn keep_pet_on_top(app: &AppHandle) {
     let Some(pet) = app.get_webview_window("pet") else {
         return;
     };
     let main = app.get_webview_window("main");
     std::thread::spawn(move || {
-        // Keď je otvorený Štart alebo Hľadanie, Windows izbu prekryje panelom úloh a nedá sa
-        // s tým nič robiť. Hlavné okno by vtedy viselo vo vzduchu, tak ho na ten čas schováme.
+        // While Start or Search is open, Windows covers the room with the taskbar and nothing can be
+        // done about it. The main window would hang in mid-air then, so we hide it for that time.
         let mut hidden_by_shell = false;
         loop {
             std::thread::sleep(Duration::from_millis(30));
@@ -509,18 +509,18 @@ fn keep_pet_on_top(app: &AppHandle) {
             match pet.is_visible() {
                 Ok(true) => raise_window(&pet),
                 Ok(false) => {}
-                Err(_) => break, // okno už neexistuje
+                Err(_) => break, // the window no longer exists
             }
         }
     });
 }
 
-/// Je vpredu ponuka Štart, Hľadanie alebo iný panel samotného Windows?
-/// Spoznáme ich podľa triedy okna – bežné programy túto triedu vpredu nemajú.
+/// Is the Start menu, Search or another panel of Windows itself in the foreground?
+/// We recognise them by the window class – ordinary programs do not have this class in the foreground.
 fn shell_flyout_open() -> bool {
     #[cfg(windows)]
     {
-        // Windows zapíše názov triedy do nášho poľa (znaky UTF-16) a vráti ich počet.
+        // Windows writes the class name into our array (UTF-16 characters) and returns their count.
         let mut name = [0u16; 64];
         let len = unsafe { GetClassNameW(GetForegroundWindow(), name.as_mut_ptr(), name.len() as i32) };
         String::from_utf16_lossy(&name[..len.max(0) as usize]) == "Windows.UI.Core.CoreWindow"
@@ -531,8 +531,8 @@ fn shell_flyout_open() -> bool {
     }
 }
 
-/// Schová alebo ukáže okno priamo cez Windows. Na rozdiel od `show()` z Tauri mu pri ukázaní
-/// nedá pozornosť – nechceme ju zobrať programu, ktorý si používateľ práve otvoril zo Štartu.
+/// Hides or shows a window directly through Windows. Unlike Tauri's `show()`, it does not give the window
+/// focus when showing it – we do not want to take it from the program the user has just opened from Start.
 fn show_native(window: &tauri::WebviewWindow, show: bool) {
     #[cfg(windows)]
     if let Ok(hwnd) = window.hwnd() {
@@ -546,16 +546,16 @@ fn show_native(window: &tauri::WebviewWindow, show: bool) {
     let _ = (window, show);
 }
 
-/// Položí okno na vrch okien „vždy navrchu“ bez toho, aby mu dalo pozornosť alebo ním pohlo.
+/// Puts the window on top of the "always on top" windows without giving it focus or moving it.
 fn raise_window(window: &tauri::WebviewWindow) {
     #[cfg(windows)]
     if let Ok(hwnd) = window.hwnd() {
         const HWND_TOPMOST: isize = -1;
         const NOSIZE_NOMOVE_NOACTIVATE: u32 = 0x0001 | 0x0002 | 0x0010;
-        // Meníme len poradie nášho vlastného okna; číslo okna máme priamo od Tauri, takže je platné.
-        const GW_HWNDPREV: u32 = 3; // „okno hneď nad týmto“
+        // We only change the order of our own window; the window handle comes straight from Tauri, so it is valid.
+        const GW_HWNDPREV: u32 = 3; // "the window right above this one"
         unsafe {
-            // Ak nad izbou nič nie je, netreba robiť nič – kontrola je lacná, preto môže bežať často.
+            // If nothing is above the room, there is nothing to do – the check is cheap, so it can run often.
             if GetWindow(hwnd.0 as isize, GW_HWNDPREV) != 0 {
                 SetWindowPos(hwnd.0 as isize, HWND_TOPMOST, 0, 0, 0, 0, NOSIZE_NOMOVE_NOACTIVATE);
             }
@@ -565,9 +565,9 @@ fn raise_window(window: &tauri::WebviewWindow) {
     let _ = window;
 }
 
-// Funkcia priamo z Windows (knižnica user32). Rust o nej nič nevie – nevie overiť,
-// či je bezpečná – preto ju treba opísať v bloku `extern` a volať v `unsafe`.
-// `unsafe` tu znamená len: „za správnosť tohto volania ručím ja, nie prekladač“.
+// Functions straight from Windows (the user32 library). Rust knows nothing about them – it cannot
+// verify that they are safe – so they must be described in an `extern` block and called in `unsafe`.
+// `unsafe` here only means: "I vouch for the correctness of this call, not the compiler".
 #[cfg(windows)]
 #[link(name = "user32")]
 unsafe extern "system" {
@@ -578,8 +578,8 @@ unsafe extern "system" {
     fn SetWindowPos(hwnd: isize, after: isize, x: i32, y: i32, w: i32, h: i32, flags: u32) -> i32;
 }
 
-/// Pozrie na GitHub, či nevyšla novšia verzia. Vráti jej číslo, alebo nič.
-/// Pri vývoji sa nepýta – vývojová verzia sa neaktualizuje.
+/// Looks on GitHub for a newer version. Returns its version number, or nothing.
+/// It does not ask during development – a development build is not updated.
 #[tauri::command]
 async fn check_update(app: AppHandle) -> Result<Option<String>, String> {
     if cfg!(debug_assertions) {
@@ -587,59 +587,98 @@ async fn check_update(app: AppHandle) -> Result<Option<String>, String> {
     }
     let updater = app.updater().map_err(|e| e.to_string())?;
     let update = updater.check().await.map_err(|e| e.to_string())?;
-    // `Option::map` = ak aktualizácia je, vyber z nej číslo verzie; ak nie je, ostane `None`.
+    // `Option::map` = if there is an update, take its version number; if not, it stays `None`.
     Ok(update.map(|update| update.version))
 }
 
-/// Stiahne novú verziu, overí jej podpis, nainštaluje ju a spustí AgentBar znova.
+/// Downloads the new version, verifies its signature, installs it and starts AgentBar again.
 #[tauri::command]
 async fn install_update(app: AppHandle) -> Result<(), String> {
     let updater = app.updater().map_err(|e| e.to_string())?;
     let Some(update) = updater.check().await.map_err(|e| e.to_string())? else {
-        return Ok(()); // medzitým už nie je čo inštalovať
+        return Ok(()); // in the meantime there is nothing left to install
     };
     update
-        .download_and_install(|_stiahnute, _celkom| {}, || {})
+        .download_and_install(|_downloaded, _total| {}, || {})
         .await
         .map_err(|e| e.to_string())?;
     app.restart()
 }
 
-/// Kliknutie na svet postavičky: ukáže alebo skryje hlavné okno.
+/// A click on the pet's world: shows or hides the main window.
 #[tauri::command]
 fn toggle_main(app: AppHandle) {
     toggle_window(&app, false);
 }
 
-/// Ikona pri hodinách: ľavé kliknutie prepne okno, pravé otvorí ponuku.
+/// Handles to the tray menu items, so their labels can be changed later.
+///
+/// This is Tauri "managed state": `app.manage(value)` hands the value over to Tauri, which keeps
+/// it alive for the whole run of the app. Any command can then ask for it just by naming
+/// `State<'_, TrayItems>` among its parameters – Tauri finds it by its type. (`AppState` above
+/// works the same way.) A menu item is only a handle to the real item, so `clone()` is cheap
+/// and both copies point to the same item in the menu.
+struct TrayItems {
+    toggle: MenuItem<Wry>,
+    home: MenuItem<Wry>,
+    autostart: CheckMenuItem<Wry>,
+    quit: MenuItem<Wry>,
+}
+
+/// Relabels the tray menu. The menu is built in English; the window calls this at startup
+/// with the texts in the user's language, so Rust needs no dictionary of its own.
+#[tauri::command]
+fn set_tray_labels(
+    items: State<'_, TrayItems>,
+    toggle: String,
+    home: String,
+    autostart: String,
+    quit: String,
+) -> Result<(), String> {
+    items.toggle.set_text(toggle).map_err(|e| e.to_string())?;
+    items.home.set_text(home).map_err(|e| e.to_string())?;
+    items.autostart.set_text(autostart).map_err(|e| e.to_string())?;
+    items.quit.set_text(quit).map_err(|e| e.to_string())
+}
+
+/// The tray icon next to the clock: a left click toggles the window, a right click opens the menu.
 fn build_tray(app: &tauri::App) -> tauri::Result<()> {
-    let toggle = MenuItem::with_id(app, "toggle", "Zobraziť / skryť", true, None::<&str>)?;
-    let pet_home = MenuItem::with_id(app, "pet-home", "Vrátiť postavičku na panel", true, None::<&str>)?;
-    // Zaškrtávacia položka: AgentBar sa zapíše medzi programy, ktoré Windows spúšťa po prihlásení.
-    // Pri vývoji je vypnutá – vývojová verzia potrebuje bežiaci `npm run tauri dev`.
+    let toggle = MenuItem::with_id(app, "toggle", "Show / hide", true, None::<&str>)?;
+    let pet_home = MenuItem::with_id(app, "pet-home", "Bring the room back to the taskbar", true, None::<&str>)?;
+    // A check item: AgentBar gets registered among the programs Windows starts after sign-in.
+    // It is disabled during development – a development build needs a running `npm run tauri dev`.
     let autostart = CheckMenuItem::with_id(
         app,
         "autostart",
-        "Spúšťať s Windows",
+        "Start with Windows",
         !cfg!(debug_assertions),
         app.autolaunch().is_enabled().unwrap_or(false),
         None::<&str>,
     )?;
-    let quit = MenuItem::with_id(app, "quit", "Ukončiť AgentBar", true, None::<&str>)?;
+    let quit = MenuItem::with_id(app, "quit", "Quit AgentBar", true, None::<&str>)?;
     let menu = Menu::with_items(app, &[&toggle, &pet_home, &autostart, &quit])?;
+
+    // Keep the items reachable for `set_tray_labels`. `autostart` is cloned, because the
+    // closure below takes the original for itself.
+    app.manage(TrayItems {
+        toggle,
+        home: pet_home,
+        autostart: autostart.clone(),
+        quit,
+    });
 
     let mut tray = TrayIconBuilder::new()
         .tooltip("AgentBar (Ctrl+Alt+A)")
         .menu(&menu)
         .show_menu_on_left_click(false)
-        // `move` = uzáver si položku `autostart` vezme do vlastníctva, aby ju mohol neskôr zaškrtnúť.
+        // `move` = the closure takes ownership of the `autostart` item, so it can check it later.
         .on_menu_event(move |app, event| match event.id.as_ref() {
             "toggle" => toggle_window(app, false),
             "autostart" => {
                 let launcher = app.autolaunch();
                 let on = !launcher.is_enabled().unwrap_or(false);
                 let result = if on { launcher.enable() } else { launcher.disable() };
-                // Zaškrtnutie ukazuje skutočný stav, nie to, čo sme chceli.
+                // The check mark shows the real state, not what we wanted.
                 let _ = autostart.set_checked(result.is_ok() == on);
             }
             "pet-home" => {
@@ -666,7 +705,7 @@ fn build_tray(app: &tauri::App) -> tauri::Result<()> {
     Ok(())
 }
 
-/// Globálna skratka Ctrl+Alt+A – funguje, aj keď je aktívne iné okno.
+/// The global shortcut Ctrl+Alt+A – works even when another window is active.
 fn register_shortcut(app: &tauri::App) -> Result<(), Box<dyn std::error::Error>> {
     app.handle().plugin(
         tauri_plugin_global_shortcut::Builder::new()
@@ -679,9 +718,9 @@ fn register_shortcut(app: &tauri::App) -> Result<(), Box<dyn std::error::Error>>
     )?;
 
     let shortcut = Shortcut::new(Some(Modifiers::CONTROL | Modifiers::ALT), Code::KeyA);
-    // Skratku už môže mať obsadenú iný program – vtedy len vypíšeme upozornenie a ideme ďalej.
+    // Another program may already hold the shortcut – then we only print a warning and carry on.
     if let Err(e) = app.global_shortcut().register(shortcut) {
-        eprintln!("Skratku Ctrl+Alt+A sa nepodarilo zaregistrovať: {e}");
+        eprintln!("Could not register the shortcut Ctrl+Alt+A: {e}");
     }
     Ok(())
 }
@@ -689,7 +728,7 @@ fn register_shortcut(app: &tauri::App) -> Result<(), Box<dyn std::error::Error>>
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     tauri::Builder::default()
-        // Druhé spustenie aplikácie len ukáže okno tej, ktorá už beží.
+        // Starting the app a second time only shows the window of the one already running.
         .plugin(tauri_plugin_single_instance::init(|app, _args, _cwd| {
             show_window(app);
         }))
@@ -707,13 +746,13 @@ pub fn run() {
             register_shortcut(app)?;
             Ok(())
         })
-        // Krížik okno len skryje; aplikácia žije ďalej pri hodinách.
+        // A close request only hides the window; the app lives on in the tray.
         .on_window_event(|window, event| match event {
             WindowEvent::CloseRequested { api, .. } => {
                 api.prevent_close();
                 let _ = window.hide();
             }
-            // Keď izbu potiahneš inam, otvorené hlavné okno ide s ňou.
+            // When the room is dragged elsewhere, the open main window goes with it.
             WindowEvent::Moved(_) if window.label() == "pet" => {
                 let app = window.app_handle();
                 let open = app
@@ -745,6 +784,7 @@ pub fn run() {
             pin_main,
             quit_app,
             chat_folder,
+            set_tray_labels,
             check_update,
             install_update,
             settings::load_settings,
@@ -754,5 +794,5 @@ pub fn run() {
             setup::install_agents
         ])
         .run(tauri::generate_context!())
-        .expect("AgentBar sa nepodarilo spustiť");
+        .expect("AgentBar failed to start");
 }

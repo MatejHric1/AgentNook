@@ -1,32 +1,32 @@
 import { describe, expect, it } from "vitest";
 import { diffLines, stripFence } from "./diff";
 
-/** Zapíše výsledok ako riadky „+ text“, nech sa testy dobre čítajú. */
+/** Writes the result as "+ text" lines, so the tests read well. */
 const show = (oldText: string, newText: string) => diffLines(oldText, newText).map((l) => `${l.sign} ${l.text}`);
 
 describe("diffLines", () => {
-  it("zmenený riadok ukáže ako odobratý a pridaný, okolie nechá", () => {
-    expect(show("jedna\ndva\ntri", "jedna\nDVA\ntri")).toEqual(["  jedna", "- dva", "+ DVA", "  tri"]);
+  it("shows a changed line as removed and added, and keeps the surroundings", () => {
+    expect(show("one\ntwo\nthree", "one\nTWO\nthree")).toEqual(["  one", "- two", "+ TWO", "  three"]);
   });
 
-  it("nový súbor sú samé pridané riadky", () => {
+  it("a new file is all added lines", () => {
     expect(show("", "a\nb")).toEqual(["+ a", "+ b"]);
   });
 
-  it("zmazaný obsah sú samé odobraté riadky", () => {
+  it("deleted content is all removed lines", () => {
     expect(show("a\nb", "")).toEqual(["- a", "- b"]);
   });
 
-  it("rovnaké texty nemajú žiadnu zmenu", () => {
+  it("identical texts have no change", () => {
     expect(diffLines("a\nb", "a\nb").every((l) => l.sign === " ")).toBe(true);
   });
 
-  it("vložený riadok uprostred nepokazí riadky okolo", () => {
+  it("a line inserted in the middle leaves the lines around it alone", () => {
     expect(show("a\nc", "a\nb\nc")).toEqual(["  a", "+ b", "  c"]);
   });
 
-  it("obrovské texty neporovnáva, len ich vypíše pod seba", () => {
-    const big = Array.from({ length: 700 }, (_, i) => `riadok ${i}`).join("\n");
+  it("does not compare huge texts, just lists them one after the other", () => {
+    const big = Array.from({ length: 700 }, (_, i) => `line ${i}`).join("\n");
     const lines = diffLines(big, big);
     expect(lines.length).toBe(1400);
     expect(lines[0].sign).toBe("-");
@@ -35,11 +35,11 @@ describe("diffLines", () => {
 });
 
 describe("stripFence", () => {
-  it("odstráni obal bloku kódu", () => {
-    expect(stripFence("```console\nhotovo\nzima.txt\n```")).toBe("hotovo\nzima.txt");
+  it("strips the code block wrapper", () => {
+    expect(stripFence("```console\ndone\nwinter.txt\n```")).toBe("done\nwinter.txt");
   });
 
-  it("obyčajný text nechá tak", () => {
-    expect(stripFence("len text")).toBe("len text");
+  it("leaves plain text alone", () => {
+    expect(stripFence("just text")).toBe("just text");
   });
 });

@@ -1,9 +1,10 @@
-// Príkazy s lomkou a ich ponuka nad poľom na písanie.
+// Slash commands and their menu above the input box.
 
 import { autoGrow } from "./chrome";
 import { input, slashEl } from "./dom";
 import { filterCommands } from "./format";
 import { askDeleteChat, newChat } from "./history";
+import { t } from "./i18n";
 import { addMessage, append } from "./messages";
 import { sendPrompt } from "./prompt";
 import { changeOption, optionOf, toggleSettings } from "./settings-panel";
@@ -13,20 +14,20 @@ import { SlashCommand, Tab } from "./types";
 import { checkUpdate } from "./update";
 import { showUsage } from "./usage";
 
-// --- Príkazy s lomkou ---
-// Tieto tri vybavuje AgentBar sám, preto fungujú rovnako pre Claude aj Codex.
-// Všetko ostatné, čo sa začína lomkou, ide agentovi (napr. /compact alebo skill z pluginu).
+// --- Slash commands ---
+// AgentBar handles these itself, so they work the same for Claude and Codex.
+// Anything else starting with a slash goes to the agent (e.g. /compact or a plugin skill).
 
 export const LOCAL_COMMANDS: SlashCommand[] = [
-  { name: "usage", description: "Spotreba: kontext rozhovoru a limity predplatného" },
-  { name: "model", description: "Vybrať model, úsilie a povolenia (alebo rovno: /model sonnet)" },
-  { name: "new", description: "Začať nový rozhovor v tomto projekte (Ctrl+N)" },
-  { name: "delete", description: "Zmazať tento rozhovor – najprv sa opýta (Ctrl+D)" },
-  { name: "update", description: "Pozrieť, či nevyšla novšia verzia AgentBaru" },
-  { name: "setup", description: "Skontrolovať a doinštalovať, čo AgentBar potrebuje" },
+  { name: "usage", description: t("Usage: chat context and subscription limits") },
+  { name: "model", description: t("Pick the model, effort and permissions (or directly: /model sonnet)") },
+  { name: "new", description: t("Start a new chat in this project (Ctrl+N)") },
+  { name: "delete", description: t("Delete this chat – asks first (Ctrl+D)") },
+  { name: "update", description: t("Check whether a newer version of AgentBar is out") },
+  { name: "setup", description: t("Check and install what AgentBar needs") },
 ];
 
-/** Skúsi príkaz vybaviť v AgentBare. Vráti false, ak ho má dostať agent. */
+/** Tries to handle the command inside AgentBar. Returns false if the agent should get it. */
 export function runLocalCommand(tab: Tab, text: string): boolean {
   const [command, ...rest] = text.slice(1).split(/\s+/);
   const arg = rest.join(" ").toLowerCase();
@@ -52,9 +53,9 @@ export function runLocalCommand(tab: Tab, text: string): boolean {
       const model = optionOf(tab, "model");
       const wanted = arg && model?.options.find((o) => o.value.toLowerCase() === arg || o.name.toLowerCase().includes(arg));
       if (model && wanted) {
-        void changeOption(tab, model, wanted.value).then(() => addMessage(tab, "note", `Model: ${wanted.name}`));
+        void changeOption(tab, model, wanted.value).then(() => addMessage(tab, "note", t("Model: {0}", wanted.name)));
       } else {
-        if (arg) addMessage(tab, "note", `Model „${arg}“ som v ponuke nenašiel – vyber si zo zoznamu.`);
+        if (arg) addMessage(tab, "note", t("Couldn't find the model “{0}” – pick one from the list.", arg));
         toggleSettings(true);
       }
       return true;
@@ -64,7 +65,7 @@ export function runLocalCommand(tab: Tab, text: string): boolean {
   }
 }
 
-/** Ponuka príkazov nad poľom na písanie – ukáže sa, keď správa začína lomkou. */
+/** The command menu above the input box – shown when the message starts with a slash. */
 export let slashIndex = 0;
 
 export function slashMatches(): SlashCommand[] {
@@ -86,7 +87,7 @@ export function renderSlash() {
     const detail = document.createElement("small");
     detail.textContent = command.description ?? "";
     item.append(name, detail);
-    // mousedown, nie click: pole na písanie pri tom nestratí kurzor
+    // mousedown, not click: the input box keeps its cursor
     item.addEventListener("mousedown", (event) => {
       event.preventDefault();
       pickSlash(command);
@@ -95,7 +96,7 @@ export function renderSlash() {
   });
 }
 
-/** Vybraný príkaz: vlastný sa hneď vykoná, agentov sa doplní do poľa (môže chcieť ešte text). */
+/** A picked command: our own runs right away, the agent's is filled into the box (it may want more text). */
 export function pickSlash(command: SlashCommand) {
   const isLocal = LOCAL_COMMANDS.some((c) => c.name === command.name);
   input.value = isLocal ? `/${command.name}` : `/${command.name} `;
@@ -112,7 +113,7 @@ input.addEventListener("input", () => {
 });
 input.addEventListener("blur", () => (slashEl.hidden = true));
 input.addEventListener("keydown", (event) => {
-  // Kým je otvorená ponuka príkazov, šípky v nej vyberajú a Enter/Tab potvrdí.
+  // While the command menu is open, the arrows move through it and Enter/Tab confirms.
   const matches = slashEl.hidden ? [] : slashMatches();
   if (matches.length) {
     if (event.key === "ArrowDown" || event.key === "ArrowUp") {

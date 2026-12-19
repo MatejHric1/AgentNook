@@ -1,4 +1,4 @@
-// Spoločný stav okna: otvorené karty a tá, ktorá je práve vpredu.
+// Shared window state: the open tabs and the one currently in front.
 
 import { Tab } from "./types";
 
@@ -8,7 +8,7 @@ export const ACTIVE_KEY = "agentbar.active";
 export const tabs: Tab[] = [];
 export let active: Tab | null = null;
 
-/** Zmení aktívnu kartu. Iné moduly `active` len čítajú, meniť ho smie iba táto funkcia. */
+/** Changes the active tab. Other modules only read `active`; only this function may change it. */
 export function setActive(tab: Tab | null) {
   active = tab;
 }

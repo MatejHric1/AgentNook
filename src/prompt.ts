@@ -1,10 +1,11 @@
-// Odoslanie správy agentovi, koniec ťahu a zastavenie.
+// Sending a message to the agent, the end of a turn, and stopping.
 
 import { invoke } from "@tauri-apps/api/core";
 import { markSeen, setMascot } from "./mascot";
 import { autoGrow, petSay, setStatus } from "./chrome";
 import { renderSlash, runLocalCommand } from "./commands";
 import { input } from "./dom";
+import { t } from "./i18n";
 import { addMessage, showError } from "./messages";
 import { active, tabs } from "./state";
 import { rememberChat } from "./tabs";
@@ -28,18 +29,18 @@ export async function sendPrompt() {
   addMessage(tab, "user", text);
   tab.pane.scrollTop = tab.pane.scrollHeight;
   tab.busy = true;
-  setStatus(tab, "busy", "Pracuje…");
-  rememberChat(tab, tab.sessionId); // odteraz má rozhovor obsah, oplatí sa ho pamätať
-  setMascot("fetch"); // postavička odnesie správu k počítaču
+  setStatus(tab, "busy", t("Working…"));
+  rememberChat(tab, tab.sessionId); // from now on the chat has content, so it's worth remembering
+  setMascot("fetch"); // the mascot carries the message to the computer
 
   let delivered = false;
   try {
     const result = await invoke<{ stopReason?: string }>("send_prompt", { tab: tab.id, text });
     if (result.stopReason === "cancelled") {
-      addMessage(tab, "note", "Zastavené");
+      addMessage(tab, "note", t("Stopped"));
     } else {
       if (result.stopReason && result.stopReason !== "end_turn") {
-        addMessage(tab, "note", `Agent skončil: ${result.stopReason}`);
+        addMessage(tab, "note", t("Agent stopped: {0}", result.stopReason));
       }
       delivered = true;
     }
@@ -52,10 +53,10 @@ export async function sendPrompt() {
   }
 }
 
-/** Ťah agenta skončil: stav karty, bodka „neprečítané“ a postavička v izbe. */
+/** The agent's turn has ended: tab status, the "unread" dot and the mascot in the room. */
 export function finishTurn(tab: Tab, delivered: boolean) {
-  if (tab.sessionId) setStatus(tab, "ready", "Pripravený");
-  const othersBusy = tabs.some((t) => t.busy);
+  if (tab.sessionId) setStatus(tab, "ready", t("Ready"));
+  const othersBusy = tabs.some((x) => x.busy);
   const watching = tab === active && document.hasFocus();
 
   if (delivered && !watching) {
@@ -63,11 +64,11 @@ export function finishTurn(tab: Tab, delivered: boolean) {
     tab.button.setAttribute("data-unread", "");
   }
   if (othersBusy) {
-    // Iná karta ešte pracuje – postavička ostáva pri počítači a len to oznámi.
-    if (delivered) petSay(tab, "hotovo!");
+    // Another tab is still working – the mascot stays at the computer and just announces it.
+    if (delivered) petSay(tab, t("done!"));
   } else if (delivered) {
-    setMascot("deliver"); // hotovú odpoveď donesie ako balíček
-    if (watching) markSeen(); // pozeráš sa, netreba upozorňovať
+    setMascot("deliver"); // it brings the finished reply as a parcel
+    if (watching) markSeen(); // you are watching, no need to notify
   } else {
     setMascot("idle");
   }
@@ -76,7 +77,7 @@ export function finishTurn(tab: Tab, delivered: boolean) {
 export function stopPrompt() {
   const tab = active;
   if (!tab) return;
-  // Podľa protokolu treba pri zastavení zrušiť aj nezodpovedané žiadosti o povolenie.
+  // Per the protocol, stopping must also cancel any unanswered permission requests.
   for (const cancel of [...tab.openPermissions]) cancel();
   invoke("cancel_prompt", { tab: tab.id }).catch((e) => showError(tab, e));
 }

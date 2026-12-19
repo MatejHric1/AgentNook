@@ -1,11 +1,12 @@
-// Okno aplikácie – vstupný bod. Rust (src-tauri) spúšťa agentov a prenáša správy;
-// moduly v tomto priečinku ich vykresľujú a posielajú späť, čo napíše používateľ.
-// Tu sa len všetko zapojí dokopy a obnovia sa karty z minula.
+// The app window – entry point. Rust (src-tauri) runs the agents and relays messages;
+// the modules in this folder render them and send back what the user types.
+// This file only wires everything together and restores the tabs from last time.
 
 import { invoke } from "@tauri-apps/api/core";
 import { getCurrentWindow } from "@tauri-apps/api/window";
 import { addBtn, composer, helpBtn, historyBtn, menuEl, panesEl, settingsBtn, settingsPanel, themeBtn } from "./dom";
 import { openHistory } from "./history";
+import { initLang } from "./lang";
 import { closeMenu } from "./menu";
 import { sendPrompt, stopPrompt } from "./prompt";
 import { toggleSettings } from "./settings-panel";
@@ -21,7 +22,10 @@ import "./update";
 import "./help";
 import "./themes";
 
-// --- Zapojenie ---
+// Translate the static HTML and label the tray menu before anything else is rendered.
+initLang(true);
+
+// --- Wiring ---
 
 composer.addEventListener("submit", (event) => {
   event.preventDefault();
@@ -30,17 +34,17 @@ composer.addEventListener("submit", (event) => {
 });
 
 addBtn.addEventListener("click", () => (recentProjects().length ? openProjects() : void addTab()));
-// Skratky: Ctrl+O vyberie priečinok nového projektu, Ctrl+T ukáže nedávne projekty.
+// Shortcuts: Ctrl+O picks a folder for a new project, Ctrl+T shows recent projects.
 window.addEventListener("keydown", (event) => {
   if (!event.ctrlKey || event.altKey || event.shiftKey) return;
   const key = event.key.toLowerCase();
   if (key !== "o" && key !== "t") return;
-  event.preventDefault(); // inak by Ctrl+O otvorilo súbor v prehliadači
+  event.preventDefault(); // otherwise Ctrl+O would open a file in the browser
   if (key === "o" || !recentProjects().length) void addTab();
   else openProjects();
 });
 historyBtn.addEventListener("click", () => void openHistory());
-// Klik mimo ponuky ju zavrie.
+// A click outside the menu closes it.
 document.addEventListener("mousedown", (event) => {
   const target = event.target as Node;
   const onButton = historyBtn.contains(target) || addBtn.contains(target) || themeBtn.contains(target) || helpBtn.contains(target);
@@ -48,7 +52,7 @@ document.addEventListener("mousedown", (event) => {
 });
 
 settingsBtn.addEventListener("click", () => toggleSettings());
-// Klik mimo panela nastavení ho zavrie.
+// A click outside the settings panel closes it.
 document.addEventListener("mousedown", (event) => {
   const target = event.target as Node;
   if (!settingsPanel.hidden && !settingsPanel.contains(target) && !settingsBtn.contains(target)) {
@@ -56,26 +60,26 @@ document.addEventListener("mousedown", (event) => {
   }
 });
 
-// Odkazy v odpovediach by inak otvorili stránku priamo v tomto okne.
+// Links in replies would otherwise open the page right in this window.
 panesEl.addEventListener("click", (event) => {
   if ((event.target as HTMLElement).closest("a")) event.preventDefault();
 });
 
-// Obnovíme karty z minula. Agent sa spustí len v tej aktívnej, v ostatných až po kliknutí.
+// Restore the tabs from last time. The agent starts only in the active one; the others start on click.
 type SavedTab = { id: string; cwd: string; provider: Provider; resume?: string | null };
 let saved: SavedTab[] = [];
 try {
   saved = JSON.parse(localStorage.getItem(TABS_KEY) ?? "[]") as SavedTab[];
 } catch {
-  // Poškodený zápis – začneme bez kariet, nech okno aspoň nabehne.
+  // Corrupted entry – start without tabs so the window at least comes up.
 }
 for (const { id, cwd, provider, resume } of saved) {
   createTab(id, cwd, provider in PROVIDERS ? provider : "claude").resume = resume ?? null;
 }
-// Najprv zistíme, či je nainštalované všetko potrebné. Ak nie, namiesto kariet sa ukáže sprievodca.
+// First check that everything needed is installed. If not, the setup guide is shown instead of tabs.
 void (async () => {
-  // Po preinštalovaní môže byť pamäť okna prázdna – doplníme ju zo súboru a načítame sa znova,
-  // lebo karty, motív aj veľkosť písma sa čítajú hneď pri štarte.
+  // After a reinstall the window's storage may be empty – fill it from the file and reload,
+  // because tabs, theme and font size are read right at startup.
   if (await restoreSettings()) return location.reload();
   await loadSetup();
   if (setupReady()) {
@@ -84,6 +88,6 @@ void (async () => {
   }
   renderEmpty();
   activate(null);
-  // Okno je inak schované; pri prvom spustení ho ukážeme, nech je jasné, čo robiť.
+  // The window is otherwise hidden; on first run we show it so it is clear what to do.
   if (!(await getCurrentWindow().isVisible())) void invoke("toggle_main");
 })();

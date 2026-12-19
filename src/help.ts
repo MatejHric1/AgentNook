@@ -1,23 +1,24 @@
-// Ponuka „?“: prehľad klávesových skratiek.
+// The "?" menu: an overview of keyboard shortcuts.
 
 import { helpBtn, menuEl } from "./dom";
+import { t } from "./i18n";
 import { closeMenu } from "./menu";
 
-// Skratka a čo robí. Nová skratka = riadok sem, aby sa o nej dalo dozvedieť.
+// A shortcut and what it does. New shortcut = a new row here, so people can find out about it.
 const SHORTCUTS: [keys: string, what: string][] = [
-  ["Ctrl+Alt+A", "ukázať / schovať okno (odkiaľkoľvek)"],
-  ["Ctrl+O", "otvoriť priečinok ako nový projekt"],
-  ["Ctrl+T", "nedávne projekty"],
-  ["Ctrl+N", "nový rozhovor"],
-  ["Ctrl+D", "zmazať rozhovor (opýta sa)"],
-  ["Enter", "odoslať správu"],
-  ["Shift+Enter", "nový riadok v správe"],
-  ["/", "ponuka príkazov (/usage, /model, /setup…)"],
-  ["Ctrl + / −", "väčšie / menšie písmo"],
-  ["Ctrl+0", "pôvodná veľkosť písma"],
-  ["F11", "okno na celú obrazovku / späť"],
-  ["F1", "tento prehľad"],
-  ["Esc", "zavrieť ponuku, inak schovať okno"],
+  ["Ctrl+Alt+A", t("show / hide the window (from anywhere)")],
+  ["Ctrl+O", t("open a folder as a new project")],
+  ["Ctrl+T", t("recent projects")],
+  ["Ctrl+N", t("new chat")],
+  ["Ctrl+D", t("delete the chat (asks first)")],
+  ["Enter", t("send the message")],
+  ["Shift+Enter", t("new line in the message")],
+  ["/", t("command menu (/usage, /model, /setup…)")],
+  ["Ctrl + / −", t("bigger / smaller text")],
+  ["Ctrl+0", t("default text size")],
+  ["F11", t("full-screen window / back")],
+  ["F1", t("this overview")],
+  ["Esc", t("close the menu, otherwise hide the window")],
 ];
 
 export function openHelp() {
@@ -26,7 +27,7 @@ export function openHelp() {
   menuEl.hidden = false;
   const title = document.createElement("div");
   title.className = "menu-title";
-  title.textContent = "Klávesové skratky";
+  title.textContent = t("Keyboard shortcuts");
   menuEl.append(title);
   for (const [keys, what] of SHORTCUTS) {
     const row = document.createElement("div");

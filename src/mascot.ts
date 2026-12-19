@@ -1,32 +1,33 @@
-// Spojka medzi hlavným oknom a postavičkou na paneli úloh.
-// Postavička žije vo vlastnom okne (pet.html), preto jej stav posielame udalosťou.
+// The link between the main window and the mascot on the taskbar.
+// The mascot lives in its own window (pet.html), so its state is sent as an event.
 
 import { emit } from "@tauri-apps/api/event";
+import { t } from "./i18n";
 import { remember } from "./store";
 
-// Stavy postavičky:
-//   idle    – prechádza sa po paneli úloh
-//   fetch   – beží s tvojou správou k počítaču
-//   typing  – sedí za notebookom a píše (agent pracuje)
-//   deliver – beží s balíčkom (odpoveď je hotová), potom ho položí a zajasá
+// Mascot states:
+//   idle    – strolling along the taskbar
+//   fetch   – running to the computer with your message
+//   typing  – sitting at the laptop and typing (the agent is working)
+//   deliver – running with a parcel (the reply is ready), then puts it down and cheers
 export type MascotState = "idle" | "fetch" | "typing" | "deliver";
 
-/** Čo sa deje za oknom izby. */
+/** What is going on behind the room's window. */
 export type Weather = "snow" | "petals" | "rain" | "stars" | "";
 
-/** Hlášky postavičky. Z každého zoznamu si vyberie náhodne jednu. */
+/** The mascot's remarks. One is picked at random from each list. */
 export interface Lines {
-  /** Berie tvoju správu a beží s ňou k počítaču. */
+  /** Takes your message and runs to the computer with it. */
   fetch: string[];
-  /** Sadla si a agent začal pracovať. */
+  /** She sat down and the agent started working. */
   typing: string[];
-  /** Doniesla odpoveď. */
+  /** She brought the reply. */
   delivered: string[];
-  /** Odpoveď dlho leží neprečítaná. */
+  /** The reply has been lying unread for a long time. */
   nervous: string[];
-  /** Dlho sa nikto neprišiel pozrieť. */
+  /** Nobody has come to look for a long time. */
   sad: string[];
-  /** Občas niečo povie len tak pri prechádzke. */
+  /** Now and then she says something while strolling. */
   idle: string[];
 }
 
@@ -37,111 +38,111 @@ export interface Theme {
   lines: Lines;
 }
 
-const NERVOUS = ["Haló? Balíček čaká!", "Už je to hotové!", "Ťuk, ťuk… čakám."];
+const NERVOUS = [t("Hello? Your parcel's waiting!"), t("It's ready, you know!"), t("Knock, knock… still waiting.")];
 
-// Motív je celá sada: vzhľad postavičky a izby (pet.css pod [data-theme="..."]),
-// farby hlavného okna (styles.css, tiež pod [data-theme]) a hlášky tu.
-// Nový motív = riadok sem + pravidlá v oboch súboroch. Hlášky si pokojne prepíš po svojom.
+// A theme is a whole set: the look of the mascot and the room (pet.css under [data-theme="..."]),
+// the main window's colours (styles.css, also under [data-theme]) and the remarks here.
+// A new theme = an entry here + rules in both files. Feel free to rewrite the remarks your way.
 export const THEMES: Theme[] = [
   {
     id: "xmas",
-    name: "Vianoce",
+    name: t("Christmas"),
     weather: "snow",
     lines: {
-      fetch: ["Letím ako sane!", "Už to nesiem!"],
-      typing: ["Balím to…", "Škriatkovia makajú…"],
-      delivered: ["Darček pre teba!", "Ho ho, hotovo!"],
-      nervous: ["Darček chladne!", ...NERVOUS],
-      sad: ["Aj na Vianoce sama…"],
-      idle: ["Vonku sneží ❄", "Voňajú tu koláčiky."],
+      fetch: [t("Off like a sleigh!"), t("On my way with it!")],
+      typing: [t("Wrapping it up…"), t("The elves are hard at work…")],
+      delivered: [t("A present for you!"), t("Ho ho, all done!")],
+      nervous: [t("Your present's getting cold!"), ...NERVOUS],
+      sad: [t("Alone, even at Christmas…")],
+      idle: [t("It's snowing outside ❄"), t("Smells like cookies in here.")],
     },
   },
   {
     id: "mascot",
-    name: "Lofi noc",
+    name: t("Lofi night"),
     weather: "",
     lines: {
-      fetch: ["Idem na to!", "Mám to!"],
-      typing: ["Hmm, pozrime sa…", "Ťuk ťuk ťuk…"],
-      delivered: ["Správa doručená!", "Hotovo, pozri!"],
+      fetch: [t("On it!"), t("Got it!")],
+      typing: [t("Hmm, let's see…"), t("Tap tap tap…")],
+      delivered: [t("Message delivered!"), t("Done, take a look!")],
       nervous: NERVOUS,
-      sad: ["Dlho tu nikto nebol…"],
-      idle: ["Dobrá pesnička…", "Ešte čaj a ideme."],
+      sad: [t("Nobody's been here for ages…")],
+      idle: [t("Nice tune…"), t("One more tea and off we go.")],
     },
   },
   {
     id: "sakura",
-    name: "Sakura",
+    name: t("Sakura"),
     weather: "petals",
     lines: {
-      fetch: ["Už bežím!", "Chvíľočku!"],
-      typing: ["Píšem, píšem…", "Sústredím sa…"],
-      delivered: ["Nech sa páči ✿", "Je to tu!"],
-      nervous: ["Čaká ťa odpoveď ✿", ...NERVOUS],
-      sad: ["Lupienky padajú a nikde nikto…"],
-      idle: ["Kvitnú čerešne ✿", "Krásny večer."],
+      fetch: [t("Running!"), t("Just a sec!")],
+      typing: [t("Typing, typing…"), t("Concentrating…")],
+      delivered: [t("Here you go ✿"), t("It's here!")],
+      nervous: [t("A reply is waiting for you ✿"), ...NERVOUS],
+      sad: [t("Petals are falling and nobody's around…")],
+      idle: [t("The cherry trees are in bloom ✿"), t("Lovely evening.")],
     },
   },
   {
     id: "rain",
-    name: "Daždivý večer",
+    name: t("Rainy evening"),
     weather: "rain",
     lines: {
-      fetch: ["Šup do sucha s tým!", "Beriem!"],
-      typing: ["Pri daždi sa dobre píše…", "Mrnk… pracujem."],
-      delivered: ["Mňau, hotovo!", "Donesené, suché!"],
-      nervous: ["Mňau? Čaká to!", ...NERVOUS],
-      sad: ["Prší a nik neprišiel…"],
-      idle: ["Kvap, kvap…", "Dnes ostávam doma."],
+      fetch: [t("Quick, in out of the rain!"), t("I'll take it!")],
+      typing: [t("Rain is great for writing…"), t("Purr… working.")],
+      delivered: [t("Meow, done!"), t("Delivered, and dry!")],
+      nervous: [t("Meow? It's waiting!"), ...NERVOUS],
+      sad: [t("It's raining and nobody came…")],
+      idle: [t("Drip, drip…"), t("Staying in today.")],
     },
   },
   {
     id: "space",
-    name: "Vesmír",
+    name: t("Space"),
     weather: "stars",
     lines: {
-      fetch: ["Štartujem!", "Prijaté, veliteľ!"],
-      typing: ["Počítam dráhu…", "Spojenie nadviazané…"],
-      delivered: ["Zásielka pristála!", "Misia splnená!"],
-      nervous: ["Základňa, ozvite sa!", ...NERVOUS],
-      sad: ["Haló, Zem? Je tu ticho…"],
-      idle: ["Toľko hviezd…", "Beztiaž je fajn."],
+      fetch: [t("Lifting off!"), t("Roger that, commander!")],
+      typing: [t("Plotting the course…"), t("Link established…")],
+      delivered: [t("The package has landed!"), t("Mission accomplished!")],
+      nervous: [t("Base, do you copy?"), ...NERVOUS],
+      sad: [t("Hello, Earth? It's quiet out here…")],
+      idle: [t("So many stars…"), t("Zero gravity is nice.")],
     },
   },
-  { id: "calm", name: "Bez postavičky (len ikonka)", weather: "", lines: { fetch: [], typing: [], delivered: [], nervous: [], sad: [], idle: [] } },
+  { id: "calm", name: t("No mascot (icon only)"), weather: "", lines: { fetch: [], typing: [], delivered: [], nervous: [], sad: [], idle: [] } },
 ];
 
 export const THEME_KEY = "agentbar.theme";
 
 export function currentTheme(): Theme {
   const id = localStorage.getItem(THEME_KEY);
-  return THEMES.find((t) => t.id === id) ?? THEMES[0];
+  return THEMES.find((theme) => theme.id === id) ?? THEMES[0];
 }
 
 export function setMascot(state: MascotState) {
   void emit("pet-state", state);
 }
 
-/** Poznámka v bubline: čo agent práve robí, alebo (so `sticky`) otázka, ktorá čaká na odpoveď. */
+/** A note in the bubble: what the agent is doing right now, or (with `sticky`) a question waiting for an answer. */
 export function mascotSay(text: string, sticky = false) {
   void emit("pet-say", { text, sticky });
 }
 
-/** Odpoveď je prečítaná – balíček v izbe môže zmiznúť. */
+/** The reply has been read – the parcel in the room can disappear. */
 export function markSeen() {
   void emit("pet-seen");
 }
 
-// Dva prepínače navyše, nezávislé od motívu:
-//   festive – vianočná výzdoba (čiapka, šál, stromček, svetielka) v ktoromkoľvek motíve
-//   quiet   – postavička nehovorí svoje hlášky (čo agent práve robí, hlási ďalej)
+// Two extra switches, independent of the theme:
+//   festive – Christmas decorations (hat, scarf, tree, fairy lights) in any theme
+//   quiet   – the mascot keeps her remarks to herself (she still reports what the agent is doing)
 export const FESTIVE_KEY = "agentbar.festive";
 export const QUIET_KEY = "agentbar.quiet";
 export const isFestive = () => localStorage.getItem(FESTIVE_KEY) === "1";
 export const isQuiet = () => localStorage.getItem(QUIET_KEY) === "1";
 
-/** Zvieratko, ktoré robí postavičke spoločnosť. */
-export const BUDDIES = { "": "žiadne", cat: "mačka", dog: "pes" } as const;
+/** The pet that keeps the mascot company. */
+export const BUDDIES = { "": t("none"), cat: t("cat"), dog: t("dog") } as const;
 export type Buddy = keyof typeof BUDDIES;
 export const BUDDY_KEY = "agentbar.buddy";
 export function currentBuddy(): Buddy {
@@ -154,8 +155,8 @@ export function setBuddy(kind: Buddy) {
   void emit("pet-theme", currentTheme().id);
 }
 
-/** Šírka izby na paneli úloh (v bodoch). Menšia sa hodí, keď je na lište veľa ikon. */
-export const PET_SIZES = { 200: "malá", 340: "stredná", 480: "veľká" } as const;
+/** Width of the room on the taskbar (in pixels). A smaller one helps when the taskbar is crowded with icons. */
+export const PET_SIZES = { 200: t("small"), 340: t("medium"), 480: t("large") } as const;
 export const PET_WIDTH_KEY = "agentbar.pet.width";
 export const currentPetWidth = () => Number(localStorage.getItem(PET_WIDTH_KEY)) || 340;
 export function setPetWidth(width: number) {
@@ -163,19 +164,19 @@ export function setPetWidth(width: number) {
   void emit("pet-size", width);
 }
 
-/** Nastaví farby hlavného okna podľa motívu – CSS si ich vyberie podľa data-theme. */
+/** Sets the main window's colours from the theme – CSS picks them by data-theme. */
 export function applyTheme() {
   document.documentElement.dataset.theme = currentTheme().id;
 }
 
-/** Zmení motív a dá vedieť postavičke (tá si nastavenia prečíta z localStorage). */
+/** Changes the theme and lets the mascot know (she reads the settings from localStorage). */
 export function setTheme(id: string) {
   remember(THEME_KEY, id);
   applyTheme();
   void emit("pet-theme", id);
 }
 
-/** Zapne alebo vypne jeden z prepínačov (FESTIVE_KEY, QUIET_KEY). */
+/** Turns one of the switches on or off (FESTIVE_KEY, QUIET_KEY). */
 export function setFlag(key: string, on: boolean) {
   remember(key, on ? "1" : "0");
   void emit("pet-theme", currentTheme().id);

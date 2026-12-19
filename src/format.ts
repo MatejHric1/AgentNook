@@ -1,25 +1,26 @@
-// Malé čisté pomôcky na texty (bez prístupu k stránke) – dajú sa ľahko testovať.
+// Small pure text helpers (no access to the page) – easy to test.
 
+import { lang, t } from "./i18n";
 import type { Pools, QuotaMeter, SlashCommand } from "./types";
 
-/** Posledná časť cesty – meno priečinka projektu. */
+/** The last part of a path – the project folder's name. */
 export const folderName = (cwd: string) => cwd.split(/[\\/]/).filter(Boolean).pop() ?? cwd;
 
-/** „pred 5 min“, „včera“, alebo dátum. */
+/** "5 min ago", "yesterday", or a date. */
 export function timeAgo(iso?: string | null): string {
   if (!iso) return "";
   const minutes = Math.round((Date.now() - new Date(iso).getTime()) / 60000);
-  if (minutes < 1) return "teraz";
-  if (minutes < 60) return `pred ${minutes} min`;
-  if (minutes < 60 * 24) return `pred ${Math.round(minutes / 60)} h`;
-  if (minutes < 60 * 48) return "včera";
-  return new Date(iso).toLocaleDateString("sk");
+  if (minutes < 1) return t("just now");
+  if (minutes < 60) return t("{0} min ago", minutes);
+  if (minutes < 60 * 24) return t("{0} h ago", Math.round(minutes / 60));
+  if (minutes < 60 * 48) return t("yesterday");
+  return new Date(iso).toLocaleDateString(lang);
 }
 
 /**
- * Ktoré príkazy s lomkou ponúknuť k tomu, čo je napísané.
- * Vlastné príkazy AgentBaru majú prednosť pred rovnomennými od agenta;
- * tie, čo sa napísaným textom začínajú, idú pred tie, čo ho len obsahujú.
+ * Which slash commands to offer for what has been typed.
+ * AgentBar's own commands win over the agent's commands of the same name;
+ * those that start with the typed text come before those that merely contain it.
  */
 export function filterCommands(typed: string, local: SlashCommand[], fromAgent: SlashCommand[], limit = 8): SlashCommand[] {
   if (!typed.startsWith("/") || /\s/.test(typed)) return [];
@@ -32,39 +33,39 @@ export function filterCommands(typed: string, local: SlashCommand[], fromAgent: 
 }
 
 /**
- * Ťahanie karty myšou: na ktoré miesto medzi ostatnými kartami patrí.
- * `centers` sú stredy ostatných kariet zľava doprava, `x` je poloha myši.
+ * Dragging a tab with the mouse: which slot among the other tabs it belongs to.
+ * `centers` are the centres of the other tabs from left to right, `x` is the mouse position.
  */
 export function dropIndex(centers: number[], x: number): number {
   return centers.filter((center) => center < x).length;
 }
 
-/** Pripnuté položky idú dopredu, inak sa poradie nemení. */
+/** Pinned items go first; otherwise the order stays the same. */
 export function pinnedFirst<T>(items: T[], isPinned: (item: T) => boolean): T[] {
   return [...items.filter(isPinned), ...items.filter((item) => !isPinned(item))];
 }
 
-/** Text bez diakritiky a malými písmenami – na porovnávanie pri hľadaní. */
+/** Text without diacritics and in lower case – for comparing when searching. */
 export function plain(text: string): string {
   return text.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase();
 }
 
-/** Hľadanie v zozname: sedí, ak text obsahuje každé napísané slovo (bez ohľadu na diakritiku a veľkosť). */
+/** Searching a list: matches if the text contains every typed word (ignoring diacritics and case). */
 export function matchesQuery(text: string, query: string): boolean {
   const where = plain(text);
   return plain(query).split(/\s+/).every((word) => where.includes(word));
 }
 
-/** Krátky text o limite predplatného pod poľom na písanie, napr. „limit týždeň 8 %“. */
+/** A short text about the subscription limit under the input box, e.g. "weekly limit 8%". */
 export function quotaSummary(pools: Pools): string {
-  const names: Record<string, string> = { five_hour: "5 h", seven_day: "týždeň" };
+  const names: Record<string, string> = { five_hour: t("5-hour"), seven_day: t("weekly") };
   return (pools.find((p) => p.poolId === "plan")?.meters ?? [])
     .filter((m) => m.usedPercent !== undefined && m.meterId in names)
-    .map((m) => `limit ${names[m.meterId]} ${Math.round(m.usedPercent ?? 0)} %`)
+    .map((m) => t("{0} limit {1}%", names[m.meterId], Math.round(m.usedPercent ?? 0)))
     .join(" · ");
 }
 
-/** Limity zo všetkých skupín; ten istý môže prísť viackrát, necháme si každý len raz. */
+/** Limits from all pools; the same one can arrive several times, so we keep each only once. */
 export function uniqueMeters(pools: Pools): QuotaMeter[] {
   return pools
     .flatMap((p) => p.meters ?? [])
@@ -72,8 +73,8 @@ export function uniqueMeters(pools: Pools): QuotaMeter[] {
 }
 
 /**
- * Čo treba doplniť do pamäti okna zo súboru s nastaveniami: len kľúče, ktoré v okne chýbajú.
- * Čo okno má, je novšie, preto sa neprepisuje. Cudzie kľúče (bez predpony) sa ignorujú.
+ * What to fill into the window's storage from the settings file: only keys the window is missing.
+ * What the window has is newer, so it is not overwritten. Foreign keys (without the prefix) are ignored.
  */
 export function mergeSettings(local: Record<string, string>, file: Record<string, unknown>, prefix: string): Record<string, string> {
   const added: Record<string, string> = {};

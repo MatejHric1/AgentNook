@@ -1,13 +1,14 @@
-// Vykresľovanie do karty: správy, úvahy, riadky nástrojov a ich telá.
+// Rendering into a tab: messages, thoughts, tool rows and their bodies.
 
 import DOMPurify from "dompurify";
 import { marked } from "marked";
 import { diffLines, stripFence } from "./diff";
+import { t } from "./i18n";
 import { Tab, ToolContent } from "./types";
 
-// --- Vykresľovanie do karty ---
+// --- Rendering into a tab ---
 
-/** Je používateľ odrolovaný (takmer) na konci? Len vtedy rolujeme automaticky. */
+/** Is the user scrolled (almost) to the end? Only then do we scroll automatically. */
 export function nearBottom(pane: HTMLElement): boolean {
   return pane.scrollHeight - pane.scrollTop - pane.clientHeight < 60;
 }
@@ -27,13 +28,13 @@ export function addMessage(tab: Tab, kind: string, text: string): HTMLElement {
   return el;
 }
 
-/** Prevedie Markdown (tučné, zoznamy, kód…) na HTML. DOMPurify z neho vyhodí všetko nebezpečné. */
+/** Converts Markdown (bold, lists, code…) to HTML. DOMPurify strips anything dangerous from it. */
 export function renderMarkdown(text: string): string {
   const html = marked.parse(text, { async: false, gfm: true, breaks: true });
   return DOMPurify.sanitize(html);
 }
 
-/** Úvaha agenta: zbalený riadok „Premýšľal 3 s“, klikom sa rozbalí celý text. */
+/** An agent's thought: a collapsed row "Thought for 3 s"; a click expands the full text. */
 export function addThought(tab: Tab): HTMLElement {
   const el = document.createElement("details");
   el.className = "msg thought";
@@ -50,13 +51,13 @@ export function addChunk(tab: Tab, kind: string, text: string) {
   const stick = nearBottom(tab.pane);
   const { el, started } = tab.streaming;
   tab.streaming.text += text;
-  // Odpoveď prichádza po kúskoch, preto ju zakaždým vykreslíme celú odznova.
+  // The reply arrives in chunks, so we re-render all of it every time.
   if (kind === "agent") {
     el.innerHTML = renderMarkdown(tab.streaming.text);
   } else if (kind === "thought") {
     const seconds = Math.round((Date.now() - started) / 1000);
-    // Pri prehrávaní starého rozhovoru nevieme, ako dlho úvaha trvala.
-    el.firstElementChild!.textContent = tab.replaying ? "Úvaha" : seconds ? `Premýšľal ${seconds} s` : "Premýšľal chvíľu";
+    // When replaying an old chat we don't know how long the thought took.
+    el.firstElementChild!.textContent = tab.replaying ? t("Thought") : seconds ? t("Thought for {0} s", seconds) : t("Thought for a moment");
     el.lastElementChild!.textContent = tab.streaming.text;
   } else {
     el.textContent = tab.streaming.text;
@@ -64,16 +65,16 @@ export function addChunk(tab: Tab, kind: string, text: string) {
   if (stick) tab.pane.scrollTop = tab.pane.scrollHeight;
 }
 
-/** Riadok nástroja: prvé slovo (čo robí) tučne, zvyšok (s čím) tlmene – napr. „Read zima.txt“. */
+/** A tool row: the first word (what it does) in bold, the rest (on what) muted – e.g. "Read notes.txt". */
 export function setToolTitle(row: HTMLElement, title: string) {
-  // Príkaz do terminálu býva dlhý a jeho prvé slovo nič nehovorí („cd“, „$out“),
-  // preto dostane vlastnú nálepku a celý text ide do popisu.
+  // A terminal command tends to be long and its first word says nothing ("cd", "$out"),
+  // so it gets its own label and the whole text goes into the description.
   const kind = row.dataset.kind;
   const [name, ...rest] =
     kind === "execute"
-      ? ["Príkaz", title]
+      ? [t("Command"), title]
       : kind === "compact"
-        ? ["Zhutňujem rozhovor", "staršie správy sa zhrnú, aby bolo miesto na ďalšie"]
+        ? [t("Compacting chat"), t("older messages are summarised to make room for more")]
         : title.split(" ");
   const head = row.firstElementChild!;
   head.children[0].textContent = name;
@@ -81,7 +82,7 @@ export function setToolTitle(row: HTMLElement, title: string) {
   (head.children[1] as HTMLElement).title = title;
 }
 
-/** Nový riadok nástroja: hlavička (názov, popis, počty zmien) a telo s podrobnosťami. */
+/** A new tool row: a header (name, description, change counts) and a body with details. */
 export function createToolRow(): HTMLElement {
   const row = document.createElement("div");
   row.className = "tool";
@@ -89,7 +90,7 @@ export function createToolRow(): HTMLElement {
   const head = document.createElement("div");
   head.className = "tool-head";
   head.append(document.createElement("b"), document.createElement("span"), document.createElement("i"));
-  // Klik na hlavičku telo zbalí alebo rozbalí.
+  // A click on the header collapses or expands the body.
   head.addEventListener("click", () => row.toggleAttribute("data-closed"));
   const body = document.createElement("div");
   body.className = "tool-body";
@@ -97,9 +98,9 @@ export function createToolRow(): HTMLElement {
   return row;
 }
 
-export const MAX_LINES = 300; // dlhšie zmeny a výstupy skrátime, nech sa okno nezadrháva
+export const MAX_LINES = 300; // longer diffs and outputs are cut short so the window doesn't stutter
 
-/** Vykreslí telo nástroja: zmeny súborov červeno/zeleno, ostatné ako text. */
+/** Renders a tool's body: file changes in red/green, everything else as text. */
 export function renderToolBody(row: HTMLElement, content: ToolContent[]) {
   const [head, body] = row.children as unknown as [HTMLElement, HTMLElement];
   body.replaceChildren();
@@ -121,14 +122,14 @@ export function renderToolBody(row: HTMLElement, content: ToolContent[]) {
       }
       if (lines.length > MAX_LINES) {
         const more = document.createElement("small");
-        more.textContent = `… a ďalších ${lines.length - MAX_LINES} riadkov`;
+        more.textContent = t("… and {0} more lines", lines.length - MAX_LINES);
         box.append(more);
       }
       body.append(box);
     } else if (item.type === "content" && item.content?.text?.trim()) {
       const lines = stripFence(item.content.text).split("\n");
       const out = document.createElement("pre");
-      out.textContent = lines.slice(0, MAX_LINES).join("\n") + (lines.length > MAX_LINES ? `\n… a ďalších ${lines.length - MAX_LINES} riadkov` : "");
+      out.textContent = lines.slice(0, MAX_LINES).join("\n") + (lines.length > MAX_LINES ? "\n" + t("… and {0} more lines", lines.length - MAX_LINES) : "");
       body.append(out);
     }
   }
@@ -145,7 +146,7 @@ export function renderToolBody(row: HTMLElement, content: ToolContent[]) {
     stat.append(plus, minus);
   }
   row.toggleAttribute("data-has-body", body.childElementCount > 0);
-  // Zmeny a výstup príkazu sú vidno hneď; prečítané súbory a hľadanie až po kliknutí.
+  // Changes and command output show right away; read files and searches only after a click.
   const kind = row.dataset.kind;
   if (!row.dataset.seen && body.childElementCount) {
     row.dataset.seen = "1";
@@ -153,7 +154,7 @@ export function renderToolBody(row: HTMLElement, content: ToolContent[]) {
   }
 }
 
-/** Prázdna karta s textom uprostred a voliteľnými tlačidlami. */
+/** An empty tab with text in the middle and optional buttons. */
 export function showEmpty(
   pane: HTMLElement,
   text: string,
@@ -177,5 +178,6 @@ export function showEmpty(
 
 export function showError(tab: Tab, error: unknown) {
   tab.streaming = null;
-  addMessage(tab, "error", String(error));
+  // Fixed error texts from the Rust side get translated when they are in a dictionary.
+  addMessage(tab, "error", t(String(error)));
 }

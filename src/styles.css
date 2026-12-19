@@ -1,4 +1,4 @@
-/* Farby sú premenné: svetlý režim je základ, tmavý ich len prepíše. */
+/* Colours are variables: light mode is the base, dark mode only overrides them. */
 :root {
   --bg: #faf9f5;
   --surface: #ffffff;
@@ -45,15 +45,15 @@ html,
 body {
   height: 100%;
   margin: 0;
-  background: transparent; /* okno je priehľadné, viditeľná je len karta #app */
+  background: transparent; /* the window is transparent; only the #app card is visible */
 }
 
 body {
-  padding: 12px; /* miesto na tieň karty */
+  padding: 12px; /* room for the card's shadow */
   overflow: hidden;
 }
 
-/* --- Karta okna a jej plynulé otváranie --- */
+/* --- The window card and its smooth opening --- */
 
 .app {
   height: 100%;
@@ -65,7 +65,7 @@ body {
   border-radius: 12px;
   box-shadow: 0 6px 22px rgba(0, 0, 0, 0.35);
 
-  /* Zatvorený stav: neviditeľná, kúsok nižšie a o chlp menšia – ako keby vychádzala z izby dole. */
+  /* Closed state: invisible, a bit lower and a touch smaller – as if rising out of the room below. */
   opacity: 0;
   transform: translateY(18px) scale(0.97);
   transform-origin: 15% 100%;
@@ -90,7 +90,7 @@ body {
   }
 }
 
-/* --- Spoločné --- */
+/* --- Shared --- */
 
 button,
 select,
@@ -128,7 +128,7 @@ button.primary {
   color: var(--accent-text);
 }
 
-/* --- Horná lišta (dá sa za ňu ťahať) --- */
+/* --- Top bar (the window can be dragged by it) --- */
 
 .bar {
   display: flex;
@@ -139,7 +139,7 @@ button.primary {
   user-select: none;
 }
 
-/* Druhý riadok hlavičky: priečinok aktívnej karty vľavo, ponuky vpravo. */
+/* Second header row: the active tab's folder on the left, menus on the right. */
 .toolbar {
   display: flex;
   align-items: center;
@@ -158,8 +158,8 @@ button.primary {
   color: var(--muted);
 }
 
-/* Karty projektov. Keď je ich veľa, najprv sa zúžia (meno sa skráti bodkami),
-   až potom sa dajú posúvať kolieskom – žiadna tak neostane odrezaná napoly. */
+/* Project tabs. When there are many, they first get narrower (the name is cut with an ellipsis),
+   and only then scroll with the wheel – so none is ever left cut in half. */
 .tabs {
   flex: 0 1 auto;
   min-width: 0;
@@ -182,7 +182,7 @@ button.primary {
   padding: 3px 6px 3px 9px;
 }
 
-/* Bodka pred menom: stav agenta v karte. */
+/* Dot before the name: the state of the tab's agent. */
 .tab::before {
   content: "";
   flex: none;
@@ -201,7 +201,7 @@ button.primary {
 .tab[data-state="error"]::before {
   background: var(--error);
 }
-/* Neprečítaná odpoveď alebo žiadosť o povolenie. */
+/* Unread reply or a permission request. */
 .tab[data-unread]::before {
   background: var(--accent);
   box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent) 30%, transparent);
@@ -240,7 +240,7 @@ button.primary {
 
 .add {
   flex: none;
-  margin-right: auto; /* „+“ hneď za kartami, tlačidlá okna až vpravo */
+  margin-right: auto; /* "+" right after the tabs, window buttons at the far right */
   border-color: transparent;
   background: transparent;
   color: var(--muted);
@@ -259,7 +259,7 @@ button.primary {
   white-space: nowrap;
 }
 
-/* Ponuka rozhovorov: vysunie sa pod hornou lištou vpravo. */
+/* Conversations menu: drops down under the top bar on the right. */
 .app {
   position: relative;
 }
@@ -307,7 +307,7 @@ button.primary {
   color: var(--muted);
 }
 
-/* Tlačidlo s názvom modelu – otvára panel nastavení. */
+/* Button with the model name – opens the settings panel. */
 .pill {
   min-width: 0;
   overflow: hidden;
@@ -326,7 +326,7 @@ button.primary {
   color: var(--muted);
 }
 
-/* Panel nastavení: vysunie sa nad pole na písanie. */
+/* Settings panel: slides out above the input field. */
 .composer {
   position: relative;
 }
@@ -363,7 +363,7 @@ button.primary {
 }
 
 .settings section {
-  flex: none; /* oddiely sa nestláčajú; keď je ich veľa, roluje celý panel */
+  flex: none; /* sections don't shrink; when there are many, the whole panel scrolls */
 }
 
 .settings h4 {
@@ -384,7 +384,7 @@ button.primary {
   font-size: 12.5px;
 }
 
-/* Voľby vedľa seba (dodávateľ) alebo pod sebou (modely, povolenia). */
+/* Options side by side (provider) or stacked (models, permissions). */
 .settings .row {
   display: grid;
   grid-template-columns: 1fr 1fr;
@@ -435,7 +435,7 @@ button.primary {
   border-color: var(--line);
 }
 
-/* Posuvník úsilia: vyplnená časť v hlavnej farbe, veľký okrúhly úchyt. */
+/* Effort slider: filled part in the accent colour, a large round thumb. */
 .settings input[type="range"] {
   appearance: none;
   width: 100%;
@@ -469,7 +469,7 @@ button.primary {
   font-size: 11px;
 }
 
-/* Spotreba: drobný riadok pod poľom na písanie. */
+/* Usage: a tiny line under the input field. */
 .usage {
   min-height: 16px;
   margin: -8px 16px 8px;
@@ -525,7 +525,7 @@ button.primary {
   line-height: 1.5;
 }
 
-/* --- Rozhovor --- */
+/* --- Conversation --- */
 
 .messages[hidden] {
   display: none;
@@ -548,7 +548,7 @@ button.primary {
   user-select: text;
 }
 
-/* Správa používateľa: rámček cez celú šírku. */
+/* User message: a full-width box. */
 .msg.user {
   white-space: pre-wrap;
   background: var(--surface);
@@ -558,7 +558,7 @@ button.primary {
   margin: 6px 0 2px;
 }
 
-/* Kroky agenta (text, úvahy, nástroje) majú vľavo bodku – tvoria zvislú časovú os. */
+/* The agent's steps (text, thinking, tools) have a dot on the left – together they form a vertical timeline. */
 .msg.agent,
 .msg.thought,
 .tool {
@@ -623,7 +623,7 @@ button.primary {
   white-space: pre-wrap;
 }
 
-/* Formátovaný text odpovede. */
+/* Formatted reply text. */
 .msg.agent > :first-child {
   margin-top: 0;
 }
@@ -696,7 +696,7 @@ button.primary {
   border-top: 1px solid var(--line);
 }
 
-/* Volanie nástroja: bodka, tučný názov, tlmený popis. */
+/* Tool call: dot, bold name, muted description. */
 .tool-head {
   display: flex;
   align-items: baseline;
@@ -719,7 +719,7 @@ button.primary {
   font-size: 12.5px;
 }
 
-/* Počty zmien za názvom súboru: +3 −1 */
+/* Change counts after the file name: +3 −1 */
 .tool-head i {
   flex: none;
   display: flex;
@@ -738,7 +738,7 @@ button.primary {
   color: var(--error);
 }
 
-/* Telo nástroja: zmena súboru alebo výstup príkazu. */
+/* Tool body: a file change or command output. */
 .tool-body {
   display: none;
 }
@@ -796,7 +796,7 @@ button.primary {
   color: var(--muted);
 }
 
-/* Dlhý príkaz do terminálu skrátime na dva riadky; celý je v bubline po nabehnutí myšou. */
+/* A long terminal command is clamped to two lines; the full text is in the tooltip on hover. */
 .tool[data-kind="execute"] .tool-head > span {
   display: -webkit-box;
   -webkit-box-orient: vertical;
@@ -823,7 +823,7 @@ button.primary {
   background: var(--error);
 }
 
-/* Nedávny projekt na úvodnej obrazovke. */
+/* A recent project on the welcome screen. */
 .empty .wide {
   min-width: 220px;
   font-weight: 600;
@@ -839,7 +839,7 @@ button.primary {
   gap: 12px;
 }
 
-/* Žiadosť o povolenie. */
+/* Permission request. */
 .permission {
   border: 1px solid var(--warn);
   border-radius: 9px;
@@ -871,7 +871,7 @@ button.primary {
   color: var(--muted);
 }
 
-/* --- Písanie správy: zaoblené pole, pod ním stav a tlačidlo so šípkou --- */
+/* --- Composer: a rounded field, with the status and the arrow button below it --- */
 
 .composer {
   margin: 4px 12px 10px;
@@ -982,7 +982,7 @@ textarea::placeholder {
   }
 }
 
-/* --- Ponuka príkazov s lomkou a karta spotreby (/usage) --- */
+/* --- Slash command menu and the usage card (/usage) --- */
 
 .slash {
   gap: 2px;
@@ -1041,8 +1041,8 @@ textarea::placeholder {
   min-width: 0;
 }
 
-/* --- Motívy: jemne prifarbia aj hlavné okno (svetlý aj tmavý režim) --- */
-/* Mení sa len odtieň pozadia, liniek a farba zvýraznenia – okno ostáva pokojné. */
+/* --- Themes: they gently tint the main window too (light and dark mode) --- */
+/* Only the shade of the background and lines and the accent colour change – the window stays calm. */
 
 :root[data-theme="xmas"] {
   --accent: #b8463c;
@@ -1108,7 +1108,7 @@ textarea::placeholder {
   }
 }
 
-/* Slabá žiara vo farbe motívu pri hornom okraji okna. */
+/* A faint glow in the theme's colour along the top edge of the window. */
 :root[data-theme]:not([data-theme="calm"]) .app {
   background-image: radial-gradient(130% 55% at 50% 0, color-mix(in srgb, var(--accent) 11%, transparent), transparent 70%);
 }
@@ -1119,7 +1119,7 @@ textarea::placeholder {
   margin: 4px 6px;
 }
 
-/* --- Sprievodca inštaláciou --- */
+/* --- Setup wizard --- */
 
 .setup {
   text-align: left;
@@ -1165,14 +1165,14 @@ textarea::placeholder {
   font-size: 12px;
 }
 
-/* Tlačidlo „Aktualizovať na …“ – ukáže sa, len keď je nová verzia. */
+/* The "Update to …" button – shown only when a new version is available. */
 .icon.update {
   color: var(--accent);
   border-color: color-mix(in srgb, var(--accent) 55%, transparent);
   white-space: nowrap;
 }
 
-/* Tlačidlo na nevratnú akciu (zmazanie rozhovoru). */
+/* Button for an irreversible action (deleting a conversation). */
 button.danger {
   color: var(--error);
   border-color: color-mix(in srgb, var(--error) 55%, transparent);
@@ -1182,7 +1182,7 @@ button.danger:hover {
   background: color-mix(in srgb, var(--error) 12%, transparent);
 }
 
-/* Riadok v ponuke rozhovorov: názov a vpravo kôš (ukáže sa výraznejšie pri prejdení myšou). */
+/* A row in the conversations menu: the title and a bin on the right (more prominent on hover). */
 .menu-row {
   display: flex;
   align-items: center;
@@ -1219,7 +1219,7 @@ button.danger:hover {
   background: color-mix(in srgb, var(--error) 12%, transparent);
 }
 
-/* Otázka pred zmazaním – nahradí celý riadok. */
+/* The question before deleting – replaces the whole row. */
 .menu-row.asking {
   gap: 6px;
   padding: 3px 6px 3px 9px;
@@ -1239,7 +1239,7 @@ button.danger:hover {
   font-size: 12.5px;
 }
 
-/* Prehľad skratiek v ponuke „?“. */
+/* Shortcut overview in the "?" menu. */
 .menu-title {
   padding: 5px 9px 3px;
   color: var(--muted);
@@ -1265,8 +1265,8 @@ button.danger:hover {
   color: var(--muted);
 }
 
-/* --- Zmena veľkosti okna --- */
-/* Neviditeľné úchyty na okrajoch karty (karta je od okraja okna odsadená o 12 bodov). */
+/* --- Resizing the window --- */
+/* Invisible grips on the card's edges (the card is inset 12 px from the window edge). */
 
 .grip {
   position: fixed;
@@ -1278,12 +1278,12 @@ button.danger:hover {
 .grip[data-grip="NorthWest"] { top: 8px; left: 8px; width: 20px; height: 20px; cursor: nwse-resize; }
 .grip[data-grip="NorthEast"] { top: 8px; right: 8px; width: 20px; height: 20px; cursor: nesw-resize; }
 
-/* Krížik na ukončenie: po prvom kliku sa zmení na otázku. */
+/* The quit cross: after the first click it turns into a question. */
 .quit { font-size: 13px; }
 .quit:hover, .quit.asking { color: #e5484d; }
 .quit.asking { font-size: 12px; font-weight: 600; }
 
-/* Hľadanie navrchu ponuky (rozhovory); pri rolovaní zoznamu ostáva hore. */
+/* Search at the top of the menu (conversations); it stays put while the list scrolls. */
 .menu-search {
   position: sticky;
   top: -5px;
@@ -1302,19 +1302,19 @@ button.danger:hover {
 .menu-search:focus { border-color: var(--accent); }
 .menu-row[hidden] { display: none; }
 
-/* Pripnutie rozhovoru v ponuke: sivý špendlík, farebný pri pripnutých. */
+/* Pinning a conversation in the menu: a grey pin, coloured for pinned ones. */
 .menu-row .chat-pin { font-size: 11px; filter: grayscale(1); }
 .menu-row .chat-pin:hover { color: inherit; background: var(--raised); }
 .menu-row .chat-pin[aria-pressed="true"] { opacity: 1; filter: none; }
 
-/* Karta, ktorú práve ťaháš na iné miesto. */
+/* The tab you are currently dragging to another place. */
 .tab.dragging { cursor: grabbing; background: var(--raised); color: var(--text); }
 
-/* Pripináčik: bledý, kým okno nie je pripnuté. */
+/* The pin: pale while the window is not pinned. */
 .pin { font-size: 13px; opacity: 0.45; filter: grayscale(1); }
 .pin[aria-pressed="true"] { opacity: 1; filter: none; }
 
-/* Naplno: bez okraja na tieň, bez zaoblenia a bez úchytov. */
+/* Maximized: no shadow margin, no rounded corners and no grips. */
 :root[data-max] body { padding: 0; }
 :root[data-max] .app { border-radius: 0; border-color: transparent; box-shadow: none; }
 :root[data-max] .grip { display: none; }

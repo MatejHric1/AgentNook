@@ -10,7 +10,7 @@ export default defineConfig(() => ({
   //
   // 1. prevent Vite from obscuring rust errors
   clearScreen: false,
-  // Aplikácia má dve stránky: hlavné okno a postavičku na paneli úloh.
+  // The app has two pages: the main window and the pet's room on the taskbar.
   build: {
     rollupOptions: {
       input: { main: "index.html", pet: "pet.html" },

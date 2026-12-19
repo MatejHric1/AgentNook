@@ -1,7 +1,9 @@
 {
   "name": "agentbar",
   "private": true,
-  "version": "0.1.0",
+  "description": "AI coding agents (Claude Code, Codex) in a window that lives on your Windows taskbar",
+  "license": "MIT",
+  "version": "0.2.0",
   "type": "module",
   "scripts": {
     "dev": "vite",

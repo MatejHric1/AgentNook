@@ -1,12 +1,14 @@
 [package]
 name = "agentbar"
-version = "0.1.0"
-description = "Okno s AI pomocníkmi na programovanie"
+version = "0.2.0"
+description = "A window with AI coding assistants"
+license = "MIT"
+repository = "https://github.com/MatejHric1/AgentBar"
 authors = ["MatejHric1"]
 edition = "2024"
 
 [lib]
-# Prípona `_lib` je potrebná, aby sa názov knižnice nezrazil s názvom programu (problém na Windows).
+# The `_lib` suffix is needed so the library name does not clash with the program name (a problem on Windows).
 name = "agentbar_lib"
 crate-type = ["staticlib", "cdylib", "rlib"]
 

@@ -6,6 +6,13 @@ Názov „AgentBar“ je pracovný.
 
 Komunikácia s používateľom: **po slovensky**, jednoducho. Používateľ sa na projekte chce naučiť Rust – pri kóde v Ruste krátko vysvetliť, čo je pre nováčika nové (vlastníctvo, `Result`, async), ale nezahlcovať.
 
+## Jazyk kódu a aplikácie (projekt je open source, licencia MIT)
+- **Kód, komentáre, commity a README sú po anglicky.** Komentáre v Ruste naďalej vysvetľujú veci pre nováčika – len po anglicky. S používateľom sa ďalej hovorí po slovensky; tento súbor ostáva slovenský.
+- **Texty v aplikácii**: v kóde je anglický text ako kľúč, `t("English text", …)` z [src/i18n.ts](src/i18n.ts) (zástupky `{0}`, `{1}`). Slovenčina je slovník v [src/locales/sk.ts](src/locales/sk.ts) + `src/locales/sk/*.ts`; čo v ňom chýba, ukáže sa po anglicky. **Každý nový text pridať aj do slovenského slovníka.** Kľúč musí byť obyčajný reťazec (žiadne `${}`).
+- Statické HTML: `data-i18n` (text prvku) a `data-i18n-attrs="title aria-label"` (atribúty), prekladá `applyDom`.
+- Rust texty neprekladá: vracia pevné anglické správy a okno ich preloží cez `t(String(error))` (slovník `sk/core.ts`). Ponuku pri hodinách popíše okno príkazom `set_tray_labels`.
+- Jazyk: `agentbar.lang` (`en` / `sk`), predvolene podľa Windows; výber je v ponuke „Motív“ (`setLang` v [src/lang.ts](src/lang.ts) obe okná načíta znova). `i18n.ts` nesmie importovať Tauri – používa ho aj `format.ts` a testy (tie bežia vždy po anglicky).
+
 ## Stack (rozhodnuté)
 - **Tauri 2** – jadro v **Ruste** (spúšťanie agentov, čítanie ich výstupu, okná, ikona na lište, skratka), vzhľad v **TypeScripte** (HTML/CSS vo WebView2).
 - Zamietnuté: C/C++ (pekné okno by trvalo mesiace), Go + Wails (slabšia podpora okien a lišty), C# (používateľ ho pozná, chce niečo nové).

@@ -1,8 +1,9 @@
-// Udalosti od agenta: text, nástroje, spotreba, žiadosti o povolenie.
+// Events from the agent: text, tools, usage, permission requests.
 
 import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
 import { petSay, renderChrome, setStatus } from "./chrome";
+import { t } from "./i18n";
 import { addChunk, addMessage, append, createToolRow, nearBottom, renderToolBody, setToolTitle, showError } from "./messages";
 import { applySession, renderOptions } from "./settings-panel";
 import { active, tabs } from "./state";
@@ -10,9 +11,9 @@ import { startTab } from "./tabs";
 import { AcpMessage, SessionUpdate, Tab, TabEvent } from "./types";
 import { applyQuota } from "./usage";
 
-// --- Udalosti od agenta ---
+// --- Events from the agent ---
 
-/** Text z kúska správy (nástroje majú v `content` zoznam, ten sem nepatrí). */
+/** The text of a message chunk (tools have a list in `content`, which doesn't belong here). */
 export const chunkText = (update: SessionUpdate) => (Array.isArray(update.content) ? undefined : update.content?.text);
 
 export function onSessionUpdate(tab: Tab, update: SessionUpdate) {
@@ -24,7 +25,7 @@ export function onSessionUpdate(tab: Tab, update: SessionUpdate) {
       if (chunkText(update)) addChunk(tab, "thought", chunkText(update)!);
       break;
     case "user_message_chunk":
-      // Chodí len pri prehrávaní staršieho rozhovoru – živé správy si kreslíme sami.
+      // Arrives only when replaying an older chat – live messages we draw ourselves.
       if (chunkText(update)) addChunk(tab, "user", chunkText(update)!);
       break;
     case "config_option_update":
@@ -42,7 +43,7 @@ export function onSessionUpdate(tab: Tab, update: SessionUpdate) {
     case "usage_update":
       if (update.used !== undefined && update.size) {
         tab.usage = { used: update.used, size: update.size, cost: update.cost ?? tab.usage?.cost };
-        tab.context = `kontext ${Math.round((update.used / update.size) * 100)} %`;
+        tab.context = t("context {0}%", Math.round((update.used / update.size) * 100));
         if (tab === active) renderChrome();
       }
       break;
@@ -53,18 +54,18 @@ export function onSessionUpdate(tab: Tab, update: SessionUpdate) {
       let row = tab.toolRows.get(update.toolCallId);
       if (!row) {
         row = createToolRow();
-        setToolTitle(row, "Nástroj");
+        setToolTitle(row, t("Tool"));
         tab.toolRows.set(update.toolCallId, row);
         append(tab, row);
       }
-      // Keď je rozhovor pridlhý, agent si ho zhrnie. Hlási to ako nástroj s menom „compact“.
+      // When the chat gets too long, the agent summarises it. It reports that as a tool named "compact".
       const compact = update._meta?.claudeCode?.toolName === "compact";
       if (compact) row.dataset.kind = "compact";
       else if (update.kind) row.dataset.kind = update.kind;
       if (update.title) {
         setToolTitle(row, update.title);
-        // V izbe vidno, čo agent práve robí (pri prehrávaní starého rozhovoru nie).
-        const say = compact ? "Upratuje si pamäť…" : row.dataset.kind === "execute" ? "Spúšťa príkaz…" : update.title;
+        // The room shows what the agent is doing right now (not while replaying an old chat).
+        const say = compact ? t("Tidying up memory…") : row.dataset.kind === "execute" ? t("Running a command…") : update.title;
         if (!tab.replaying) petSay(tab, say);
       }
       if (update.status) row.dataset.status = update.status;
@@ -75,7 +76,7 @@ export function onSessionUpdate(tab: Tab, update: SessionUpdate) {
       }
       break;
     }
-    // Ostatné druhy (plán, zoznam príkazov, spotreba…) príde na rad neskôr.
+    // Other kinds (plan, command list, usage…) will be handled later.
   }
 }
 
@@ -89,11 +90,11 @@ export function onPermissionRequest(tab: Tab, message: AcpMessage) {
 
   const title = document.createElement("div");
   title.className = "permission-title";
-  title.textContent = "Agent žiada o povolenie";
+  title.textContent = t("The agent asks for permission");
 
   const what = document.createElement("div");
   what.className = "permission-what";
-  what.textContent = message.params?.toolCall?.title ?? "neznáma akcia";
+  what.textContent = message.params?.toolCall?.title ?? t("unknown action");
 
   const buttons = document.createElement("div");
   buttons.className = "permission-options";
@@ -106,7 +107,7 @@ export function onPermissionRequest(tab: Tab, message: AcpMessage) {
     invoke("respond_permission", { tab: tab.id, requestId, optionId }).catch((e) => showError(tab, e));
     petSay(tab, "");
   };
-  const cancel = () => finish(null, "Žiadosť zrušená");
+  const cancel = () => finish(null, t("Request cancelled"));
   tab.openPermissions.add(cancel);
 
   for (const option of options) {
@@ -114,21 +115,21 @@ export function onPermissionRequest(tab: Tab, message: AcpMessage) {
     btn.type = "button";
     btn.textContent = option.name;
     if (option.kind.startsWith("allow")) btn.className = "primary";
-    btn.addEventListener("click", () => finish(option.optionId, `Vybrané: ${option.name}`));
+    btn.addEventListener("click", () => finish(option.optionId, t("Selected: {0}", option.name)));
     buttons.append(btn);
   }
 
   card.append(title, what, buttons);
   append(tab, card);
-  petSay(tab, "Môžem? Pozri sa…", true);
+  petSay(tab, t("May I? Take a look…"), true);
   if (tab !== active) tab.button.setAttribute("data-unread", "");
 }
 
-// Správy od agentov patria karte s daným číslom relácie.
+// Messages from agents belong to the tab with the matching session id.
 
-// Každá správa od agenta nesie meno karty, ktorej patrí.
+// Every message from an agent carries the name of the tab it belongs to.
 void listen<TabEvent>("acp-message", ({ payload }) => {
-  const tab = tabs.find((t) => t.id === payload.tab);
+  const tab = tabs.find((x) => x.id === payload.tab);
   const message = payload.message;
   if (!tab) return;
 
@@ -136,7 +137,7 @@ void listen<TabEvent>("acp-message", ({ payload }) => {
     applyQuota(tab, message.params?.pools ?? []);
     return;
   }
-  if (message.params?.sessionId !== tab.sessionId) return; // správa zo starej relácie
+  if (message.params?.sessionId !== tab.sessionId) return; // a message from an old session
   if (message.method === "session/update" && message.params?.update) {
     onSessionUpdate(tab, message.params.update);
   } else if (message.method === "session/request_permission") {
@@ -145,14 +146,14 @@ void listen<TabEvent>("acp-message", ({ payload }) => {
 });
 
 void listen<{ tab: string; agent: number }>("acp-closed", ({ payload }) => {
-  const tab = tabs.find((t) => t.id === payload.tab && t.agentNumber === payload.agent);
-  if (!tab) return; // skončil starý agent, nie niektorý z bežiacich
+  const tab = tabs.find((x) => x.id === payload.tab && x.agentNumber === payload.agent);
+  if (!tab) return; // an old agent exited, not one of the running ones
   tab.sessionId = null;
   tab.agentNumber = null;
-  setStatus(tab, "error", "Agent skončil");
-  addMessage(tab, "note", "Agent sa ukončil.");
+  setStatus(tab, "error", t("Agent exited"));
+  addMessage(tab, "note", t("The agent has exited."));
   const again = document.createElement("button");
-  again.textContent = "Spustiť znova";
+  again.textContent = t("Start again");
   again.addEventListener("click", () => void startTab(tab));
   append(tab, again);
 });

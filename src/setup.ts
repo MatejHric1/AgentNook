@@ -1,27 +1,28 @@
-// Sprievodca inštaláciou: čo AgentBar potrebuje a tlačidlá na doinštalovanie.
+// Setup guide: what AgentBar needs and buttons to install it.
 
 import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
+import { t } from "./i18n";
 
-// --- Sprievodca inštaláciou ---
-// AgentBar potrebuje Node.js a v ňom bežiacich agentov. Čo chýba, vie doinštalovať sám.
+// --- Setup guide ---
+// AgentBar needs Node.js and the agents that run in it. It can install whatever is missing.
 
 export interface SetupStatus {
-  /** Verzia Node.js, alebo null, ak nie je nainštalovaný. */
+  /** Node.js version, or null if it isn't installed. */
   node: string | null;
   agents: boolean;
 }
 
-// Kým sa stav nezistí, predpokladáme, že je všetko v poriadku.
+// Until the status is known, we assume everything is fine.
 export let setup: SetupStatus = { node: "?", agents: true };
 export const setupReady = () => !!setup.node && setup.agents;
-/** Riadok, kam sa práve vypisuje priebeh inštalácie (len jeden naraz). */
+/** The line currently showing installation progress (only one at a time). */
 export let setupLog: HTMLElement | null = null;
 void listen<string>("setup-log", ({ payload }) => {
   if (setupLog) setupLog.textContent = payload.slice(0, 160);
 });
 
-/** Karta so stavom a tlačidlami. `onReady` sa zavolá, keď je všetko nainštalované. */
+/** A card with the status and buttons. `onReady` is called once everything is installed. */
 export function setupCard(onReady?: () => void): HTMLElement {
   const card = document.createElement("div");
   card.className = "card setup";
@@ -48,10 +49,10 @@ export function setupCard(onReady?: () => void): HTMLElement {
   const render = () => {
     const title = document.createElement("div");
     title.className = "card-title";
-    title.textContent = setupReady() ? "Všetko potrebné je nainštalované" : "Ešte treba doinštalovať";
+    title.textContent = setupReady() ? t("Everything needed is installed") : t("A few things still need installing");
     const log = document.createElement("small");
     log.className = "setup-log";
-    log.textContent = running ? "Pracujem… môže to trvať pár minút." : "";
+    log.textContent = running ? t("Working… this can take a few minutes.") : "";
 
     const row = (name: string, state: string, ok: boolean, button: string, command: string, enabled = true) => {
       const line = document.createElement("div");
@@ -77,16 +78,16 @@ export function setupCard(onReady?: () => void): HTMLElement {
       title,
       row(
         "Node.js",
-        setup.node ? `nainštalovaný (${setup.node})` : "chýba – v ňom agenti bežia. Windows sa opýta na povolenie.",
+        setup.node ? t("installed ({0})", setup.node) : t("missing – the agents run in it. Windows will ask for permission."),
         !!setup.node,
-        setup.node ? "Nainštalovať znova" : "Nainštalovať",
+        setup.node ? t("Reinstall") : t("Install"),
         "install_node",
       ),
       row(
-        "Agenti Claude Code a Codex",
-        setup.agents ? "nainštalovaní" : "chýbajú – stiahne sa niekoľko sto MB",
+        t("Claude Code and Codex agents"),
+        setup.agents ? t("installed") : t("missing – a few hundred MB will be downloaded"),
         setup.agents,
-        setup.agents ? "Stiahnuť znova" : "Stiahnuť",
+        setup.agents ? t("Download again") : t("Download"),
         "install_agents",
         !!setup.node,
       ),
@@ -97,11 +98,11 @@ export function setupCard(onReady?: () => void): HTMLElement {
   return card;
 }
 
-/** Zistí od Rustu, čo je nainštalované. */
+/** Asks Rust what is installed. */
 export async function loadSetup() {
   try {
     setup = await invoke<SetupStatus>("setup_status");
   } catch {
-    // Stav sa nepodarilo zistiť – skúsime bežať normálne, chyba sa ukáže pri spustení agenta.
+    // Couldn't get the status – we try to run normally; the error shows up when an agent starts.
   }
 }

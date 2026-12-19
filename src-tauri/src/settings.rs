@@ -1,8 +1,8 @@
-//! Nastavenia okna (karty, motív, veľkosť písma…) uložené v súbore.
+//! The window's settings (tabs, theme, font size…) stored in a file.
 //!
-//! Okno si ich drží aj vo svojej pamäti (`localStorage`), tá sa však môže stratiť –
-//! napr. pri preinštalovaní. Súbor `settings.json` v priečinku s nastaveniami
-//! aplikácie je záloha, z ktorej sa pri štarte doplní, čo chýba.
+//! The window also keeps them in its own storage (`localStorage`), but that can get lost –
+//! e.g. on a reinstall. The `settings.json` file in the app's config folder is a backup
+//! from which whatever is missing gets filled in at startup.
 
 use std::path::{Path, PathBuf};
 
@@ -14,8 +14,8 @@ fn settings_file(app: &AppHandle) -> Result<PathBuf, String> {
     Ok(dir.join("settings.json"))
 }
 
-/// Prečíta nastavenia. Chýbajúci alebo poškodený súbor nie je chyba – vráti prázdny objekt,
-/// aby okno vždy nabehlo.
+/// Reads the settings. A missing or broken file is not an error – it returns an empty object,
+/// so the window always starts.
 fn read(path: &Path) -> Value {
     std::fs::read_to_string(path)
         .ok()
@@ -24,11 +24,11 @@ fn read(path: &Path) -> Value {
         .unwrap_or_else(|| json!({}))
 }
 
-/// Zapíše nastavenia. Najprv do dočasného súboru a ten potom premenuje: keby počítač
-/// spadol uprostred zápisu, starý súbor ostane celý.
+/// Writes the settings. First into a temporary file, which is then renamed: if the computer
+/// crashed in the middle of the write, the old file stays intact.
 fn write(path: &Path, data: &Value) -> Result<(), String> {
     if !data.is_object() {
-        return Err("Nastavenia musia byť objekt.".into());
+        return Err("The settings must be an object.".into());
     }
     if let Some(dir) = path.parent() {
         std::fs::create_dir_all(dir).map_err(|e| e.to_string())?;
@@ -52,12 +52,12 @@ pub fn save_settings(app: AppHandle, data: Value) -> Result<(), String> {
     write(&settings_file(&app)?, &data)
 }
 
-// Testy: `cargo test` ich spustí. `#[cfg(test)]` znamená, že sa do bežnej aplikácie neprekladajú.
+// Tests: `cargo test` runs them. `#[cfg(test)]` means they are not compiled into the normal app.
 #[cfg(test)]
 mod tests {
     use super::*;
 
-    /// Vlastný prázdny priečinok pre jeden test, aby si testy navzájom neprekážali.
+    /// An empty folder of its own for one test, so the tests do not get in each other's way.
     fn scratch(name: &str) -> PathBuf {
         let dir = std::env::temp_dir().join(format!("agentbar-test-{name}-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&dir);
@@ -75,21 +75,21 @@ mod tests {
         let dir = scratch("broken");
         std::fs::create_dir_all(&dir).unwrap();
         let path = dir.join("settings.json");
-        std::fs::write(&path, "{ toto nie je json").unwrap();
+        std::fs::write(&path, "{ this is not json").unwrap();
         assert_eq!(read(&path), json!({}));
-        std::fs::write(&path, "[1, 2, 3]").unwrap(); // platný JSON, ale nie objekt
+        std::fs::write(&path, "[1, 2, 3]").unwrap(); // valid JSON, but not an object
         assert_eq!(read(&path), json!({}));
     }
 
     #[test]
     fn write_then_read_gives_the_same_data() {
         let dir = scratch("roundtrip");
-        // Priečinok ešte neexistuje – zápis si ho má vytvoriť sám.
-        let path = dir.join("hlbsie").join("settings.json");
+        // The folder does not exist yet – the write should create it itself.
+        let path = dir.join("deeper").join("settings.json");
         let data = json!({ "agentbar.theme": "rain", "agentbar.zoom": "1.2" });
         write(&path, &data).unwrap();
         assert_eq!(read(&path), data);
-        // Dočasný súbor po sebe nenechá.
+        // It leaves no temporary file behind.
         assert!(!path.with_extension("json.tmp").exists());
     }
 

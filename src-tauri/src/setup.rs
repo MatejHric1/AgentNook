@@ -1,7 +1,7 @@
-//! Prvé spustenie: zistí, čo AgentBaru chýba (Node.js a agenti), a vie to doinštalovať.
+//! First run: finds out what AgentBar is missing (Node.js and the agents) and can install it.
 //!
-//! Agenti sú hotové programy pre Node.js. Do inštalátora sa nezmestia (spolu majú
-//! stovky MB), preto si ich AgentBar stiahne sám do svojho priečinka s údajmi.
+//! The agents are ready-made programs for Node.js. They do not fit into the installer (together
+//! they take hundreds of MB), so AgentBar downloads them itself into its data folder.
 
 use std::path::{Path, PathBuf};
 use std::process::Stdio;
@@ -11,13 +11,13 @@ use tauri::{AppHandle, Emitter, Manager};
 use tokio::io::{AsyncBufReadExt, AsyncRead, BufReader};
 use tokio::process::Command;
 
-/// Balíčky s agentmi; presné verzie berieme z `package.json` projektu.
+/// The agent packages; the exact versions come from the project's `package.json`.
 const PACKAGES: [&str; 2] = [
     "@agentclientprotocol/claude-agent-acp",
     "@agentclientprotocol/codex-acp",
 ];
 
-/// Príkaz, pri ktorom sa nemihne čierne okno konzoly.
+/// A command that does not flash a black console window.
 fn hidden(program: impl AsRef<std::ffi::OsStr>) -> Command {
     let mut command = Command::new(program);
     #[cfg(windows)]
@@ -25,28 +25,28 @@ fn hidden(program: impl AsRef<std::ffi::OsStr>) -> Command {
     command
 }
 
-/// Kam sa agenti inštalujú: priečinok s údajmi aplikácie (`%LOCALAPPDATA%\sk.agentbar.app\agents`).
+/// Where the agents are installed: the app's data folder (`%LOCALAPPDATA%\sk.agentbar.app\agents`).
 fn agents_dir(app: &AppHandle) -> Result<PathBuf, String> {
     let data = app.path().app_local_data_dir().map_err(|e| e.to_string())?;
     Ok(data.join("agents"))
 }
 
-/// Nájde Node.js. Vráti cestu k `node.exe` a jeho verziu.
+/// Finds Node.js. Returns the path to `node.exe` and its version.
 ///
-/// Skúša najprv `node` z PATH, potom bežné miesto inštalácie – tesne po inštalácii
-/// totiž bežiaci AgentBar o novom PATH ešte nevie.
+/// It tries `node` from PATH first, then the usual install location – right after
+/// the installation the running AgentBar does not know about the new PATH yet.
 pub async fn find_node() -> Option<(PathBuf, String)> {
     let mut candidates = vec![PathBuf::from("node")];
     if let Ok(programs) = std::env::var("ProgramFiles") {
         candidates.push(Path::new(&programs).join("nodejs").join("node.exe"));
     }
     for candidate in candidates {
-        // Node nám sám povie, kde naozaj leží a akej je verzie.
+        // Node itself tells us where it really lives and which version it is.
         let output = hidden(&candidate)
             .args(["-p", "process.execPath + '|' + process.version"])
             .output()
             .await;
-        // `let ... else` = ak to nesedí (príkaz sa nespustil), skús ďalšieho kandidáta.
+        // `let ... else` = if it does not match (the command did not start), try the next candidate.
         let Ok(output) = output else { continue };
         let text = String::from_utf8_lossy(&output.stdout);
         if let (true, Some((path, version))) = (output.status.success(), text.trim().split_once('|')) {
@@ -56,8 +56,8 @@ pub async fn find_node() -> Option<(PathBuf, String)> {
     None
 }
 
-/// Cesta k adaptéru daného balíčka (napr. `claude-agent-acp`), ak je nainštalovaný.
-/// Pri vývoji stačí ten z `node_modules` projektu.
+/// The path to the adapter of the given package (e.g. `claude-agent-acp`), if it is installed.
+/// During development the one from the project's `node_modules` is enough.
 pub fn adapter_path(app: &AppHandle, package: &str) -> Option<PathBuf> {
     let inside = Path::new("node_modules")
         .join("@agentclientprotocol")
@@ -75,7 +75,7 @@ pub fn adapter_path(app: &AppHandle, package: &str) -> Option<PathBuf> {
     places.into_iter().map(|dir| dir.join(&inside)).find(|path| path.is_file())
 }
 
-/// Čo je pripravené: verzia Node.js (alebo nič) a či sú nainštalovaní agenti.
+/// What is ready: the Node.js version (or nothing) and whether the agents are installed.
 #[tauri::command]
 pub async fn setup_status(app: AppHandle) -> Value {
     let node = find_node().await.map(|(_, version)| version);
@@ -85,7 +85,7 @@ pub async fn setup_status(app: AppHandle) -> Value {
     json!({ "node": node, "agents": agents })
 }
 
-/// Posiela riadky výstupu do okna (udalosť `setup-log`), aby bolo vidno, že sa niečo deje.
+/// Sends lines of output to the window (the `setup-log` event), so it is visible that something is happening.
 async fn forward_lines(app: AppHandle, stream: impl AsyncRead + Unpin) {
     let mut lines = BufReader::new(stream).lines();
     while let Ok(Some(line)) = lines.next_line().await {
@@ -96,16 +96,16 @@ async fn forward_lines(app: AppHandle, stream: impl AsyncRead + Unpin) {
     }
 }
 
-/// Spustí príkaz, jeho výstup priebežne posiela do okna a počká na koniec.
+/// Runs a command, streams its output to the window and waits for it to finish.
 async fn run_logged(app: &AppHandle, mut command: Command, what: &str) -> Result<(), String> {
     let mut child = command
         .stdin(Stdio::null())
         .stdout(Stdio::piped())
         .stderr(Stdio::piped())
         .spawn()
-        .map_err(|e| format!("{what}: nepodarilo sa spustiť ({e})."))?;
+        .map_err(|e| format!("{what}: could not start ({e})."))?;
 
-    // Oba výstupy čítame naraz na pozadí; inak by sa príkaz mohol zaseknúť na plnej rúre.
+    // We read both outputs at once in the background; otherwise the command could get stuck on a full pipe.
     let out = tauri::async_runtime::spawn(forward_lines(app.clone(), child.stdout.take().unwrap()));
     let err = tauri::async_runtime::spawn(forward_lines(app.clone(), child.stderr.take().unwrap()));
 
@@ -114,12 +114,12 @@ async fn run_logged(app: &AppHandle, mut command: Command, what: &str) -> Result
     if status.success() {
         Ok(())
     } else {
-        Err(format!("{what}: skončilo chybou ({status})."))
+        Err(format!("{what}: failed ({status})."))
     }
 }
 
-/// Nainštaluje Node.js cez `winget` (inštalátor balíčkov, ktorý je súčasťou Windows 11).
-/// Windows sa pri tom opýta na povolenie.
+/// Installs Node.js through `winget` (the package installer that is part of Windows 11).
+/// Windows asks for permission while doing so.
 #[tauri::command]
 pub async fn install_node(app: AppHandle) -> Result<(), String> {
     let mut command = hidden("winget");
@@ -134,25 +134,25 @@ pub async fn install_node(app: AppHandle) -> Result<(), String> {
         "--accept-package-agreements",
         "--accept-source-agreements",
     ]);
-    run_logged(&app, command, "Inštalácia Node.js")
+    run_logged(&app, command, "Installing Node.js")
         .await
-        .map_err(|e| format!("{e} Dá sa nainštalovať aj ručne z nodejs.org."))?;
+        .map_err(|e| format!("{e} It can also be installed manually from nodejs.org."))?;
 
     match find_node().await {
         Some(_) => Ok(()),
-        None => Err("Node.js sa nainštaloval, ale AgentBar ho nevidí – skús AgentBar spustiť znova.".into()),
+        None => Err("Node.js was installed, but AgentBar cannot see it – try starting AgentBar again.".into()),
     }
 }
 
-/// Stiahne agentov (Claude Code a Codex) do priečinka s údajmi aplikácie.
+/// Downloads the agents (Claude Code and Codex) into the app's data folder.
 #[tauri::command]
 pub async fn install_agents(app: AppHandle) -> Result<(), String> {
-    let (node, _) = find_node().await.ok_or("Najprv treba Node.js.")?;
+    let (node, _) = find_node().await.ok_or("Node.js is needed first.")?;
     let npm = node
         .parent()
         .map(|dir| dir.join("node_modules").join("npm").join("bin").join("npm-cli.js"))
         .filter(|path| path.is_file())
-        .ok_or("Pri Node.js chýba npm (nástroj na sťahovanie balíčkov).")?;
+        .ok_or("npm (the tool for downloading packages) is missing next to Node.js.")?;
 
     let dir = agents_dir(&app)?;
     std::fs::create_dir_all(&dir).map_err(|e| e.to_string())?;
@@ -161,8 +161,8 @@ pub async fn install_agents(app: AppHandle) -> Result<(), String> {
         std::fs::write(&manifest, r#"{ "private": true }"#).map_err(|e| e.to_string())?;
     }
 
-    // Verzie sú tie isté, s akými sa AgentBar skúšal: `include_str!` vloží package.json
-    // do programu už pri preklade, takže ho za behu netreba hľadať na disku.
+    // The versions are the same ones AgentBar was tested with: `include_str!` embeds package.json
+    // into the program at compile time, so there is no need to look for it on disk at run time.
     let project: Value = serde_json::from_str(include_str!("../../package.json")).map_err(|e| e.to_string())?;
     let wanted = PACKAGES.iter().map(|name| match project["dependencies"][name].as_str() {
         Some(version) => format!("{name}@{version}"),
@@ -175,5 +175,5 @@ pub async fn install_agents(app: AppHandle) -> Result<(), String> {
         .args(["install", "--no-audit", "--no-fund", "--loglevel=http"])
         .args(wanted)
         .current_dir(&dir);
-    run_logged(&app, command, "Sťahovanie agentov").await
+    run_logged(&app, command, "Downloading the agents").await
 }

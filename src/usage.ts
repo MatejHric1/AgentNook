@@ -1,19 +1,20 @@
-// Spotreba: limity predplatného a karta /usage.
+// Usage: subscription limits and the /usage card.
 
 import { invoke } from "@tauri-apps/api/core";
 import { renderChrome } from "./chrome";
 import { quotaSummary, uniqueMeters } from "./format";
+import { lang, t } from "./i18n";
 import { append } from "./messages";
 import { active } from "./state";
 import { Pools, PROVIDERS, Tab } from "./types";
 
 export const METER_NAMES: Record<string, string> = {
-  five_hour: "Limit na 5 hodín",
-  seven_day: "Týždenný limit",
-  seven_day_overage_included: "Týždenný limit vrátane doplatku",
+  five_hour: t("5-hour limit"),
+  seven_day: t("Weekly limit"),
+  seven_day_overage_included: t("Weekly limit including extra usage"),
 };
 
-/** Jeden riadok karty spotreby: názov, percentá, pásik a poznámka. */
+/** One row of the usage card: name, percentage, bar and a note. */
 export function usageRow(card: HTMLElement, label: string, percent: number, note: string) {
   const row = document.createElement("div");
   row.className = "usage-row";
@@ -21,7 +22,7 @@ export function usageRow(card: HTMLElement, label: string, percent: number, note
   const name = document.createElement("span");
   name.textContent = label;
   const value = document.createElement("b");
-  value.textContent = `${Math.round(percent)} %`;
+  value.textContent = t("{0}%", Math.round(percent));
   head.append(name, value);
   const bar = document.createElement("div");
   bar.className = "bar-track";
@@ -34,20 +35,20 @@ export function usageRow(card: HTMLElement, label: string, percent: number, note
 }
 
 
-/** Zapamätá si limity predplatného, ktoré agent poslal (sám od seba alebo na požiadanie). */
+/** Remembers the subscription limits the agent sent (on its own or when asked). */
 export function applyQuota(tab: Tab, pools: Pools) {
   tab.quota = quotaSummary(pools);
   tab.meters = uniqueMeters(pools);
   if (tab === active) renderChrome();
 }
 
-/** Vypýta si limity hneď, bez čakania na prvú správu. Kto to nevie (iný dodávateľ), toho necháme. */
+/** Asks for the limits right away, without waiting for the first message. A provider that can't answer is left alone. */
 export async function refreshQuota(tab: Tab) {
   try {
     const result = await invoke<{ pools?: Pools }>("quota_status", { tab: tab.id });
     if (result?.pools?.length) applyQuota(tab, result.pools);
   } catch {
-    // Agent túto otázku nepozná – údaje prídu (ak vôbec) až s prvou odpoveďou.
+    // The agent doesn't know this request – the data arrives (if at all) with the first reply.
   }
 }
 
@@ -56,32 +57,34 @@ export async function showUsage(tab: Tab) {
   card.className = "card";
   const title = document.createElement("div");
   title.className = "card-title";
-  title.textContent = `Spotreba – ${PROVIDERS[tab.provider]}`;
+  title.textContent = t("Usage – {0}", PROVIDERS[tab.provider]);
   const wait = document.createElement("small");
-  wait.textContent = "Zisťujem…";
+  wait.textContent = t("Checking…");
   card.append(title, wait);
   append(tab, card);
   tab.pane.scrollTop = tab.pane.scrollHeight;
-  await refreshQuota(tab); // čerstvé čísla priamo od agenta
+  await refreshQuota(tab); // fresh numbers straight from the agent
   wait.remove();
 
   if (tab.usage) {
     const { used, size, cost } = tab.usage;
-    const tokens = `${used.toLocaleString("sk")} z ${size.toLocaleString("sk")} tokenov`;
-    const price = cost ? ` · orientačná cena ${cost.amount.toFixed(2)} ${cost.currency}` : "";
-    usageRow(card, "Kontext tohto rozhovoru", (used / size) * 100, tokens + price);
+    const tokens = t("{0} of {1} tokens", used.toLocaleString(lang), size.toLocaleString(lang));
+    const price = cost ? ` · ${t("estimated cost {0} {1}", cost.amount.toFixed(2), cost.currency)}` : "";
+    usageRow(card, t("Context of this chat"), (used / size) * 100, tokens + price);
   }
   for (const meter of tab.meters) {
-    const resets = meter.resetsAt ? `obnoví sa ${new Date(meter.resetsAt).toLocaleString("sk", { dateStyle: "medium", timeStyle: "short" })}` : "";
+    const resets = meter.resetsAt
+      ? t("resets {0}", new Date(meter.resetsAt).toLocaleString(lang, { dateStyle: "medium", timeStyle: "short" }))
+      : "";
     usageRow(card, METER_NAMES[meter.meterId] ?? meter.label, meter.usedPercent ?? 0, resets);
   }
   if (!tab.usage && !tab.meters.length) {
     const note = document.createElement("small");
-    note.textContent = "Agent zatiaľ žiadne údaje neposlal – objavia sa po prvej správe.";
+    note.textContent = t("The agent hasn't sent any data yet – it shows up after the first message.");
     card.append(note);
   } else if (!tab.usage) {
     const note = document.createElement("small");
-    note.textContent = "Kontext rozhovoru je zatiaľ prázdny.";
+    note.textContent = t("The chat context is still empty.");
     card.append(note);
   }
   tab.pane.scrollTop = tab.pane.scrollHeight;

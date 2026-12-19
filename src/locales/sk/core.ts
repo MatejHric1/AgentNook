@@ -1,0 +1,33 @@
+// Slovak translations (core). Keys are the English texts used in the code.
+//
+// These are the fixed messages the Rust side (src-tauri/src) returns to the window. Rust is
+// English-only; messages built with format!() carry variable parts and stay in English.
+
+export const core: Record<string, string> = {
+  // src-tauri/src/lib.rs
+  "This tab has no running agent.": "Táto karta nemá spusteného agenta.",
+  "The conversation is not ready yet.": "Rozhovor ešte nie je pripravený.",
+  "The agent is not installed – type /setup to install it.": "Agent nie je nainštalovaný – napíš /setup a doinštaluj ho.",
+  "The agent did not return a session id.": "Agent nevrátil číslo relácie.",
+  "Node.js is missing – type /setup to install it.": "Chýba Node.js – napíš /setup a doinštaluj ho.",
+  "The main window does not exist.": "Hlavné okno neexistuje.",
+  "Could not find the screen.": "Nenašiel som obrazovku.",
+  "The room window does not exist.": "Okno postavičky neexistuje.",
+
+  // src-tauri/src/acp.rs
+  "The agent has no input.": "Agent nemá vstup.",
+  "The agent has no output.": "Agent nemá výstup.",
+  "The agent has no error output.": "Agent nemá chybový výstup.",
+  "The agent exited before it answered.": "Agent sa ukončil skôr, než odpovedal.",
+  "The agent is no longer running.": "Agent už nebeží.",
+
+  // src-tauri/src/settings.rs
+  "The settings must be an object.": "Nastavenia musia byť objekt.",
+
+  // src-tauri/src/setup.rs
+  "Node.js was installed, but AgentBar cannot see it – try starting AgentBar again.":
+    "Node.js sa nainštaloval, ale AgentBar ho nevidí – skús AgentBar spustiť znova.",
+  "Node.js is needed first.": "Najprv treba Node.js.",
+  "npm (the tool for downloading packages) is missing next to Node.js.":
+    "Pri Node.js chýba npm (nástroj na sťahovanie balíčkov).",
+};

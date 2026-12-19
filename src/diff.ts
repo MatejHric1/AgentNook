@@ -1,19 +1,19 @@
-// Porovnanie dvoch textov po riadkoch – pre zobrazenie zmien v súboroch.
+// Line-by-line comparison of two texts – for showing file changes.
 
 export type DiffLine = { sign: "+" | "-" | " "; text: string };
 
 /**
- * Porovná dva texty po riadkoch. Hľadá najdlhšiu spoločnú postupnosť riadkov:
- * čo v nej nie je, je buď odobraté (−), alebo pridané (+).
+ * Compares two texts line by line. It finds the longest common subsequence of lines:
+ * whatever is not in it was either removed (−) or added (+).
  */
 export function diffLines(oldText: string, newText: string): DiffLine[] {
   const a = oldText ? oldText.split("\n") : [];
   const b = newText ? newText.split("\n") : [];
-  // Pri obrovských textoch by tabuľka zabrala priveľa pamäte – ukážeme len staré a nové.
+  // For huge texts the table would take too much memory – we just show the old and the new.
   if (a.length * b.length > 400_000) {
     return [...a.map((text) => ({ sign: "-" as const, text })), ...b.map((text) => ({ sign: "+" as const, text }))];
   }
-  // table[i][j] = dĺžka spoločnej postupnosti pre a od riadku i a b od riadku j.
+  // table[i][j] = length of the common subsequence of a from line i and b from line j.
   const table = Array.from({ length: a.length + 1 }, () => new Uint32Array(b.length + 1));
   for (let i = a.length - 1; i >= 0; i--) {
     for (let j = b.length - 1; j >= 0; j--) {
@@ -31,5 +31,5 @@ export function diffLines(oldText: string, newText: string): DiffLine[] {
   return lines;
 }
 
-/** Výstup príkazu chodí zabalený ako blok kódu v Markdowne – obal dáme preč. */
+/** Command output arrives wrapped as a Markdown code block – strip the wrapper. */
 export const stripFence = (text: string) => text.match(/^```\w*\n([\s\S]*?)\n?```\s*$/)?.[1] ?? text;

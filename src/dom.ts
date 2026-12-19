@@ -1,6 +1,6 @@
-// Prvky stránky, na ktoré siaha viac modulov.
+// Page elements used by more than one module.
 
-// --- Prvky stránky ---
+// --- Page elements ---
 
 export const appEl = document.querySelector<HTMLElement>("#app")!;
 export const tabsEl = document.querySelector<HTMLElement>("#tabs")!;
@@ -21,7 +21,7 @@ export const composer = document.querySelector<HTMLFormElement>("#composer")!;
 export const input = document.querySelector<HTMLTextAreaElement>("#input")!;
 export const sendBtn = document.querySelector<HTMLButtonElement>("#send")!;
 
-// Obrazovka pre stav „žiadna karta“.
+// The screen for the "no tab" state.
 export const emptyEl = document.createElement("main");
 emptyEl.className = "messages";
 panesEl.append(emptyEl);

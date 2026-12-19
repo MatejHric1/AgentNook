@@ -1,7 +1,7 @@
 {
   "$schema": "../gen/schemas/desktop-schema.json",
   "identifier": "default",
-  "description": "Čo smú okná volať z TypeScriptu",
+  "description": "What the windows may call from TypeScript",
   "windows": ["main", "pet"],
   "permissions": [
     "core:default",

@@ -1,4 +1,4 @@
-// Karty: vytvorenie, prepínanie, zatvorenie, spustenie agenta a pamätanie projektov.
+// Tabs: creating, switching, closing, starting the agent and remembering projects.
 
 import { invoke } from "@tauri-apps/api/core";
 import { open } from "@tauri-apps/plugin-dialog";
@@ -7,6 +7,7 @@ import { autoGrow, renderChrome, setStatus } from "./chrome";
 import { emptyEl, input, menuEl, panesEl, tabsEl } from "./dom";
 import { dropIndex, folderName } from "./format";
 import { loadChat } from "./history";
+import { t } from "./i18n";
 import { closeMenu, menuItem } from "./menu";
 import { showEmpty, showError } from "./messages";
 import { applySession, renderOptions } from "./settings-panel";
@@ -16,7 +17,7 @@ import { ACTIVE_KEY, TABS_KEY, active, setActive, tabs } from "./state";
 import { AuthMethod, OpenResult, PROVIDERS, Provider, Session, Tab } from "./types";
 import { refreshQuota } from "./usage";
 
-// --- Karty ---
+// --- Tabs ---
 
 export function saveTabs() {
   const list = tabs.map(({ id, cwd, provider, resume }) => ({ id, cwd, provider, resume }));
@@ -24,7 +25,7 @@ export function saveTabs() {
   if (active) remember(ACTIVE_KEY, active.id);
 }
 
-// --- Nedávne projekty: aby priečinok nebolo treba zakaždým hľadať ---
+// --- Recent projects: so the folder doesn't have to be looked up every time ---
 
 export const RECENT_KEY = "agentbar.recent";
 
@@ -41,7 +42,7 @@ export function rememberProject(cwd: string) {
   remember(RECENT_KEY, JSON.stringify(list));
 }
 
-/** Zapamätá si, ktorý rozhovor je v karte otvorený – po reštarte sa načíta ten istý. */
+/** Remembers which chat is open in the tab – after a restart the same one is loaded. */
 export function rememberChat(tab: Tab, sessionId: string | null) {
   tab.resume = sessionId;
   saveTabs();
@@ -63,7 +64,7 @@ export function createTab(id: string, cwd: string, provider: Provider): Tab {
   const close = document.createElement("span");
   close.className = "tab-close";
   close.textContent = "×";
-  close.title = "Zavrieť kartu";
+  close.title = t("Close tab");
   button.append(label, close);
   tabsEl.append(button);
 
@@ -76,7 +77,7 @@ export function createTab(id: string, cwd: string, provider: Provider): Tab {
     started: false,
     sessionId: null,
     agentNumber: null,
-    status: { state: "idle", text: "Nespustené" },
+    status: { state: "idle", text: t("Not started") },
     busy: false,
     streaming: null,
     toolRows: new Map(),
@@ -94,25 +95,25 @@ export function createTab(id: string, cwd: string, provider: Provider): Tab {
     commands: [],
   };
   button.title = `${cwd}\n${PROVIDERS[provider]}`;
-  let dragged = false; // práve sa ťahalo – pustenie myši nemá kartu ešte aj „kliknúť“
+  let dragged = false; // a drag just happened – releasing the mouse must not also "click" the tab
   button.addEventListener("click", (event) => {
     if (dragged) return void (dragged = false);
     if (event.target === close) void closeTab(tab);
     else activate(tab);
   });
-  // Ťahaním sa karta presunie medzi ostatnými; poradie sa pamätá.
+  // Dragging moves the tab among the others; the order is remembered.
   button.addEventListener("pointerdown", (event) => {
     if (event.button !== 0 || event.target === close || tabs.length < 2) return;
     const startX = event.clientX;
     dragged = false;
     const move = (e: PointerEvent) => {
-      if (!dragged && Math.abs(e.clientX - startX) < 6) return; // malé cuknutie je ešte klik
-      if (!dragged) try { button.setPointerCapture(e.pointerId); } catch { /* myš už je pustená */ }
+      if (!dragged && Math.abs(e.clientX - startX) < 6) return; // a small twitch is still a click
+      if (!dragged) try { button.setPointerCapture(e.pointerId); } catch { /* the mouse is already released */ }
       dragged = true;
       button.classList.add("dragging");
-      const others = tabs.filter((t) => t !== tab);
-      const centers = others.map((t) => {
-        const box = t.button.getBoundingClientRect();
+      const others = tabs.filter((x) => x !== tab);
+      const centers = others.map((x) => {
+        const box = x.button.getBoundingClientRect();
         return box.left + box.width / 2;
       });
       const index = dropIndex(centers, e.clientX);
@@ -140,9 +141,9 @@ export function createTab(id: string, cwd: string, provider: Provider): Tab {
 export function activate(tab: Tab | null) {
   if (active) active.draft = input.value;
   setActive(tab);
-  for (const t of tabs) {
-    t.pane.hidden = t !== tab;
-    t.button.toggleAttribute("data-active", t === tab);
+  for (const x of tabs) {
+    x.pane.hidden = x !== tab;
+    x.button.toggleAttribute("data-active", x === tab);
   }
   emptyEl.hidden = tab !== null;
   input.value = tab?.draft ?? "";
@@ -162,8 +163,8 @@ export function activate(tab: Tab | null) {
 export function clearUnread(tab: Tab) {
   tab.unread = false;
   tab.button.removeAttribute("data-unread");
-  // Balíček v izbe zmizne, až keď je prečítané všetko.
-  if (!tabs.some((t) => t.unread)) markSeen();
+  // The parcel in the room disappears only once everything has been read.
+  if (!tabs.some((x) => x.unread)) markSeen();
 }
 
 export async function closeTab(tab: Tab) {
@@ -173,7 +174,7 @@ export async function closeTab(tab: Tab) {
   tabs.splice(index, 1);
   tab.pane.remove();
   tab.button.remove();
-  if (tab.busy && !tabs.some((t) => t.busy)) setMascot("idle");
+  if (tab.busy && !tabs.some((x) => x.busy)) setMascot("idle");
   if (active === tab) {
     setActive(null);
     activate(tabs[Math.min(index, tabs.length - 1)] ?? null);
@@ -182,43 +183,43 @@ export async function closeTab(tab: Tab) {
   saveTabs();
 }
 
-/** Otvorí projekt v novej karte. Bez priečinka sa naň najprv opýta. */
+/** Opens a project in a new tab. Without a folder it asks for one first. */
 export async function addTab(cwd?: string, remember = true) {
-  const picked = cwd ?? (await open({ directory: true, title: "Priečinok projektu, nad ktorým má agent pracovať" }));
+  const picked = cwd ?? (await open({ directory: true, title: t("Project folder the agent should work in") }));
   if (typeof picked !== "string") return;
   if (remember) rememberProject(picked);
-  // Ak je projekt už otvorený, len naň prepneme.
-  const existing = tabs.find((t) => t.cwd === picked);
+  // If the project is already open, just switch to it.
+  const existing = tabs.find((x) => x.cwd === picked);
   if (existing) return activate(existing);
-  // Nová karta dostane toho dodávateľa, ktorý je práve vybraný.
+  // A new tab gets whichever provider is currently selected.
   const provider: Provider = active?.provider ?? "claude";
   activate(createTab(crypto.randomUUID(), picked, provider));
   renderEmpty();
 }
 
-/** Rozhovor bez projektu: karta „Chat“ nad vlastným prázdnym priečinkom AgentBaru. */
+/** A chat without a project: a "Chat" tab over AgentBar's own empty folder. */
 export async function addChat() {
   await addTab(await invoke<string>("chat_folder"), false);
 }
 
-/** Ponuka pod „+“: nedávne projekty a voľba iného priečinka. */
+/** The menu under "+": recent projects and the option to pick another folder. */
 export function openProjects() {
   if (!menuEl.hidden) return closeMenu();
   menuEl.replaceChildren();
   menuEl.hidden = false;
   for (const cwd of recentProjects()) {
-    const opened = tabs.some((t) => t.cwd === cwd);
-    menuItem(folderName(cwd), opened ? "otvorený" : cwd, () => void addTab(cwd));
+    const opened = tabs.some((x) => x.cwd === cwd);
+    menuItem(folderName(cwd), opened ? t("open") : cwd, () => void addTab(cwd));
   }
-  menuItem("Iný priečinok…", "Ctrl+O", () => void addTab());
-  menuItem("Len rozhovor (bez projektu)", "", () => void addChat());
+  menuItem(t("Another folder…"), "Ctrl+O", () => void addTab());
+  menuItem(t("Just chat (no project)"), "", () => void addChat());
 }
 
-/** Obrazovka „žiadna karta“: rovno ponúkne naposledy použité projekty. */
+/** The "no tab" screen: offers the most recently used projects right away. */
 export function renderEmpty() {
   if (!setupReady()) {
-    // Prvé spustenie: najprv doinštalovať, čo chýba; potom sa ukáže bežná obrazovka.
-    showEmpty(emptyEl, "Vitaj v AgentBare. Než začneme, treba pár vecí pripraviť – stačí klikať zhora nadol.");
+    // First run: install what is missing first; then the regular screen is shown.
+    showEmpty(emptyEl, t("Welcome to AgentBar. A few things need setting up before we start – just click through from top to bottom."));
     emptyEl.firstElementChild!.append(
       setupCard(() => {
         renderEmpty();
@@ -230,16 +231,16 @@ export function renderEmpty() {
   const recent = recentProjects().slice(0, 5);
   showEmpty(
     emptyEl,
-    recent.length ? "Pokračuj v projekte, alebo otvor iný priečinok." : "Otvor projekt – priečinok, nad ktorým má agent pracovať.",
+    recent.length ? t("Continue a project, or open another folder.") : t("Open a project – the folder the agent should work in."),
     [
       ...recent.map((cwd) => ({ label: folderName(cwd), action: () => void addTab(cwd), plain: true })),
-      { label: recent.length ? "Iný priečinok…" : "Otvoriť projekt", action: () => void addTab() },
-      { label: "Len rozhovor (bez projektu)", action: () => void addChat(), plain: true },
+      { label: recent.length ? t("Another folder…") : t("Open project"), action: () => void addTab() },
+      { label: t("Just chat (no project)"), action: () => void addChat(), plain: true },
     ],
   );
 }
 
-// --- Spustenie agenta v karte ---
+// --- Starting the agent in a tab ---
 
 export function resetTab(tab: Tab) {
   tab.sessionId = null;
@@ -260,10 +261,10 @@ export function sessionReady(tab: Tab, session: Session) {
   tab.streaming = null;
   tab.toolRows.clear();
   tab.context = "";
-  showEmpty(tab.pane, "Pripravené. Napíš, čo treba spraviť.");
-  setStatus(tab, "ready", "Pripravený");
+  showEmpty(tab.pane, t("Ready. Type what needs doing."));
+  setStatus(tab, "ready", t("Ready"));
   applySession(tab, session);
-  void refreshQuota(tab); // nech je limit pod poľom vidno hneď
+  void refreshQuota(tab); // so the limit under the input shows right away
   if (tab === active) input.focus();
 }
 
@@ -271,8 +272,8 @@ export async function startTab(tab: Tab) {
   tab.started = true;
   resetTab(tab);
   tab.button.title = `${tab.cwd}\n${PROVIDERS[tab.provider]}`;
-  showEmpty(tab.pane, `Spúšťam ${PROVIDERS[tab.provider]}…`);
-  setStatus(tab, "busy", "Pripájam…");
+  showEmpty(tab.pane, t("Starting {0}…", PROVIDERS[tab.provider]));
+  setStatus(tab, "busy", t("Connecting…"));
 
   try {
     const result = await invoke<OpenResult>("open_tab", {
@@ -283,33 +284,33 @@ export async function startTab(tab: Tab) {
     tab.agentNumber = result.agentNumber;
     if (result.session) {
       sessionReady(tab, result.session);
-      // Po reštarte pokračujeme v rozhovore, ktorý bol v karte naposledy.
+      // After a restart we continue the chat that was last open in the tab.
       if (tab.resume) await loadChat(tab, { sessionId: tab.resume }, true);
     } else {
       askLogin(tab, result.authMethods ?? []);
     }
   } catch (error) {
-    showEmpty(tab.pane, "Agenta sa nepodarilo spustiť.", [
-      { label: "Skúsiť znova", action: () => void startTab(tab) },
+    showEmpty(tab.pane, t("The agent failed to start."), [
+      { label: t("Try again"), action: () => void startTab(tab) },
     ]);
     showError(tab, error);
-    setStatus(tab, "error", "Chyba");
+    setStatus(tab, "error", t("Error"));
   }
 }
 
-/** Agent chce prihlásenie: ponúkneme tlačidlo, ktoré otvorí prehliadač. */
+/** The agent wants a sign-in: offer a button that opens the browser. */
 export function askLogin(tab: Tab, methods: AuthMethod[]) {
-  // Prihlásenie kľúčom API nepoužívame – ide nám o predplatné, nie o platené kľúče.
+  // We don't use API-key sign-in – the point is the subscription, not paid keys.
   const usable = methods.filter((m) => m.id !== "api-key");
-  setStatus(tab, "idle", "Treba sa prihlásiť");
+  setStatus(tab, "idle", t("Sign-in needed"));
   showEmpty(
     tab.pane,
-    `${PROVIDERS[tab.provider]} ešte nie je prihlásený. Prihlásenie prebehne v prehliadači.`,
+    t("{0} is not signed in yet. Sign-in happens in the browser.", PROVIDERS[tab.provider]),
     usable.map((method) => ({
-      label: `Prihlásiť sa: ${method.name}`,
+      label: t("Sign in: {0}", method.name),
       action: async () => {
-        showEmpty(tab.pane, "Dokonči prihlásenie v prehliadači…");
-        setStatus(tab, "busy", "Čakám na prihlásenie…");
+        showEmpty(tab.pane, t("Finish signing in in the browser…"));
+        setStatus(tab, "busy", t("Waiting for sign-in…"));
         try {
           const session = await invoke<Session | null>("login", { tab: tab.id, methodId: method.id });
           if (session) sessionReady(tab, session);
