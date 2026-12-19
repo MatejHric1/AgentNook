@@ -148,10 +148,10 @@ export async function closeTab(tab: Tab) {
 }
 
 /** Otvorí projekt v novej karte. Bez priečinka sa naň najprv opýta. */
-export async function addTab(cwd?: string) {
+export async function addTab(cwd?: string, remember = true) {
   const picked = cwd ?? (await open({ directory: true, title: "Priečinok projektu, nad ktorým má agent pracovať" }));
   if (typeof picked !== "string") return;
-  rememberProject(picked);
+  if (remember) rememberProject(picked);
   // Ak je projekt už otvorený, len naň prepneme.
   const existing = tabs.find((t) => t.cwd === picked);
   if (existing) return activate(existing);
@@ -159,6 +159,11 @@ export async function addTab(cwd?: string) {
   const provider: Provider = active?.provider ?? "claude";
   activate(createTab(crypto.randomUUID(), picked, provider));
   renderEmpty();
+}
+
+/** Rozhovor bez projektu: karta „Chat“ nad vlastným prázdnym priečinkom AgentBaru. */
+export async function addChat() {
+  await addTab(await invoke<string>("chat_folder"), false);
 }
 
 /** Ponuka pod „+“: nedávne projekty a voľba iného priečinka. */
@@ -171,6 +176,7 @@ export function openProjects() {
     menuItem(folderName(cwd), opened ? "otvorený" : cwd, () => void addTab(cwd));
   }
   menuItem("Iný priečinok…", "Ctrl+O", () => void addTab());
+  menuItem("Len rozhovor (bez projektu)", "", () => void addChat());
 }
 
 /** Obrazovka „žiadna karta“: rovno ponúkne naposledy použité projekty. */
@@ -193,6 +199,7 @@ export function renderEmpty() {
     [
       ...recent.map((cwd) => ({ label: folderName(cwd), action: () => void addTab(cwd), plain: true })),
       { label: recent.length ? "Iný priečinok…" : "Otvoriť projekt", action: () => void addTab() },
+      { label: "Len rozhovor (bez projektu)", action: () => void addChat(), plain: true },
     ],
   );
 }

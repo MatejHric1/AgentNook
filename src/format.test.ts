@@ -1,3 +1,4 @@
+import { matchesQuery } from "./format";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { filterCommands, folderName, mergeSettings, quotaSummary, timeAgo, uniqueMeters } from "./format";
 
@@ -75,5 +76,19 @@ describe("mergeSettings", () => {
 
   it("keď má okno všetko, nič nepridá", () => {
     expect(mergeSettings({ "agentbar.theme": "rain" }, { "agentbar.theme": "xmas" }, "agentbar.")).toEqual({});
+  });
+});
+
+describe("matchesQuery", () => {
+  it("nehľadí na diakritiku ani veľkosť písmen", () => {
+    expect(matchesQuery("Oprava blikania izby", "IZBY")).toBe(true);
+    expect(matchesQuery("Kartotéka pacientov", "kartoteka")).toBe(true);
+  });
+  it("chce všetky slová, v ľubovoľnom poradí", () => {
+    expect(matchesQuery("Oprava blikania izby", "izby oprava")).toBe(true);
+    expect(matchesQuery("Oprava blikania izby", "izby motív")).toBe(false);
+  });
+  it("prázdne hľadanie sedí na všetko", () => {
+    expect(matchesQuery("čokoľvek", "")).toBe(true);
   });
 });

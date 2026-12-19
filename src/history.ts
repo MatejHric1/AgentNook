@@ -3,8 +3,8 @@
 import { invoke } from "@tauri-apps/api/core";
 import { setStatus } from "./chrome";
 import { menuEl } from "./dom";
-import { timeAgo } from "./format";
-import { closeMenu, menuItem, menuItemWithTrash } from "./menu";
+import { matchesQuery, timeAgo } from "./format";
+import { closeMenu, menuItem, menuItemWithTrash, menuSearch } from "./menu";
 import { addMessage, append, showError } from "./messages";
 import { applySession } from "./settings-panel";
 import { active } from "./state";
@@ -24,14 +24,26 @@ export async function openHistory() {
   try {
     const result = await invoke<{ sessions?: SessionInfo[] }>("list_sessions", { tab: tab.id });
     if (menuEl.hidden || tab !== active) return; // ponuka sa medzitým zavrela
-    for (const session of (result.sessions ?? []).slice(0, 30)) {
+    const rows: { title: string; row: HTMLElement }[] = [];
+    for (const session of (result.sessions ?? []).slice(0, 300)) {
       if (session.sessionId === tab.sessionId) continue;
-      menuItemWithTrash(
-        session.title || "Rozhovor bez názvu",
+      const title = session.title || "Rozhovor bez názvu";
+      const row = menuItemWithTrash(
+        title,
         timeAgo(session.updatedAt),
         () => void loadChat(tab, session),
         async () => void (await invoke("delete_session", { tab: tab.id, sessionId: session.sessionId })),
       );
+      rows.push({ title, row });
+    }
+    // Pri viacerých rozhovoroch pole na hľadanie: píšeš a zoznam sa zužuje, Enter otvorí prvý.
+    if (rows.length > 5) {
+      const visible = () => rows.filter(({ row }) => row.isConnected && !row.hidden);
+      menuSearch(
+        `Hľadať v rozhovoroch (${rows.length})…`,
+        (query) => rows.forEach(({ title, row }) => (row.hidden = !matchesQuery(title, query))),
+        () => visible()[0]?.row.querySelector<HTMLButtonElement>(".menu-item")?.click(),
+      ).focus();
     }
   } catch (error) {
     closeMenu();

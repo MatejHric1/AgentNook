@@ -31,6 +31,17 @@ export function filterCommands(typed: string, local: SlashCommand[], fromAgent: 
     .slice(0, limit);
 }
 
+/** Text bez diakritiky a malými písmenami – na porovnávanie pri hľadaní. */
+export function plain(text: string): string {
+  return text.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase();
+}
+
+/** Hľadanie v zozname: sedí, ak text obsahuje každé napísané slovo (bez ohľadu na diakritiku a veľkosť). */
+export function matchesQuery(text: string, query: string): boolean {
+  const where = plain(text);
+  return plain(query).split(/\s+/).every((word) => where.includes(word));
+}
+
 /** Krátky text o limite predplatného pod poľom na písanie, napr. „limit týždeň 8 %“. */
 export function quotaSummary(pools: Pools): string {
   const names: Record<string, string> = { five_hour: "5 h", seven_day: "týždeň" };

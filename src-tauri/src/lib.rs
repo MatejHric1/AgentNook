@@ -403,6 +403,15 @@ fn pin_main(app: AppHandle, pinned: bool, x: Option<i32>, y: Option<i32>) -> Res
     Ok(())
 }
 
+/// Priečinok pre rozhovory bez projektu (`%APPDATA%\sk.agentbar.app\Chat`). Agent vždy
+/// potrebuje nejaký priečinok, tak mu dáme vlastný prázdny; vytvoríme ho, ak ešte nie je.
+#[tauri::command]
+fn chat_folder(app: AppHandle) -> Result<String, String> {
+    let dir = app.path().app_data_dir().map_err(|e| e.to_string())?.join("Chat");
+    std::fs::create_dir_all(&dir).map_err(|e| e.to_string())?;
+    Ok(dir.to_string_lossy().into_owned())
+}
+
 /// Ukončí celý AgentBar (krížik v lište okna) – to isté ako „Ukončiť“ pri hodinách.
 #[tauri::command]
 fn quit_app(app: AppHandle) {
@@ -480,9 +489,23 @@ fn keep_pet_on_top(app: &AppHandle) {
     let Some(pet) = app.get_webview_window("pet") else {
         return;
     };
+    let main = app.get_webview_window("main");
     std::thread::spawn(move || {
+        // Keď je otvorený Štart alebo Hľadanie, Windows izbu prekryje panelom úloh a nedá sa
+        // s tým nič robiť. Hlavné okno by vtedy viselo vo vzduchu, tak ho na ten čas schováme.
+        let mut hidden_by_shell = false;
         loop {
             std::thread::sleep(Duration::from_millis(30));
+            if let Some(main) = &main {
+                let shell = shell_flyout_open();
+                if shell && !hidden_by_shell && main.is_visible().unwrap_or(false) {
+                    show_native(main, false);
+                    hidden_by_shell = true;
+                } else if !shell && hidden_by_shell {
+                    show_native(main, true);
+                    hidden_by_shell = false;
+                }
+            }
             match pet.is_visible() {
                 Ok(true) => raise_window(&pet),
                 Ok(false) => {}
@@ -490,6 +513,37 @@ fn keep_pet_on_top(app: &AppHandle) {
             }
         }
     });
+}
+
+/// Je vpredu ponuka Štart, Hľadanie alebo iný panel samotného Windows?
+/// Spoznáme ich podľa triedy okna – bežné programy túto triedu vpredu nemajú.
+fn shell_flyout_open() -> bool {
+    #[cfg(windows)]
+    {
+        // Windows zapíše názov triedy do nášho poľa (znaky UTF-16) a vráti ich počet.
+        let mut name = [0u16; 64];
+        let len = unsafe { GetClassNameW(GetForegroundWindow(), name.as_mut_ptr(), name.len() as i32) };
+        String::from_utf16_lossy(&name[..len.max(0) as usize]) == "Windows.UI.Core.CoreWindow"
+    }
+    #[cfg(not(windows))]
+    {
+        false
+    }
+}
+
+/// Schová alebo ukáže okno priamo cez Windows. Na rozdiel od `show()` z Tauri mu pri ukázaní
+/// nedá pozornosť – nechceme ju zobrať programu, ktorý si používateľ práve otvoril zo Štartu.
+fn show_native(window: &tauri::WebviewWindow, show: bool) {
+    #[cfg(windows)]
+    if let Ok(hwnd) = window.hwnd() {
+        const SW_HIDE: i32 = 0;
+        const SW_SHOWNOACTIVATE: i32 = 4;
+        unsafe {
+            ShowWindow(hwnd.0 as isize, if show { SW_SHOWNOACTIVATE } else { SW_HIDE });
+        }
+    }
+    #[cfg(not(windows))]
+    let _ = (window, show);
 }
 
 /// Položí okno na vrch okien „vždy navrchu“ bez toho, aby mu dalo pozornosť alebo ním pohlo.
@@ -518,6 +572,9 @@ fn raise_window(window: &tauri::WebviewWindow) {
 #[link(name = "user32")]
 unsafe extern "system" {
     fn GetWindow(hwnd: isize, command: u32) -> isize;
+    fn GetForegroundWindow() -> isize;
+    fn GetClassNameW(hwnd: isize, name: *mut u16, max: i32) -> i32;
+    fn ShowWindow(hwnd: isize, command: i32) -> i32;
     fn SetWindowPos(hwnd: isize, after: isize, x: i32, y: i32, w: i32, h: i32, flags: u32) -> i32;
 }
 
@@ -687,6 +744,7 @@ pub fn run() {
             resize_main,
             pin_main,
             quit_app,
+            chat_folder,
             check_update,
             install_update,
             settings::load_settings,

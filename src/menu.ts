@@ -75,4 +75,20 @@ export function menuItemWithTrash(label: string, detail: string, action: () => v
 
   row.append(item, trash);
   menuEl.append(row);
+  return row;
+}
+
+/** Pole na hľadanie navrchu ponuky. `onType` dostane napísaný text, `onEnter` sa volá po Enteri. */
+export function menuSearch(placeholder: string, onType: (query: string) => void, onEnter: () => void) {
+  const box = document.createElement("input");
+  box.type = "search";
+  box.className = "menu-search";
+  box.placeholder = placeholder;
+  box.setAttribute("aria-label", placeholder);
+  box.addEventListener("input", () => onType(box.value));
+  box.addEventListener("keydown", (event) => {
+    if (event.key === "Enter") onEnter();
+  });
+  menuEl.prepend(box);
+  return box;
 }

@@ -22,6 +22,8 @@ Komunikácia s používateľom: **po slovensky**, jednoducho. Používateľ sa n
 - Model, úsilie a režim povolení sú výbery pod poľom na písanie – berú sa z `configOptions` a `modes`, ktoré agent vráti (`session/set_config_option`, `session/set_mode`). Spotreba (kontext, limit predplatného) sa číta z `usage_update` a `quota/status_update`.
 - „Rozhovory ▾“ = `session/list` + `session/load` (agent starý rozhovor prehrá ako bežné udalosti) a nový rozhovor v tej istej karte.
 - Karty, ich posledný rozhovor (`resume`) a nedávne projekty sa pamätajú v `localStorage`; po spustení sa obnovia.
+- Rozhovor bez projektu: „Len rozhovor (bez projektu)“ pod „+“ otvorí kartu „Chat“ nad priečinkom `%APPDATA%\sk.agentbar.app\Chat` (príkaz `chat_folder`); medzi nedávne projekty sa nezapisuje.
+- Ponuka Rozhovory má pri viac ako 5 rozhovoroch pole na hľadanie (`menuSearch`, `matchesQuery` vo `format.ts`).
 - Príkazy s lomkou: `/usage`, `/model`, `/new` vybavuje AgentBar sám (fungujú pre každého dodávateľa), ostatné idú agentovi. Ponuka po napísaní „/“ spája vlastné príkazy s tými, čo pošle agent (`available_commands_update`).
 - Riadok nástroja má telo podľa `content` z `tool_call(_update)`: `diff` (zmena súboru, porovnanie riadkov robí `diffLines`) alebo text (výstup príkazu). Úvahy sú zbalené („Premýšľal 3 s“). Zhutnenie rozhovoru chodí ako nástroj s `_meta.claudeCode.toolName = "compact"`.
 - Limity predplatného sa dajú vypýtať hneď požiadavkou `quota/status` (príkaz `quota_status`), netreba čakať na `quota/status_update`.
@@ -49,7 +51,7 @@ Komunikácia s používateľom: **po slovensky**, jednoducho. Používateľ sa n
 - Postavy z existujúcich diel (napr. Luffy) nekreslíme; dá sa spraviť vlastná postavička v podobnom duchu.
 - Motív „Bez postavičky“ okno izby neschová, len ho zúži na ikonku (44 bodov, `.app-icon` v [pet.html](pet.html)); bodka na nej ukazuje prácu (žltá) a neprečítanú odpoveď (červená). Šírku okna rieši `fitWindow` v [src/pet.ts](src/pet.ts).
 - Šírka izby sa volí v ponuke „Motív“ (malá 200 / stredná 340 / veľká 480, `agentbar.pet.width`, príkaz `resize_pet`); scéna sa po zmene načíta znova, lebo rozmery ráta pri štarte. Keď sa izba presunie, otvorené hlavné okno ide s ňou (`WindowEvent::Moved` → `anchor_main`).
-- Izbu drží nad panelom úloh vlákno `keep_pet_on_top`: každých 30 ms skontroluje, či nad ňou niečo je, a ak áno, položí ju navrch jedným `SetWindowPos(HWND_TOPMOST)`. Nevypínať a nezapínať „vždy navrchu“ – izba vtedy na chvíľu spadne pod panel a bliká.
+- Izbu drží nad panelom úloh vlákno `keep_pet_on_top`: každých 30 ms skontroluje, či nad ňou niečo je, a ak áno, položí ju navrch jedným `SetWindowPos(HWND_TOPMOST)`. Pri otvorenom Štarte / Hľadaní Windows izbu prekryje panelom (vyššia vrstva, nedá sa obísť) – to isté vlákno vtedy schová aj hlavné okno a potom ho vráti bez pozornosti (`shell_flyout_open`, `show_native`). Nevypínať a nezapínať „vždy navrchu“ – izba vtedy na chvíľu spadne pod panel a bliká.
 - Postavička je vlastná kresba (SVG), nie postava z existujúceho anime.
 
 ## Postup

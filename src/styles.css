@@ -1262,6 +1262,25 @@ button.danger:hover {
 .quit:hover, .quit.asking { color: #e5484d; }
 .quit.asking { font-size: 12px; font-weight: 600; }
 
+/* Hľadanie navrchu ponuky (rozhovory); pri rolovaní zoznamu ostáva hore. */
+.menu-search {
+  position: sticky;
+  top: -5px;
+  z-index: 1;
+  width: 100%;
+  box-sizing: border-box;
+  margin-bottom: 4px;
+  padding: 7px 9px;
+  font: inherit;
+  color: var(--text);
+  background: var(--bg);
+  border: 1px solid var(--line);
+  border-radius: 7px;
+  outline: none;
+}
+.menu-search:focus { border-color: var(--accent); }
+.menu-row[hidden] { display: none; }
+
 /* Pripináčik: bledý, kým okno nie je pripnuté. */
 .pin { font-size: 13px; opacity: 0.45; filter: grayscale(1); }
 .pin[aria-pressed="true"] { opacity: 1; filter: none; }
