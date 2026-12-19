@@ -865,3 +865,52 @@ body {
     opacity: 0;
   }
 }
+
+/* --- Motív „Bez postavičky“: obyčajná ikonka ako ostatné na paneli úloh --- */
+
+.app-icon {
+  display: none;
+  position: absolute;
+  inset: 0;
+  place-items: center;
+}
+.app-icon svg {
+  width: 26px;
+  height: 26px;
+}
+:root[data-theme="calm"] .app-icon {
+  display: grid;
+}
+:root[data-theme="calm"] :is(.strip, .ground, .bubble) {
+  display: none;
+}
+:root[data-theme="calm"] .world {
+  background: transparent;
+  border-color: transparent;
+  border-radius: 6px;
+}
+:root[data-theme="calm"] .world:hover {
+  background: rgba(255, 255, 255, 0.1);
+}
+/* Bodka stavu: žltá bliká pri práci, červená svieti, kým odpoveď nie je prečítaná.
+   Stav je zapísaný na (skrytej) scéne, preto :has(). */
+.app-icon i {
+  display: none;
+  position: absolute;
+  right: 5px;
+  top: 6px;
+  width: 9px;
+  height: 9px;
+  border-radius: 50%;
+  border: 1.5px solid #fff;
+}
+.world:has(.strip:is([data-state="fetch"], [data-state="typing"])) .app-icon i {
+  display: block;
+  background: #e0a458;
+  animation: pulse 1.2s ease-in-out infinite;
+}
+.world:has(.strip[data-unread]) .app-icon i {
+  display: block;
+  background: #ff5a5a;
+  animation: none;
+}

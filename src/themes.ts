@@ -16,11 +16,11 @@ export function openThemes() {
   const now = currentTheme().id;
   for (const t of THEMES) {
     // Bez postavičky nie je na čo kliknúť, tak rovno povieme, ako sa okno otvára.
-    const hint = t.id === "calm" ? "okno potom: Ctrl+Alt+A" : "";
+    const hint = t.id === "calm" ? "na lište ostane ikonka" : "";
     menuItem(t.name, t.id === now ? "✓" : hint, () => {
       setTheme(t.id);
       if (t.id === "calm" && active) {
-        addMessage(active, "note", "Postavička je schovaná. Okno otvoríš skratkou Ctrl+Alt+A alebo ikonou pri hodinách; vrátiš ju v ponuke Motív.");
+        addMessage(active, "note", "Namiesto izby je na lište malá ikonka – klikom otvára okno (aj Ctrl+Alt+A). Postavičku vrátiš v ponuke Motív.");
       }
     });
   }

@@ -446,9 +446,27 @@ function applyTheme(id: string) {
   document.documentElement.toggleAttribute("data-festive", theme.id === "xmas" || isFestive());
   buildWeather(theme.weather);
   buildBuddy();
-  // „Bez postavičky“ = celé okienko zmizne.
-  if (theme.id === "calm") void petWindow.hide();
-  else void petWindow.show();
+  // Pri „Bez postavičky“ z izby ostane len malá ikonka (pet.css) – okno sa neschováva,
+  // aby bolo stále kam kliknúť.
+  void petWindow.show();
+}
+
+const ICON_WIDTH = 44;
+/** Aké široké má okno byť: izba podľa nastavenia, alebo len ikonka. */
+const wantedWidth = () => (currentTheme().id === "calm" ? ICON_WIDTH : currentPetWidth());
+
+/**
+ * Ak má okno inú šírku, než treba, zmení ju a načíta stránku znova – rozmery scény sa
+ * rátajú hneď pri načítaní. Vráti true, ak sa stránka práve načítava nanovo.
+ */
+async function fitWindow(): Promise<boolean> {
+  const wanted = wantedWidth();
+  if (Math.abs(window.innerWidth - wanted) <= 2) return false;
+  if (sessionStorage.getItem("resized") === String(wanted)) return false; // poistka proti načítavaniu dookola
+  sessionStorage.setItem("resized", String(wanted));
+  await invoke("resize_pet", { width: wanted });
+  location.reload();
+  return true;
 }
 
 // --- Ťahanie myšou a kliknutie ---
@@ -480,13 +498,7 @@ void petWindow.onMoved(({ payload }) => {
 async function start() {
   // Po preinštalovaní môže byť pamäť okna prázdna – doplníme ju zo súboru a načítame sa znova.
   if (await restoreSettings()) return location.reload();
-  // Rozmery scény sa rátajú hneď pri načítaní stránky. Ak má byť izba inak široká,
-  // najprv zmeníme okno a stránku načítame znova (okno je zatiaľ neviditeľné).
-  if (Math.abs(window.innerWidth - currentPetWidth()) > 2 && sessionStorage.getItem("resized") !== String(currentPetWidth())) {
-    sessionStorage.setItem("resized", String(currentPetWidth())); // poistka proti načítavaniu dookola
-    await invoke("resize_pet", { width: currentPetWidth() });
-    return location.reload();
-  }
+  if (await fitWindow()) return;
   const saved = localStorage.getItem(POSITION_KEY);
   if (saved) {
     const { x, y } = JSON.parse(saved) as { x: number; y: number };
@@ -505,12 +517,15 @@ void listen<MascotState>("pet-state", ({ payload }) => {
 // Na skúšanie: vynúti náladu (o chvíľu ju prepíše bežné pravidlo).
 void listen<Mood>("pet-mood", ({ payload }) => setMood(payload));
 // Zmena veľkosti izby v ponuke „Motív“: zmeníme okno a scénu postavíme nanovo.
-void listen<number>("pet-size", async ({ payload }) => {
-  sessionStorage.setItem("resized", String(payload));
-  await invoke("resize_pet", { width: payload });
-  location.reload();
+void listen<number>("pet-size", () => {
+  sessionStorage.removeItem("resized");
+  void fitWindow();
 });
-void listen<string>("pet-theme", ({ payload }) => applyTheme(payload));
+// Zmena motívu: medzi izbou a ikonkou sa mení aj šírka okna.
+void listen<string>("pet-theme", async ({ payload }) => {
+  sessionStorage.removeItem("resized");
+  if (!(await fitWindow())) applyTheme(payload);
+});
 void listen<{ text: string; sticky: boolean }>("pet-say", ({ payload }) => say(payload.text, payload.sticky));
 void listen("pet-seen", () => {
   strip.removeAttribute("data-unread");

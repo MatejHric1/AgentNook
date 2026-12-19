@@ -108,7 +108,7 @@ export const THEMES: Theme[] = [
       idle: ["Toľko hviezd…", "Beztiaž je fajn."],
     },
   },
-  { id: "calm", name: "Bez postavičky", weather: "", lines: { fetch: [], typing: [], delivered: [], nervous: [], sad: [], idle: [] } },
+  { id: "calm", name: "Bez postavičky (len ikonka)", weather: "", lines: { fetch: [], typing: [], delivered: [], nervous: [], sad: [], idle: [] } },
 ];
 
 export const THEME_KEY = "agentbar.theme";

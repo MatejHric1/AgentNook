@@ -374,7 +374,7 @@ fn resize_pet(app: AppHandle, width: f64) -> Result<(), String> {
     let scale = pet.scale_factor().map_err(|e| e.to_string())?;
     let height = pet.outer_size().map_err(|e| e.to_string())?.height;
     // `clamp` udrží číslo v rozumných medziach, nech sa izba nedá omylom zmenšiť na nič.
-    let width = (width.clamp(140.0, 900.0) * scale) as u32;
+    let width = (width.clamp(36.0, 900.0) * scale) as u32;
     pet.set_size(PhysicalSize::new(width, height)).map_err(|e| e.to_string())?;
     anchor_main(&app);
     Ok(())
