@@ -29,6 +29,15 @@ composer.addEventListener("submit", (event) => {
 });
 
 addBtn.addEventListener("click", () => (recentProjects().length ? openProjects() : void addTab()));
+// Skratky: Ctrl+O vyberie priečinok nového projektu, Ctrl+T ukáže nedávne projekty.
+window.addEventListener("keydown", (event) => {
+  if (!event.ctrlKey || event.altKey || event.shiftKey) return;
+  const key = event.key.toLowerCase();
+  if (key !== "o" && key !== "t") return;
+  event.preventDefault(); // inak by Ctrl+O otvorilo súbor v prehliadači
+  if (key === "o" || !recentProjects().length) void addTab();
+  else openProjects();
+});
 historyBtn.addEventListener("click", () => void openHistory());
 // Klik mimo ponuky ju zavrie.
 document.addEventListener("mousedown", (event) => {

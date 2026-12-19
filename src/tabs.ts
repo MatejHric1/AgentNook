@@ -170,7 +170,7 @@ export function openProjects() {
     const opened = tabs.some((t) => t.cwd === cwd);
     menuItem(folderName(cwd), opened ? "otvorený" : cwd, () => void addTab(cwd));
   }
-  menuItem("Iný priečinok…", "", () => void addTab());
+  menuItem("Iný priečinok…", "Ctrl+O", () => void addTab());
 }
 
 /** Obrazovka „žiadna karta“: rovno ponúkne naposledy použité projekty. */

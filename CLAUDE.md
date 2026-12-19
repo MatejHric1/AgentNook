@@ -32,7 +32,7 @@ Komunikácia s používateľom: **po slovensky**, jednoducho. Používateľ sa n
 - [src/main.ts](src/main.ts) je len vstupný bod (zapojenie a obnova kariet). Zvyšok je v moduloch v `src/`: `types` (tvary údajov), `state` (karty, aktívna karta – mení ju len `setActive`), `dom`, `messages` (vykresľovanie), `diff`, `format` (čisté pomôcky), `chrome`, `settings-panel`, `tabs`, `history`, `events` (udalosti od agenta), `commands` (príkazy s lomkou), `prompt`, `usage`, `setup`, `update`, `themes`, `menu`, `window`, `store`.
 - Nastavenia (karty, motív, písmo, poloha izby) žijú v `localStorage` a každá zmena sa cez `remember()` zo [src/store.ts](src/store.ts) zapíše aj do `%APPDATA%\\sk.agentbar.app\\settings.json` ([src-tauri/src/settings.rs](src-tauri/src/settings.rs)). Pri štarte sa zo súboru doplní, čo v okne chýba. Nové nastavenie ukladať cez `remember`, nie priamo.
 - Testy: `npm test` (vitest, súbory `src/*.test.ts` – čisté funkcie z `diff` a `format`) a `cargo test` v `src-tauri` (ukladanie nastavení). Logiku, ktorá sa dá oddeliť od stránky, dávať do `format.ts` a otestovať.
-- Skratky v okne: Ctrl+N nový rozhovor, Ctrl+D zmazať rozhovor (vždy s potvrdením; ACP `session/delete`), Ctrl +/−/0 písmo, Esc schovať.
+- Skratky v okne: Ctrl+O vybrať priečinok nového projektu, Ctrl+T nedávne projekty, Ctrl+N nový rozhovor, Ctrl+D zmazať rozhovor (vždy s potvrdením; ACP `session/delete`), Ctrl +/−/0 písmo, Esc schovať.
 
 ## Postavička („pet“)
 - Vlastné malé okienko na paneli úloh ([pet.html](pet.html), [src/pet.ts](src/pet.ts), [src/pet.css](src/pet.css)): ohraničená útulná izba v lofi nálade (okno do noci, lampa, polička), nič z nej nevychádza na zvyšok lišty. Dá sa ťahať myšou.
