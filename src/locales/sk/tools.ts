@@ -1,6 +1,8 @@
 // Slovak translations (tools). Keys are the English texts used in the code.
 
 export const tools: Record<string, string> = {
+  "Claude Code, Codex and Gemini agents": "Agenti Claude Code, Codex a Gemini",
+  "Gemini is not downloaded yet (optional)": "Gemini ešte nie je stiahnutý (nepovinné)",
   "paste a picture from the clipboard into the message": "vložiť obrázok zo schránky do správy",
   "Close (Esc)": "Zavrieť (Esc)",
   "Close": "Zavrieť",

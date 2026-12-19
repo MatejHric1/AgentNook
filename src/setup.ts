@@ -11,6 +11,8 @@ export interface SetupStatus {
   /** Node.js version, or null if it isn't installed. */
   node: string | null;
   agents: boolean;
+  /** Gemini is optional, so it is reported separately. */
+  gemini?: boolean;
 }
 
 // Until the status is known, we assume everything is fine.
@@ -84,10 +86,14 @@ export function setupCard(onReady?: () => void): HTMLElement {
         "install_node",
       ),
       row(
-        t("Claude Code and Codex agents"),
-        setup.agents ? t("installed") : t("missing – a few hundred MB will be downloaded"),
-        setup.agents,
-        setup.agents ? t("Download again") : t("Download"),
+        t("Claude Code, Codex and Gemini agents"),
+        !setup.agents
+          ? t("missing – a few hundred MB will be downloaded")
+          : setup.gemini
+            ? t("installed")
+            : t("Gemini is not downloaded yet (optional)"),
+        setup.agents && !!setup.gemini,
+        setup.agents && setup.gemini ? t("Download again") : t("Download"),
         "install_agents",
         !!setup.node,
       ),

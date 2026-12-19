@@ -308,8 +308,9 @@ export async function startTab(tab: Tab) {
 
 /** The agent wants a sign-in: offer a button that opens the browser. */
 export function askLogin(tab: Tab, methods: AuthMethod[]) {
-  // We don't use API-key sign-in – the point is the subscription, not paid keys.
-  const usable = methods.filter((m) => m.id !== "api-key");
+  // We don't use API-key sign-in – the point is the account you already have, not paid keys.
+  // (Gemini also offers Vertex AI and a gateway, which are key-based too.)
+  const usable = methods.filter((m) => !/api-key|vertex|gateway/.test(m.id));
   setStatus(tab, "idle", t("Sign-in needed"));
   showEmpty(
     tab.pane,

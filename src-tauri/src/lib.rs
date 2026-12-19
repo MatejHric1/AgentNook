@@ -61,15 +61,20 @@ impl AppState {
 
 /// Where the adapter that translates the given provider into ACP lives.
 /// The search (development: the project's `node_modules`, otherwise the data folder) is done by `setup`.
-fn adapter_path(app: &AppHandle, provider: &str) -> Result<String, String> {
-    let package = match provider {
-        "claude" => "claude-agent-acp",
-        "codex" => "codex-acp",
+/// Returns what to pass to Node.js: the script and any extra arguments.
+fn adapter_path(app: &AppHandle, provider: &str) -> Result<Vec<String>, String> {
+    let (script, extra) = match provider {
+        "claude" => (setup::adapter_path(app, "claude-agent-acp"), None),
+        "codex" => (setup::adapter_path(app, "codex-acp"), None),
+        // Gemini CLI needs no adapter; `--acp` switches it to the protocol.
+        "gemini" => (setup::script_path(app, &setup::GEMINI_SCRIPT), Some("--acp")),
         other => return Err(format!("Unknown provider \"{other}\".")),
     };
-    setup::adapter_path(app, package)
-        .map(|path| path.to_string_lossy().into_owned())
-        .ok_or_else(|| "The agent is not installed – type /setup to install it.".to_string())
+    let script = script.ok_or("The agent is not installed – type /setup to install it.")?;
+    // `chain` appends the optional extra argument to the one-item list with the script.
+    Ok(std::iter::once(script.to_string_lossy().into_owned())
+        .chain(extra.map(String::from))
+        .collect())
 }
 
 /// Opens a new conversation in the tab. If the agent wants a sign-in first,
@@ -118,7 +123,7 @@ async fn open_tab(
     let (node, _) = setup::find_node()
         .await
         .ok_or("Node.js is missing – type /setup to install it.")?;
-    let agent = Arc::new(Agent::spawn(app, tab.clone(), &node.to_string_lossy(), &[adapter])?);
+    let agent = Arc::new(Agent::spawn(app, tab.clone(), &node.to_string_lossy(), &adapter)?);
 
     // The handshake: we agree on the protocol version and on who can do what.
     // The agent reads files and runs the terminal itself, so we do not offer those.

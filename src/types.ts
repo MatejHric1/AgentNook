@@ -123,6 +123,7 @@ export interface Picture {
 export const PROVIDERS = {
   claude: "Claude Code",
   codex: "Codex (ChatGPT)",
+  gemini: "Gemini",
 } as const;
 export type Provider = keyof typeof PROVIDERS;
 

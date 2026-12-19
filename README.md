@@ -1,6 +1,6 @@
 # AgentBar
 
-A small Windows app that puts AI coding agents — **Claude Code** and **Codex** — in a window
+A small Windows app that puts AI coding agents — **Claude Code**, **Codex** and **Gemini** — in a window
 that lives on your taskbar instead of inside one particular editor.
 
 It works on any folder, so it sits happily next to Visual Studio, Rider, a game engine or
@@ -8,17 +8,19 @@ whatever else you use: the agent edits files, your editor reloads them.
 
 > AgentBar does not ship its own agent and does not need API keys. It starts the official
 > agent adapters in the background and talks to them over the
-> [Agent Client Protocol](https://agentclientprotocol.com), so it uses the Claude or ChatGPT
-> subscription you already have.
+> [Agent Client Protocol](https://agentclientprotocol.com), so it uses the Claude, ChatGPT or
+> Google account you already have.
 
 ## What it does
 
 - **A room on the taskbar.** A tiny window with a mascot sits on the taskbar. Click it and the
   chat window grows out of it; `Ctrl+Alt+A` does the same from anywhere.
-- **Tabs.** Every tab is a folder with its own agent, and they all run at once. There is also
-  a plain chat tab that is not tied to a project.
+- **Tabs.** Every tab is a folder with its own agent, and they all run at once. You can also
+  open plain chat tabs that are not tied to a project.
 - **A readable transcript.** File edits are shown as diffs, command output as text, thinking
   is collapsed, permission requests are buttons.
+- **Keep typing.** A message sent while the agent works is queued and sent when it finishes.
+  Pictures can be pasted (`Ctrl+V`) or attached.
 - **Chats.** Start a new one, reopen, search, pin or delete older ones.
 - **Model, effort and permission mode** are picked under the input box; context and
   subscription usage are shown next to them (`/usage`).
@@ -42,7 +44,7 @@ an unknown publisher: choose *More info → Run anyway*.
 
 On first start a short setup guide installs what is missing: Node.js (through `winget`) and
 the agent adapters (a few hundred MB, into `%LOCALAPPDATA%\sk.agentbar.app\agents`). Then
-sign in to Claude or ChatGPT when the app asks.
+sign in to Claude, ChatGPT or Google when the app asks.
 
 Requirements: Windows 10 or 11 (64-bit) and a Claude or ChatGPT plan that includes the coding
 agent.

@@ -12,10 +12,15 @@ use tokio::io::{AsyncBufReadExt, AsyncRead, BufReader};
 use tokio::process::Command;
 
 /// The agent packages; the exact versions come from the project's `package.json`.
-const PACKAGES: [&str; 2] = [
+const PACKAGES: [&str; 3] = [
     "@agentclientprotocol/claude-agent-acp",
     "@agentclientprotocol/codex-acp",
+    "@google/gemini-cli",
 ];
+
+/// Gemini CLI speaks ACP by itself (started with `--acp`), so it needs no adapter package –
+/// only its own script, which lives here inside `node_modules`.
+pub const GEMINI_SCRIPT: [&str; 4] = ["@google", "gemini-cli", "bundle", "gemini.js"];
 
 /// A command that does not flash a black console window.
 fn hidden(program: impl AsRef<std::ffi::OsStr>) -> Command {
@@ -59,11 +64,14 @@ pub async fn find_node() -> Option<(PathBuf, String)> {
 /// The path to the adapter of the given package (e.g. `claude-agent-acp`), if it is installed.
 /// During development the one from the project's `node_modules` is enough.
 pub fn adapter_path(app: &AppHandle, package: &str) -> Option<PathBuf> {
-    let inside = Path::new("node_modules")
-        .join("@agentclientprotocol")
-        .join(package)
-        .join("dist")
-        .join("index.js");
+    script_path(app, &["@agentclientprotocol", package, "dist", "index.js"])
+}
+
+/// Finds a script inside `node_modules` (given as path parts), if it is installed.
+/// `&[&str]` is a borrowed list of borrowed strings – the caller keeps owning them.
+pub fn script_path(app: &AppHandle, parts: &[&str]) -> Option<PathBuf> {
+    let mut inside = PathBuf::from("node_modules");
+    inside.extend(parts);
 
     let mut places = Vec::new();
     if cfg!(debug_assertions) {
@@ -82,7 +90,9 @@ pub async fn setup_status(app: AppHandle) -> Value {
     let agents = ["claude-agent-acp", "codex-acp"]
         .iter()
         .all(|package| adapter_path(&app, package).is_some());
-    json!({ "node": node, "agents": agents })
+    // Gemini is optional: the app is ready without it, /setup just offers to add it.
+    let gemini = script_path(&app, &GEMINI_SCRIPT).is_some();
+    json!({ "node": node, "agents": agents, "gemini": gemini })
 }
 
 /// Sends lines of output to the window (the `setup-log` event), so it is visible that something is happening.

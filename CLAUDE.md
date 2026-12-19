@@ -25,6 +25,7 @@ Komunikácia s používateľom: **po slovensky**, jednoducho. Používateľ sa n
 
 - **Karty**: každá karta = priečinok + dodávateľ + vlastný proces agenta, bežia naraz. Rust ich drží v `HashMap` podľa mena karty ([src-tauri/src/lib.rs](src-tauri/src/lib.rs)), okno v poli `tabs` ([src/main.ts](src/main.ts)). Agent sa spúšťa až pri prvom otvorení karty.
 - **Codex**: adaptér je nainštalovaný a zapojený (prepínač pri poli na písanie). Vyžaduje prihlásenie účtom ChatGPT – ak agent vráti chybu -32000, okno ponúkne tlačidlo (ACP metóda `authenticate`). Prihlásenie kľúčom API zámerne neponúkame.
+- **Gemini**: tretí dodávateľ. Gemini CLI (`@google/gemini-cli`) hovorí ACP sám, bez adaptéra – spúšťa sa `node …/bundle/gemini.js --acp` (`GEMINI_SCRIPT` v [src-tauri/src/setup.rs](src-tauri/src/setup.rs)). Prihlásenie len účtom Google (`oauth-personal`); kľúč API, Vertex a gateway zámerne neponúkame. Je nepovinný: `setup_status` ho hlási zvlášť (`gemini`), aplikácia je pripravená aj bez neho. Overené po prihlasovaciu obrazovku, rozhovor s prihláseným účtom zatiaľ nie.
 - Udalosti z Rustu do okna nesú meno karty (`{ tab, message }`), podľa neho sa smerujú.
 - Model, úsilie a režim povolení sú výbery pod poľom na písanie – berú sa z `configOptions` a `modes`, ktoré agent vráti (`session/set_config_option`, `session/set_mode`). Spotreba (kontext, limit predplatného) sa číta z `usage_update` a `quota/status_update`.
 - „Rozhovory ▾“ = `session/list` + `session/load` (agent starý rozhovor prehrá ako bežné udalosti) a nový rozhovor v tej istej karte.
