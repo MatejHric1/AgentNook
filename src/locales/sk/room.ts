@@ -30,6 +30,7 @@ export const room: Record<string, string> = {
   "Message delivered!": "Správa doručená!",
   "Done, take a look!": "Hotovo, pozri!",
   "Nobody's been here for ages…": "Dlho tu nikto nebol…",
+  "Time for a nap…": "Čas na šlofíka…",
   "Nice tune…": "Dobrá pesnička…",
   "One more tea and off we go.": "Ešte čaj a ideme.",
   "Running!": "Už bežím!",

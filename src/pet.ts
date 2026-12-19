@@ -6,6 +6,7 @@ import { invoke } from "@tauri-apps/api/core";
 import { emit, listen } from "@tauri-apps/api/event";
 import { PhysicalPosition } from "@tauri-apps/api/dpi";
 import { getCurrentWindow } from "@tauri-apps/api/window";
+import { t } from "./i18n";
 import { initLang } from "./lang";
 import { remember, restoreSettings } from "./store";
 import { currentPetWidth } from "./mascot";
@@ -89,6 +90,38 @@ const HERO = `
   </g>
 </svg>`;
 
+/** The mascot's bed. It appears when nothing has happened for a while; her sleeping head
+ *  (the same parts and class names as in HERO, so every theme dresses it too) shows once she lies down. */
+const COT = `
+<svg viewBox="0 -8 60 42">
+  <rect class="wood" x="1" y="6" width="4.5" height="28" rx="2"/>
+  <rect class="wood" x="54.5" y="15" width="4.5" height="19" rx="2"/>
+  <rect class="wood" x="3" y="25" width="54" height="4.5" rx="1.5"/>
+  <rect x="5.5" y="19" width="49" height="7" rx="3" fill="#f4efe6"/>
+  <ellipse cx="15" cy="18.5" rx="9" ry="3.6" fill="#ffffff"/>
+  <g class="sleeper" transform="translate(4.5 -1.5) rotate(-10 12 12) scale(0.4)">
+    <path class="hair" d="M11 27 C8 5 56 5 53 27 L55 45 C50 50 46 45 46 40 L18 40 C18 45 14 50 9 45 Z"/>
+    <circle class="skin" cx="32" cy="26" r="19"/>
+    <g class="ears">
+      <path class="hair" d="M13 16 L15 -2 L28 8 Z"/>
+      <path class="hair" d="M51 16 L49 -2 L36 8 Z"/>
+      <path d="M16.5 10 L17.5 2.5 L23 7 Z M47.5 10 L46.5 2.5 L41 7 Z" fill="#ffb3c7"/>
+    </g>
+    <path class="hair" d="M13 25 C13 6 51 6 51 25 C46 21 42 17 38 15 C37 19 30 22 24 21 C20 22 16 23 13 25 Z"/>
+    <path class="shut" d="M19.5 31 Q23.5 34.5 27.5 31 M36.5 31 Q40.5 34.5 44.5 31"/>
+    <ellipse class="blush" cx="17.5" cy="36" rx="3.5" ry="2"/>
+    <ellipse class="blush" cx="46.5" cy="36" rx="3.5" ry="2"/>
+    <ellipse cx="32" cy="40" rx="1.8" ry="1.3" fill="#a3504f"/>
+    <g class="flower">
+      <circle cx="46" cy="9.5" r="2.7"/><circle cx="49.6" cy="12.2" r="2.7"/><circle cx="48.2" cy="16.4" r="2.7"/>
+      <circle cx="43.8" cy="16.4" r="2.7"/><circle cx="42.4" cy="12.2" r="2.7"/>
+      <circle cx="46" cy="13.3" r="2" fill="#ffd76a"/>
+    </g>
+  </g>
+  <path class="blanket outfit" d="M22 15 C30 10.5 44 12 54.5 15.5 L54.5 26 L22 26 C20 23 20 18 22 15 Z"/>
+  <path class="blanket-flat outfit" d="M22 18.5 L54.5 18.5 L54.5 26 L22 26 Z"/>
+  <rect class="trim" x="21" y="15.5" width="5" height="10.5" rx="2.2"/>
+</svg>`;
 
 const DESK = `
 <svg viewBox="0 -10 110 66">
@@ -201,6 +234,7 @@ strip.innerHTML = `
   <div class="bed"></div>
   <div class="buddy" hidden></div>
   <div class="bed-front"></div>
+  <div class="cot">${COT}<div class="zzz"><i>z</i><i>z</i><i>z</i></div></div>
   <div class="hero"><div class="hero-body">${HERO}</div></div>
   <div class="parcel"><svg viewBox="-16 -22 32 34">${CARGO}</svg><b class="badge"></b></div>`;
 
@@ -208,6 +242,8 @@ const hero = strip.querySelector<HTMLElement>(".hero")!;
 const buddy = strip.querySelector<HTMLElement>(".buddy")!;
 const BUDDY_W = 26;
 const BED_W = 36;
+const cot = strip.querySelector<HTMLElement>(".cot")!;
+const COT_W = 54;
 const parcel = strip.querySelector<HTMLElement>(".parcel")!;
 const snowbox = strip.querySelector<HTMLElement>(".snowbox")!;
 
@@ -225,6 +261,9 @@ const ZONE_FROM = DESK_LEFT + DESK_W + 6;
 const ZONE_TO = width - HERO_W - 34;
 const DROP_X = width * 0.5;
 const BED_X = width - 30 - BED_W; // the pet bed stands on the right, next to the plant pot
+// The mascot's own bed appears in the walking zone, left of the pet bed where there is room.
+const COT_X = Math.max(ZONE_FROM - 2, Math.min(DROP_X - 8, BED_X - COT_W - 4));
+cot.style.left = `${COT_X}px`;
 
 let theme: Theme = currentTheme();
 /** State change counter – a running sequence uses it to tell that another one has replaced it. */
@@ -291,6 +330,14 @@ async function run(state: MascotState) {
         await sleep(random(1500, 6000));
         if (stale()) return;
         if (mood === "sad") continue; // when sad she just stands there
+        if (mood === "asleep") {
+          if (strip.hasAttribute("data-rest")) continue; // already in bed
+          await walkTo(COT_X + 4, 24);
+          if (stale() || mood !== "asleep") continue;
+          delete hero.dataset.moving;
+          strip.setAttribute("data-rest", ""); // she lies down: pet.css swaps her for the sleeper
+          continue;
+        }
         // When nervous she stays by the parcel, otherwise she strolls around the room.
         const target = mood === "nervous" ? DROP_X : random(ZONE_FROM, ZONE_TO);
         if (Math.abs(target - hero.offsetLeft) < 3) continue;
@@ -338,11 +385,14 @@ async function run(state: MascotState) {
 
 // --- Moods ---
 // When the parcel lies unread for a long time, the mascot gets nervous (taps her foot and nags).
-// When nobody has looked into the window for a long time, she gets sad. Opening the chat cheers her up again.
+// When it lies there for half an hour, she gets sad. When nothing at all happens for a while,
+// a bed appears and she takes a nap. Opening the chat cheers her up (or wakes her) again.
 
-type Mood = "" | "nervous" | "sad";
+type Mood = "" | "nervous" | "sad" | "asleep";
 const NERVOUS_AFTER = 60_000; // a minute with an unread reply
-const SAD_AFTER = 30 * 60_000; // half an hour without a visit
+const SAD_AFTER = 30 * 60_000; // half an hour with an unread reply
+const SLEEP_AFTER = 10 * 60_000; // ten quiet minutes
+let forcedUntil = 0; // testing: a forced mood holds for a while
 
 let mood: Mood = "";
 let unreadSince = 0;
@@ -352,6 +402,8 @@ function setMood(next: Mood) {
   if (next === mood) return;
   mood = next;
   strip.dataset.mood = next;
+  if (next !== "asleep") strip.removeAttribute("data-rest"); // out of bed
+  else if (!isQuiet()) say(t("Time for a nap…"));
   if (next === "nervous") say(line("nervous"));
   if (next === "sad") say(line("sad"));
 }
@@ -359,12 +411,15 @@ function setMood(next: Mood) {
 function updateMood() {
   if (strip.dataset.state !== "idle") return;
   const now = Date.now();
-  if (strip.hasAttribute("data-unread") && now - unreadSince > NERVOUS_AFTER) {
+  if (now < forcedUntil) return;
+  if (strip.hasAttribute("data-unread") && now - unreadSince > SAD_AFTER) {
+    setMood("sad");
+  } else if (strip.hasAttribute("data-unread") && now - unreadSince > NERVOUS_AFTER) {
     // Now and then she nags again.
     if (mood === "nervous" && Math.random() < 0.2) say(line("nervous"));
     setMood("nervous");
-  } else if (now - lastVisit > SAD_AFTER) {
-    setMood("sad");
+  } else if (!strip.hasAttribute("data-unread") && now - lastVisit > SLEEP_AFTER) {
+    setMood("asleep");
   } else {
     setMood("");
   }
@@ -374,6 +429,7 @@ setInterval(updateMood, 5000);
 /** Someone came to look (opened the chat, clicked the room, sent a message). */
 function visited() {
   lastVisit = Date.now();
+  forcedUntil = 0;
   updateMood();
 }
 
@@ -518,8 +574,11 @@ void listen<MascotState>("pet-state", ({ payload }) => {
   if (payload === "fetch") visited();
   void run(payload);
 });
-// For testing: forces a mood (the regular rule soon overwrites it).
-void listen<Mood>("pet-mood", ({ payload }) => setMood(payload));
+// For testing: forces a mood for a minute (then the regular rule takes over again).
+void listen<Mood>("pet-mood", ({ payload }) => {
+  forcedUntil = Date.now() + 60_000;
+  setMood(payload);
+});
 // Room size changed in the "Theme" menu: resize the window and rebuild the scene.
 void listen<number>("pet-size", () => {
   sessionStorage.removeItem("resized");

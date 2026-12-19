@@ -394,7 +394,56 @@ body {
 .strip[data-mood="sad"] .tear {
   animation: tear 2.4s ease-in infinite;
 }
-/* In a sad room even the lamp shines dimmer. */
+/* --- Nap: after a quiet while a bed appears and she sleeps in it --- */
+
+.cot {
+  display: none;
+  position: absolute;
+  bottom: 3px;
+  width: 54px; /* matches COT_W in pet.ts */
+  z-index: 1;
+}
+.strip[data-mood="asleep"] .cot {
+  display: block;
+  animation: drop 0.5s cubic-bezier(0.3, 1.6, 0.6, 1);
+}
+.cot svg {
+  transform-origin: 50% 100%;
+}
+.shut {
+  fill: none;
+  stroke: var(--eye);
+  stroke-width: 2.2;
+  stroke-linecap: round;
+}
+/* Until she lies down the bed is made: no head, a flat blanket. */
+.sleeper,
+.blanket {
+  display: none;
+}
+.strip[data-rest] :is(.sleeper, .blanket) {
+  display: inline;
+}
+.strip[data-rest] .blanket-flat {
+  display: none;
+}
+.strip[data-rest] .blanket {
+  transform-box: fill-box;
+  transform-origin: 50% 100%;
+  animation: breathe 3.4s ease-in-out infinite;
+}
+.strip[data-rest] .hero {
+  visibility: hidden;
+}
+.cot .zzz {
+  left: 20px;
+  bottom: 62%;
+}
+.strip[data-rest] .cot .zzz {
+  display: block;
+}
+/* In a sad or sleeping room the lamp shines dimmer. */
+.strip[data-mood="asleep"] .glow,
 .strip[data-mood="sad"] .glow {
   opacity: 0.08;
 }

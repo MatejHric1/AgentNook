@@ -44,7 +44,7 @@ Komunikácia s používateľom: **po slovensky**, jednoducho. Používateľ sa n
 - Príkazy s lomkou: `/usage`, `/model`, `/new` vybavuje AgentBar sám (fungujú pre každého dodávateľa), ostatné idú agentovi. Ponuka po napísaní „/“ spája vlastné príkazy s tými, čo pošle agent (`available_commands_update`).
 - Riadok nástroja má telo podľa `content` z `tool_call(_update)`: `diff` (zmena súboru, porovnanie riadkov robí `diffLines`) alebo text (výstup príkazu). Úvahy sú zbalené („Premýšľal 3 s“). Zhutnenie rozhovoru chodí ako nástroj s `_meta.claudeCode.toolName = "compact"`.
 - Limity predplatného sa dajú vypýtať hneď požiadavkou `quota/status` (príkaz `quota_status`), netreba čakať na `quota/status_update`.
-- Postavička má nálady (`data-mood` v [src/pet.ts](src/pet.ts)): nervózna po minúte s neprečítanou odpoveďou, smutná po pol hodine bez návštevy.
+- Postavička má nálady (`data-mood` v [src/pet.ts](src/pet.ts)): nervózna po minúte s neprečítanou odpoveďou, smutná po pol hodine s neprečítanou odpoveďou, a po 10 minútach ticha (bez neprečítanej odpovede) sa objaví posteľ (`.cot`, kresba `COT`) a ide spať (`asleep`, `data-rest` keď už leží). Návšteva alebo práca ju zobudí. Skúška: udalosť `pet-mood` náladu na minútu vynúti.
 - MCP servery, skilly a pluginy si Claude berie z bežných nastavení Claude Code používateľa; AgentBar zatiaľ žiadne vlastné nepridáva (`mcpServers: []`).
 
 ## Ako je okno rozdelené
