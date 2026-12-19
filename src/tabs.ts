@@ -321,8 +321,14 @@ export function askLogin(tab: Tab, methods: AuthMethod[]) {
         showEmpty(tab.pane, t("Finish signing in in the browser…"));
         setStatus(tab, "busy", t("Waiting for sign-in…"));
         try {
-          const session = await invoke<Session | null>("login", { tab: tab.id, methodId: method.id });
+          const session = await invoke<Session | null>("login", {
+            tab: tab.id,
+            methodId: method.id,
+            provider: tab.provider,
+          });
           if (session) sessionReady(tab, session);
+          // Gemini signs in outside the running agent; if it has not noticed, start it afresh.
+          else if (tab.provider === "gemini") void startTab(tab);
           else askLogin(tab, methods);
         } catch (error) {
           askLogin(tab, methods);

@@ -8,6 +8,8 @@ export const core: Record<string, string> = {
   "This tab has no running agent.": "Táto karta nemá spusteného agenta.",
   "The conversation is not ready yet.": "Rozhovor ešte nie je pripravený.",
   "The Antigravity CLI did not install – it can be installed manually from antigravity.google.": "Antigravity CLI sa nenainštaloval – dá sa nainštalovať ručne z antigravity.google.",
+  "The Google sign-in did not finish.": "Prihlásenie účtom Google sa nedokončilo.",
+  "The Google sign-in took too long – try again.": "Prihlásenie účtom Google trvalo pridlho – skús to znova.",
   "The agent is not installed – type /setup to install it.": "Agent nie je nainštalovaný – napíš /setup a doinštaluj ho.",
   "The agent did not return a session id.": "Agent nevrátil číslo relácie.",
   "Node.js is missing – type /setup to install it.": "Chýba Node.js – napíš /setup a doinštaluj ho.",

@@ -159,6 +159,30 @@ pub async fn install_node(app: AppHandle) -> Result<(), String> {
     }
 }
 
+/// Signs in to Google for Gemini by running `agy login`: it opens Google's sign-in page in the
+/// browser and exits once the user has finished. (The sign-in page the ACP server offers
+/// itself stays black in agy 1.6.1 – it cannot reach its own server – so we do not use it.)
+pub async fn agy_login() -> Result<(), String> {
+    let agy = agy_path().ok_or("The agent is not installed – type /setup to install it.")?;
+    let mut command = hidden(agy);
+    command
+        .arg("login")
+        .stdin(Stdio::null())
+        .stdout(Stdio::null())
+        .stderr(Stdio::null())
+        .kill_on_drop(true); // if we stop waiting, the helper must not stay behind
+    let mut child = command
+        .spawn()
+        .map_err(|e| format!("Could not start the Google sign-in ({e})."))?;
+    // `timeout` wraps the waiting: the outer `Err` means the time ran out.
+    let waited = tokio::time::timeout(std::time::Duration::from_secs(300), child.wait()).await;
+    match waited {
+        Ok(Ok(status)) if status.success() => Ok(()),
+        Ok(_) => Err("The Google sign-in did not finish.".into()),
+        Err(_) => Err("The Google sign-in took too long – try again.".into()),
+    }
+}
+
 /// Installs the Antigravity CLI (for Gemini) with Google's official install script.
 /// The script downloads `agy.exe`, checks its checksum and puts it into `%LOCALAPPDATA%\agy\bin`.
 #[tauri::command]

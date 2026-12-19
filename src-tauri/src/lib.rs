@@ -160,11 +160,21 @@ async fn open_tab(
 /// Signs the agent in with the chosen method (e.g. a ChatGPT account – a browser opens)
 /// and then opens a conversation. Waits until the user finishes signing in.
 #[tauri::command]
-async fn login(state: State<'_, AppState>, tab: String, method_id: String) -> Result<Value, String> {
-    let agent = state.tab(&tab)?.agent;
-    agent
-        .request("authenticate", json!({ "methodId": method_id }))
-        .await?;
+async fn login(
+    state: State<'_, AppState>,
+    tab: String,
+    method_id: String,
+    provider: String,
+) -> Result<Value, String> {
+    if provider == "gemini" {
+        // Gemini signs in through its own command instead of the ACP method (see `agy_login`).
+        setup::agy_login().await?;
+    } else {
+        let agent = state.tab(&tab)?.agent;
+        agent
+            .request("authenticate", json!({ "methodId": method_id }))
+            .await?;
+    }
     new_session(&state, &tab).await
 }
 

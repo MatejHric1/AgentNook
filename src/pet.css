@@ -435,9 +435,31 @@ body {
 .strip[data-rest] .hero {
   visibility: hidden;
 }
+/* Her "z z z" is bigger than the pet's and drifts to the right, away from her hair,
+   with a dark edge so it shows against the window too. */
 .cot .zzz {
-  left: 20px;
-  bottom: 62%;
+  left: 25px;
+  bottom: 66%;
+  z-index: 3;
+}
+.cot .zzz i {
+  font-size: 11px;
+  color: #ffffff;
+  text-shadow: 0 0 2px rgba(20, 22, 40, 0.9), 0 1px 1px rgba(20, 22, 40, 0.7);
+  animation-name: zzz-big;
+}
+@keyframes zzz-big {
+  0% {
+    transform: translate(0, 0) scale(0.55);
+    opacity: 0;
+  }
+  20% {
+    opacity: 1;
+  }
+  100% {
+    transform: translate(12px, -20px) scale(1.3);
+    opacity: 0;
+  }
 }
 .strip[data-rest] .cot .zzz {
   display: block;
