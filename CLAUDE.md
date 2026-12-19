@@ -49,7 +49,7 @@ Komunikácia s používateľom: **po slovensky**, jednoducho. Používateľ sa n
 - Postavy z existujúcich diel (napr. Luffy) nekreslíme; dá sa spraviť vlastná postavička v podobnom duchu.
 - Motív „Bez postavičky“ okno izby neschová, len ho zúži na ikonku (44 bodov, `.app-icon` v [pet.html](pet.html)); bodka na nej ukazuje prácu (žltá) a neprečítanú odpoveď (červená). Šírku okna rieši `fitWindow` v [src/pet.ts](src/pet.ts).
 - Šírka izby sa volí v ponuke „Motív“ (malá 200 / stredná 340 / veľká 480, `agentbar.pet.width`, príkaz `resize_pet`); scéna sa po zmene načíta znova, lebo rozmery ráta pri štarte. Keď sa izba presunie, otvorené hlavné okno ide s ňou (`WindowEvent::Moved` → `anchor_main`).
-- Izbu drží nad panelom úloh vlákno `keep_pet_on_top`: zdvihne ju hneď, keď sa zmení okno vpredu (`GetForegroundWindow`), inak raz za sekundu.
+- Izbu drží nad panelom úloh vlákno `keep_pet_on_top`: každých 30 ms skontroluje, či nad ňou niečo je, a ak áno, položí ju navrch jedným `SetWindowPos(HWND_TOPMOST)`. Nevypínať a nezapínať „vždy navrchu“ – izba vtedy na chvíľu spadne pod panel a bliká.
 - Postavička je vlastná kresba (SVG), nie postava z existujúceho anime.
 
 ## Postup

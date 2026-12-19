@@ -473,31 +473,42 @@ fn place_pet(app: &AppHandle) -> tauri::Result<()> {
 }
 
 /// Panel úloh sa rád vytiahne nad naše okno a postavičku zakryje.
-/// Preto okno každú chvíľu znova vyzdvihneme navrch (vypnúť a zapnúť „vždy navrchu“).
+/// Preto ju mnohokrát za sekundu skontrolujeme a ak nad ňou niečo je, znova ju položíme na vrch okien „vždy navrchu“.
+/// Robíme to jedným volaním Windows (`SetWindowPos`), ktoré okno len posunie vyššie –
+/// nikdy ho ani na okamih nespustí nižšie, takže izba nebliká.
 fn keep_pet_on_top(app: &AppHandle) {
     let Some(pet) = app.get_webview_window("pet") else {
         return;
     };
     std::thread::spawn(move || {
-        let mut last_front = 0;
-        let mut ticks = 0;
         loop {
-            std::thread::sleep(Duration::from_millis(150));
-            ticks += 1;
-            // Keď sa dopredu dostane iné okno (ponuka Štart, Discord, hra…), panel úloh
-            // sa často vytiahne nad izbu. Vtedy ju zdvihneme hneď, inak raz za sekundu.
-            let front = foreground_window();
-            let changed = front != last_front;
-            last_front = front;
-            if (changed || ticks >= 7) && pet.is_visible().unwrap_or(false) {
-                ticks = 0;
-                let _ = pet.set_always_on_top(false);
-                if pet.set_always_on_top(true).is_err() {
-                    break; // okno už neexistuje
-                }
+            std::thread::sleep(Duration::from_millis(30));
+            match pet.is_visible() {
+                Ok(true) => raise_window(&pet),
+                Ok(false) => {}
+                Err(_) => break, // okno už neexistuje
             }
         }
     });
+}
+
+/// Položí okno na vrch okien „vždy navrchu“ bez toho, aby mu dalo pozornosť alebo ním pohlo.
+fn raise_window(window: &tauri::WebviewWindow) {
+    #[cfg(windows)]
+    if let Ok(hwnd) = window.hwnd() {
+        const HWND_TOPMOST: isize = -1;
+        const NOSIZE_NOMOVE_NOACTIVATE: u32 = 0x0001 | 0x0002 | 0x0010;
+        // Meníme len poradie nášho vlastného okna; číslo okna máme priamo od Tauri, takže je platné.
+        const GW_HWNDPREV: u32 = 3; // „okno hneď nad týmto“
+        unsafe {
+            // Ak nad izbou nič nie je, netreba robiť nič – kontrola je lacná, preto môže bežať často.
+            if GetWindow(hwnd.0 as isize, GW_HWNDPREV) != 0 {
+                SetWindowPos(hwnd.0 as isize, HWND_TOPMOST, 0, 0, 0, 0, NOSIZE_NOMOVE_NOACTIVATE);
+            }
+        }
+    }
+    #[cfg(not(windows))]
+    let _ = window;
 }
 
 // Funkcia priamo z Windows (knižnica user32). Rust o nej nič nevie – nevie overiť,
@@ -506,20 +517,8 @@ fn keep_pet_on_top(app: &AppHandle) {
 #[cfg(windows)]
 #[link(name = "user32")]
 unsafe extern "system" {
-    fn GetForegroundWindow() -> isize;
-}
-
-/// Číslo okna, ktoré je práve vpredu (do ktorého sa píše). Stačí nám na porovnanie, či sa zmenilo.
-fn foreground_window() -> isize {
-    #[cfg(windows)]
-    {
-        // Funkcia nič nemení a nepotrebuje žiadne vstupy, takže volanie je v poriadku.
-        unsafe { GetForegroundWindow() }
-    }
-    #[cfg(not(windows))]
-    {
-        0
-    }
+    fn GetWindow(hwnd: isize, command: u32) -> isize;
+    fn SetWindowPos(hwnd: isize, after: isize, x: i32, y: i32, w: i32, h: i32, flags: u32) -> i32;
 }
 
 /// Pozrie na GitHub, či nevyšla novšia verzia. Vráti jej číslo, alebo nič.
