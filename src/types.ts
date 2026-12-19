@@ -151,6 +151,13 @@ export interface Tab {
   quota: string;
   /** An older chat is being replayed – we don't bother the mascot with it. */
   replaying: boolean;
+  /**
+   * What the user picked in this tab (model, effort… by option id, and the permission mode).
+   * Every new or reopened chat starts with the agent's defaults, so we set these again.
+   */
+  prefs: { options: Record<string, string>; mode?: string };
+  /** Messages written while the agent was working; each is sent when the previous turn ends. */
+  queue: { text: string; el: HTMLElement }[];
   /** The id of the chat to continue after a restart (or none). */
   resume: string | null;
   /** Data for /usage and the command menu. */

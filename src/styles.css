@@ -558,6 +558,66 @@ button.primary {
   margin: 6px 0 2px;
 }
 
+/* The "working" row at the end of the transcript: three pulsing dots, what is going on, how long. */
+.working {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  margin: 10px 0 4px;
+  color: var(--muted);
+  font-size: 0.93em;
+}
+.working .what {
+  color: var(--text);
+  font-weight: 600;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.working .time {
+  flex: none;
+  font-variant-numeric: tabular-nums;
+}
+.working .dots {
+  flex: none;
+  display: inline-flex;
+  gap: 3px;
+}
+.working .dots i {
+  width: 5px;
+  height: 5px;
+  border-radius: 50%;
+  background: var(--accent);
+  animation: working-dot 1.2s ease-in-out infinite;
+}
+.working .dots i:nth-child(2) { animation-delay: 0.15s; }
+.working .dots i:nth-child(3) { animation-delay: 0.3s; }
+@keyframes working-dot {
+  0%, 60%, 100% { opacity: 0.25; transform: translateY(0); }
+  30% { opacity: 1; transform: translateY(-2px); }
+}
+@media (prefers-reduced-motion: reduce) {
+  .working .dots i { animation: none; opacity: 0.7; }
+}
+
+/* A note at the top of the settings panel while it is read-only. */
+.panel-note {
+  margin: 0 0 8px;
+  font-size: 12px;
+  color: var(--muted);
+}
+
+/* A message waiting in the queue while the agent is still working. */
+.msg.user.queued {
+  opacity: 0.6;
+  border-style: dashed;
+  cursor: pointer;
+}
+.msg.user.queued:hover {
+  opacity: 0.85;
+}
+
 /* The agent's steps (text, thinking, tools) have a dot on the left – together they form a vertical timeline. */
 .msg.agent,
 .msg.thought,

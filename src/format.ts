@@ -45,6 +45,32 @@ export function pinnedFirst<T>(items: T[], isPinned: (item: T) => boolean): T[] 
   return [...items.filter(isPinned), ...items.filter((item) => !isPinned(item))];
 }
 
+/**
+ * Which remembered choices still have to be sent to the agent: those it offers and that differ
+ * from what it has now. The model goes first, because the list of effort levels depends on it.
+ */
+export function pendingPrefs(
+  options: { id: string; category?: string; currentValue: string; options: { value: string }[] }[],
+  wanted: Record<string, string>,
+): [id: string, value: string][] {
+  return options
+    .filter((o) => o.id in wanted && o.currentValue !== wanted[o.id] && o.options.some((x) => x.value === wanted[o.id]))
+    .sort((a, b) => Number(b.category === "model") - Number(a.category === "model"))
+    .map((o) => [o.id, wanted[o.id]]);
+}
+
+/** How long the agent has been working: "42 s", then "3 min 05 s". */
+export function elapsed(seconds: number): string {
+  const s = Math.max(0, Math.floor(seconds));
+  return s < 60 ? t("{0} s", s) : t("{0} min {1} s", Math.floor(s / 60), String(s % 60).padStart(2, "0"));
+}
+
+/** A token count in short form: 950, "1.2k", "34k". */
+export function shortCount(n: number): string {
+  if (n < 1000) return String(n);
+  return n < 10_000 ? `${(n / 1000).toFixed(1)}k` : `${Math.round(n / 1000)}k`;
+}
+
 /** Text without diacritics and in lower case – for comparing when searching. */
 export function plain(text: string): string {
   return text.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase();

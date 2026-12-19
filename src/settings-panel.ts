@@ -5,7 +5,8 @@ import { settingsBtn, settingsPanel } from "./dom";
 import { t } from "./i18n";
 import { showError } from "./messages";
 import { active } from "./state";
-import { rememberChat, startTab } from "./tabs";
+import { pendingPrefs } from "./format";
+import { rememberChat, saveTabs, startTab } from "./tabs";
 import { ConfigOption, Modes, PROVIDERS, Provider, Tab } from "./types";
 
 // --- Chat settings panel ---
@@ -55,6 +56,8 @@ export async function changeOption(tab: Tab, option: ConfigOption, value: string
     // Changing the model can change the effort levels too, so we take the whole new list.
     if (result.configOptions) tab.options = result.configOptions;
     else option.currentValue = value;
+    tab.prefs.options[option.id] = value; // remembered, so the next chat in this tab uses it too
+    saveTabs();
   } catch (error) {
     showError(tab, error);
   }
@@ -65,6 +68,7 @@ export function setProvider(tab: Tab, provider: Provider) {
   if (tab.provider === provider) return;
   // A different provider = a different agent, so the chat in the tab starts over.
   tab.provider = provider;
+  tab.prefs = { options: {} }; // the other agent has its own models and modes
   rememberChat(tab, null); // the old chat belonged to another agent
   void startTab(tab);
 }
@@ -78,7 +82,7 @@ export function renderOptions() {
   // The button: "Fable 5.2 · High", or at least the provider name until the agent connects.
   const parts = [currentName(model ?? undefined), effort?.currentValue !== "default" ? currentName(effort ?? undefined) : ""];
   settingsBtn.textContent = parts.filter(Boolean).join(" · ") || (tab ? PROVIDERS[tab.provider] : t("Model"));
-  settingsBtn.disabled = !tab || tab.busy;
+  settingsBtn.disabled = !tab;
 
   settingsPanel.replaceChildren();
   if (!tab || settingsPanel.hidden) return;
@@ -138,6 +142,8 @@ export function renderOptions() {
         try {
           await invoke("set_mode", { tab: tab.id, modeId: m.id });
           modes.currentModeId = m.id;
+          tab.prefs.mode = m.id;
+          saveTabs();
         } catch (error) {
           showError(tab, error);
         }
@@ -145,6 +151,48 @@ export function renderOptions() {
       });
     }
   }
+  if (tab.busy) lockPanel();
+}
+
+/**
+ * Sets the remembered model, effort and permission mode again. Called whenever a chat starts
+ * or is reopened, because the agent begins each one with its own defaults.
+ */
+export async function reapplyPrefs(tab: Tab) {
+  const session = tab.sessionId;
+  try {
+    // One at a time: after the model changes the agent returns a new list of the other options.
+    for (let guard = 0; guard < 8; guard++) {
+      const [next] = pendingPrefs(tab.options, tab.prefs.options);
+      if (!next || tab.sessionId !== session) break;
+      const result = await invoke<{ configOptions?: ConfigOption[] }>("set_option", {
+        tab: tab.id,
+        configId: next[0],
+        value: next[1],
+      });
+      if (result.configOptions) tab.options = result.configOptions;
+      else tab.options.find((o) => o.id === next[0])!.currentValue = next[1];
+    }
+    const mode = tab.prefs.mode;
+    if (tab.sessionId === session && tab.modes && mode && tab.modes.currentModeId !== mode && tab.modes.availableModes.some((m) => m.id === mode)) {
+      await invoke("set_mode", { tab: tab.id, modeId: mode });
+      tab.modes.currentModeId = mode;
+    }
+  } catch {
+    // Not worth an error message: the chat works, just with the agent's default settings.
+  }
+  if (tab === active) renderOptions();
+}
+
+/** While the agent is working the panel is read-only: you can look, changes wait for the end of the turn. */
+function lockPanel() {
+  for (const control of settingsPanel.querySelectorAll<HTMLButtonElement | HTMLInputElement>("button, input")) {
+    control.disabled = true;
+  }
+  const note = document.createElement("p");
+  note.className = "panel-note";
+  note.textContent = t("The agent is working – you can change these when it finishes.");
+  settingsPanel.prepend(note);
 }
 
 export function toggleSettings(show = settingsPanel.hidden) {

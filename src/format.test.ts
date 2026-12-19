@@ -4,7 +4,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 // do not depend on the machine running the tests. (Hoisted above the imports below.)
 vi.hoisted(() => vi.stubGlobal("navigator", { language: "en" }));
 
-import { dropIndex, matchesQuery, pinnedFirst } from "./format";
+import { dropIndex, elapsed, matchesQuery, pendingPrefs, pinnedFirst, shortCount } from "./format";
 import { filterCommands, folderName, mergeSettings, quotaSummary, timeAgo, uniqueMeters } from "./format";
 
 describe("folderName", () => {
@@ -109,5 +109,36 @@ describe("dropIndex", () => {
 describe("pinnedFirst", () => {
   it("puts pinned items first and keeps the rest in their original order", () => {
     expect(pinnedFirst(["a", "b", "c", "d"], (x) => x === "c" || x === "d")).toEqual(["c", "d", "a", "b"]);
+  });
+});
+
+describe("elapsed", () => {
+  it("shows seconds, then minutes and seconds", () => {
+    expect(elapsed(7.9)).toBe("7 s");
+    expect(elapsed(185)).toBe("3 min 05 s");
+  });
+});
+
+describe("shortCount", () => {
+  it("shortens thousands", () => {
+    expect(shortCount(950)).toBe("950");
+    expect(shortCount(1234)).toBe("1.2k");
+    expect(shortCount(34567)).toBe("35k");
+  });
+});
+
+describe("pendingPrefs", () => {
+  const options = [
+    { id: "effort", category: "thought_level", currentValue: "default", options: [{ value: "default" }, { value: "high" }] },
+    { id: "model", category: "model", currentValue: "fable", options: [{ value: "fable" }, { value: "opus" }] },
+  ];
+  it("lists the choices that differ, model first", () => {
+    expect(pendingPrefs(options, { effort: "high", model: "opus" })).toEqual([
+      ["model", "opus"],
+      ["effort", "high"],
+    ]);
+  });
+  it("skips what is already set or no longer offered", () => {
+    expect(pendingPrefs(options, { model: "fable", effort: "extreme", gone: "x" })).toEqual([]);
   });
 });

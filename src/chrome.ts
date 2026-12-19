@@ -1,9 +1,10 @@
 // The title bar, status and input box – they always show the active tab.
 
 import { mascotSay } from "./mascot";
-import { historyBtn, input, sendBtn, settingsBtn, statusEl, statusTextEl, usageEl, whereEl } from "./dom";
+import { historyBtn, input, sendBtn, settingsBtn, settingsPanel, statusEl, statusTextEl, usageEl, whereEl } from "./dom";
 import { folderName } from "./format";
 import { t } from "./i18n";
+import { renderOptions } from "./settings-panel";
 import { active, tabs } from "./state";
 import { Status, Tab } from "./types";
 
@@ -19,14 +20,17 @@ export function renderChrome() {
   const tab = active;
   statusEl.dataset.state = tab?.status.state ?? "idle";
   statusTextEl.textContent = tab?.status.text ?? t("No project");
-  settingsBtn.disabled = !tab || tab.busy;
+  settingsBtn.disabled = !tab; // the panel can be looked at while the agent works
+  if (tab === active && !settingsPanel.hidden) renderOptions(); // lock or unlock its choices
 
   const ready = !!tab?.sessionId;
   input.disabled = !ready;
   sendBtn.disabled = !ready;
-  sendBtn.textContent = tab?.busy ? "■" : "↑";
-  sendBtn.title = tab?.busy ? t("Stop") : t("Send (Enter)");
-  sendBtn.dataset.mode = tab?.busy ? "stop" : "send";
+  // While the agent works the button stops it; once you type, it sends (queues) the message.
+  const stop = !!tab?.busy && !input.value.trim();
+  sendBtn.textContent = stop ? "■" : "↑";
+  sendBtn.title = stop ? t("Stop") : tab?.busy ? t("Send when the agent finishes (Enter)") : t("Send (Enter)");
+  sendBtn.dataset.mode = stop ? "stop" : "send";
   historyBtn.disabled = !ready || !!tab?.busy;
   usageEl.textContent = [tab?.context, tab?.quota].filter(Boolean).join(" · ");
   whereEl.textContent = tab?.cwd ?? "";

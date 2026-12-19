@@ -3,7 +3,7 @@
 // The scene is drawn for a height of 62 px and is scaled to the real window height.
 
 import { invoke } from "@tauri-apps/api/core";
-import { listen } from "@tauri-apps/api/event";
+import { emit, listen } from "@tauri-apps/api/event";
 import { PhysicalPosition } from "@tauri-apps/api/dpi";
 import { getCurrentWindow } from "@tauri-apps/api/window";
 import { initLang } from "./lang";
@@ -508,6 +508,8 @@ async function start() {
   hero.style.left = `${random(ZONE_FROM, ZONE_TO)}px`;
   applyTheme(theme.id);
   void run("idle");
+  // Ask the main window what is going on – after a reload (new size or theme) the room has forgotten.
+  void emit("pet-ready");
 }
 initLang(false);
 void start();

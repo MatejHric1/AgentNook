@@ -119,17 +119,41 @@ export function currentTheme(): Theme {
   return THEMES.find((theme) => theme.id === id) ?? THEMES[0];
 }
 
+// What the room was last told. The room reloads itself when its size or theme changes and
+// would forget what is going on, so the main window can tell it again (`resendToRoom`).
+let lastState: MascotState = "idle";
+let lastSay = { text: "", sticky: false };
+let unread = false;
+
 export function setMascot(state: MascotState) {
+  lastState = state;
+  if (state === "deliver") unread = true;
+  if (state === "fetch") unread = false;
+  if (state !== "typing") lastSay = { text: "", sticky: false };
   void emit("pet-state", state);
+}
+
+/** The room has just (re)loaded: bring it back to where it was – still working, or a parcel waiting. */
+export function resendToRoom() {
+  const working = lastState === "fetch" || lastState === "typing";
+  if (working) {
+    void emit("pet-state", "typing");
+    if (lastSay.text) void emit("pet-say", lastSay);
+  } else if (unread) {
+    void emit("pet-state", "deliver");
+  }
 }
 
 /** A note in the bubble: what the agent is doing right now, or (with `sticky`) a question waiting for an answer. */
 export function mascotSay(text: string, sticky = false) {
+  lastSay = { text, sticky };
+  if (lastState === "fetch") lastState = "typing";
   void emit("pet-say", { text, sticky });
 }
 
 /** The reply has been read – the parcel in the room can disappear. */
 export function markSeen() {
+  unread = false;
   void emit("pet-seen");
 }
 

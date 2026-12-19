@@ -4,7 +4,7 @@ import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
 import { petSay, renderChrome, setStatus } from "./chrome";
 import { t } from "./i18n";
-import { addChunk, addMessage, append, createToolRow, nearBottom, renderToolBody, setToolTitle, showError } from "./messages";
+import { addChunk, addMessage, append, createToolRow, nearBottom, renderToolBody, setToolTitle, setWorking, showError } from "./messages";
 import { applySession, renderOptions } from "./settings-panel";
 import { active, tabs } from "./state";
 import { startTab } from "./tabs";
@@ -20,9 +20,11 @@ export function onSessionUpdate(tab: Tab, update: SessionUpdate) {
   switch (update.sessionUpdate) {
     case "agent_message_chunk":
       if (chunkText(update)) addChunk(tab, "agent", chunkText(update)!);
+      setWorking(tab, t("Writing…"));
       break;
     case "agent_thought_chunk":
       if (chunkText(update)) addChunk(tab, "thought", chunkText(update)!);
+      setWorking(tab, t("Thinking…"));
       break;
     case "user_message_chunk":
       // Arrives only when replaying an older chat – live messages we draw ourselves.
@@ -67,6 +69,7 @@ export function onSessionUpdate(tab: Tab, update: SessionUpdate) {
         // The room shows what the agent is doing right now (not while replaying an old chat).
         const say = compact ? t("Tidying up memory…") : row.dataset.kind === "execute" ? t("Running a command…") : update.title;
         if (!tab.replaying) petSay(tab, say);
+        setWorking(tab, say);
       }
       if (update.status) row.dataset.status = update.status;
       if (Array.isArray(update.content)) {

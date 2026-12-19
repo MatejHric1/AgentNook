@@ -133,6 +133,6 @@ input.addEventListener("keydown", (event) => {
   }
   if (event.key === "Enter" && !event.shiftKey && !event.isComposing) {
     event.preventDefault();
-    if (!active?.busy) void sendPrompt();
+    void sendPrompt(); // queues the message if the agent is still working
   }
 });

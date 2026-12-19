@@ -33,6 +33,11 @@ Komunikácia s používateľom: **po slovensky**, jednoducho. Používateľ sa n
 - Hlavička okna má dva riadky: `.bar` (karty, „+“, tlačidlá okna 📌 ▢ – ✕) a `.toolbar` (priečinok aktívnej karty `#where`, ponuky Rozhovory / písmo / Motív / ?). Nové tlačidlá ponúk dávať do `.toolbar`, nech karty majú miesto.
 - Karty sa dajú ťahaním preusporiadať (`pointerdown` v `createTab`, `dropIndex`; HTML5 drag-and-drop vo WebView2 s Tauri nefunguje). Rozhovory v ponuke sa dajú pripnúť navrch (`agentbar.chats.pinned`, `pinnedFirst`).
 - Ponuka Rozhovory má pri viac ako 5 rozhovoroch pole na hľadanie (`menuSearch`, `matchesQuery` vo `format.ts`).
+- Správa napísaná počas práce agenta sa zaradí do poradia (`tab.queue`, `queuePrompt` v [src/prompt.ts](src/prompt.ts)): čaká bledá v rozhovore, odošle sa po skončení ťahu, klik ju zruší. Po zastavení alebo chybe sa neodoslané texty vrátia do poľa na písanie.
+- Počas práce agenta je na konci rozhovoru riadok `.working` (bodky, čo agent robí, čas, pribudnuté tokeny): `showWorking` / `setWorking` / `hideWorking` v [src/messages.ts](src/messages.ts). `append` drží poradie: obsah → správy v poradí → riadok `.working`.
+- Izba sa pri zmene šírky alebo motívu načíta znova a stav by zabudla: po štarte pošle `pet-ready` a hlavné okno jej stav zopakuje (`resendToRoom` v [src/mascot.ts](src/mascot.ts)).
+- Agent začína každý nový alebo načítaný rozhovor s predvoleným modelom. Karta si preto pamätá voľby používateľa (`tab.prefs`: model, úsilie, režim povolení; ukladá sa s kartami) a `reapplyPrefs` ich po každom štarte rozhovoru nastaví znova.
+- Počas práce agenta sa panel modelu dá otvoriť, ale je len na čítanie (`lockPanel`); `/usage` a `/model` bez mena sa vykonajú hneď, neradia sa do poradia.
 - Príkazy s lomkou: `/usage`, `/model`, `/new` vybavuje AgentBar sám (fungujú pre každého dodávateľa), ostatné idú agentovi. Ponuka po napísaní „/“ spája vlastné príkazy s tými, čo pošle agent (`available_commands_update`).
 - Riadok nástroja má telo podľa `content` z `tool_call(_update)`: `diff` (zmena súboru, porovnanie riadkov robí `diffLines`) alebo text (výstup príkazu). Úvahy sú zbalené („Premýšľal 3 s“). Zhutnenie rozhovoru chodí ako nástroj s `_meta.claudeCode.toolName = "compact"`.
 - Limity predplatného sa dajú vypýtať hneď požiadavkou `quota/status` (príkaz `quota_status`), netreba čakať na `quota/status_update`.

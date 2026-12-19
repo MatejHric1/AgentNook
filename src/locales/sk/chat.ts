@@ -1,6 +1,13 @@
 // Slovak translations (chat). Keys are the English texts used in the code.
 
 export const chat: Record<string, string> = {
+  "Writing…": "Píšem…",
+  "Thinking…": "Premýšľam…",
+  "{0} tokens": "{0} tokenov",
+  "{0} s": "{0} s",
+  "{0} min {1} s": "{0} min {1} s",
+  "Waiting for the agent to finish – click to cancel": "Čaká, kým agent dokončí – klikom zrušíš",
+  "Send when the agent finishes (Enter)": "Odoslať, keď agent dokončí (Enter)",
   // Tabs and projects (src/tabs.ts)
   "Close tab": "Zavrieť kartu",
   "Not started": "Nespustené",

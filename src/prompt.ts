@@ -2,33 +2,84 @@
 
 import { invoke } from "@tauri-apps/api/core";
 import { markSeen, setMascot } from "./mascot";
-import { autoGrow, petSay, setStatus } from "./chrome";
+import { autoGrow, petSay, renderChrome, setStatus } from "./chrome";
 import { renderSlash, runLocalCommand } from "./commands";
 import { input } from "./dom";
 import { t } from "./i18n";
-import { addMessage, showError } from "./messages";
+import { addMessage, append, hideWorking, showError, showWorking } from "./messages";
 import { active, tabs } from "./state";
 import { rememberChat } from "./tabs";
 import { Tab } from "./types";
 
+/** Sends what is in the input box – or, if the agent is still working, puts it in the queue. */
 export async function sendPrompt() {
   const tab = active;
   const text = input.value.trim();
-  if (!tab || !text || tab.busy || !tab.sessionId) return;
-
-  if (text.startsWith("/") && runLocalCommand(tab, text)) {
-    input.value = "";
-    autoGrow();
-    renderSlash();
-    return;
-  }
+  if (!tab || !text || !tab.sessionId) return;
 
   input.value = "";
   autoGrow();
+  renderSlash();
+  if (tab.busy && isLookOnly(text)) runLocalCommand(tab, text);
+  else if (tab.busy) queuePrompt(tab, text);
+  else await runPrompt(tab, text);
+  if (tab === active) renderChrome();
+}
+
+/** Commands that only show something (/usage, /model without a name…) run at once, even mid-turn. */
+function isLookOnly(text: string): boolean {
+  return /^\/(usage|model|update|setup)\s*$/i.test(text);
+}
+
+/**
+ * A message written while the agent works waits in the transcript, dimmed, and is sent as
+ * soon as the current turn ends. A click on it takes it back out of the queue.
+ */
+function queuePrompt(tab: Tab, text: string) {
+  const el = addMessage(tab, "user queued", text);
+  el.title = t("Waiting for the agent to finish – click to cancel");
+  el.addEventListener("click", () => {
+    const index = tab.queue.findIndex((item) => item.el === el);
+    if (index < 0) return; // already sent
+    tab.queue.splice(index, 1);
+    el.remove();
+  });
+  tab.queue.push({ text, el });
+  tab.pane.scrollTop = tab.pane.scrollHeight;
+}
+
+/** Empties the queue and puts the unsent texts back into the input box, so nothing is lost. */
+function returnQueue(tab: Tab) {
+  if (!tab.queue.length) return;
+  const texts = tab.queue.map((item) => item.text);
+  for (const item of tab.queue) item.el.remove();
+  tab.queue = [];
+  if (tab === active) {
+    input.value = [...texts, input.value].filter(Boolean).join("\n");
+    autoGrow();
+  } else {
+    tab.draft = [...texts, tab.draft].filter(Boolean).join("\n");
+  }
+}
+
+async function runPrompt(tab: Tab, text: string, queued?: HTMLElement) {
+  if (text.startsWith("/") && runLocalCommand(tab, text)) {
+    queued?.remove();
+    return nextQueued(tab);
+  }
+
   tab.streaming = null;
-  addMessage(tab, "user", text);
+  if (queued) {
+    // The waiting bubble becomes a normal message at the end of the transcript.
+    queued.className = "msg user";
+    queued.removeAttribute("title");
+    append(tab, queued);
+  } else {
+    addMessage(tab, "user", text);
+  }
   tab.pane.scrollTop = tab.pane.scrollHeight;
   tab.busy = true;
+  showWorking(tab);
   setStatus(tab, "busy", t("Working…"));
   rememberChat(tab, tab.sessionId); // from now on the chat has content, so it's worth remembering
   setMascot("fetch"); // the mascot carries the message to the computer
@@ -47,10 +98,20 @@ export async function sendPrompt() {
   } catch (error) {
     showError(tab, error);
   } finally {
+    hideWorking(tab);
     tab.streaming = null;
     tab.busy = false;
-    if (tabs.includes(tab)) finishTurn(tab, delivered);
+    if (!tabs.includes(tab)) return;
+    // After a stop or an error the queue is not sent blindly; the texts go back to the input box.
+    if (!delivered) returnQueue(tab);
+    if (delivered && tab.queue.length) nextQueued(tab);
+    else finishTurn(tab, delivered);
   }
+}
+
+function nextQueued(tab: Tab) {
+  const next = tab.queue.shift();
+  if (next) void runPrompt(tab, next.text, next.el);
 }
 
 /** The agent's turn has ended: tab status, the "unread" dot and the mascot in the room. */

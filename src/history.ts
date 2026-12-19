@@ -7,7 +7,7 @@ import { matchesQuery, pinnedFirst, timeAgo } from "./format";
 import { t } from "./i18n";
 import { closeMenu, menuItem, menuItemWithTrash, menuSearch } from "./menu";
 import { addMessage, append, showError } from "./messages";
-import { applySession } from "./settings-panel";
+import { applySession, reapplyPrefs } from "./settings-panel";
 import { remember } from "./store";
 import { active } from "./state";
 import { rememberChat, sessionReady } from "./tabs";
@@ -169,6 +169,7 @@ export async function loadChat(tab: Tab, info: SessionInfo, quiet = false) {
   try {
     const session = await invoke<Session | null>("load_session", { tab: tab.id, sessionId: info.sessionId });
     if (session) applySession(tab, session);
+    await reapplyPrefs(tab);
     setStatus(tab, "ready", t("Ready"));
     rememberChat(tab, info.sessionId);
   } catch (error) {

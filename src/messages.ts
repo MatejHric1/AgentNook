@@ -3,6 +3,7 @@
 import DOMPurify from "dompurify";
 import { marked } from "marked";
 import { diffLines, stripFence } from "./diff";
+import { elapsed, shortCount } from "./format";
 import { t } from "./i18n";
 import { Tab, ToolContent } from "./types";
 
@@ -16,7 +17,12 @@ export function nearBottom(pane: HTMLElement): boolean {
 export function append(tab: Tab, el: HTMLElement) {
   const stick = nearBottom(tab.pane);
   tab.pane.querySelector(".empty")?.remove();
-  tab.pane.append(el);
+  // The end of the transcript is reserved: first the messages waiting in the queue, then the
+  // "working" row. New content goes above them; a queued message goes above the row only.
+  const tail = el.classList.contains("queued") ? ":scope > .working" : ":scope > .queued, :scope > .working";
+  const before = tab.pane.querySelector(tail);
+  if (before && before !== el) before.before(el);
+  else if (!before) tab.pane.append(el);
   if (stick) tab.pane.scrollTop = tab.pane.scrollHeight;
 }
 
@@ -26,6 +32,46 @@ export function addMessage(tab: Tab, kind: string, text: string): HTMLElement {
   el.textContent = text;
   append(tab, el);
   return el;
+}
+
+// --- The "working" row: animated dots, what the agent is doing, and for how long ---
+
+const workingTimers = new WeakMap<Tab, number>();
+
+/** Shows the row at the end of the transcript and keeps its clock running until `hideWorking`. */
+export function showWorking(tab: Tab) {
+  hideWorking(tab);
+  const row = document.createElement("div");
+  row.className = "working";
+  row.innerHTML = `<span class="dots" aria-hidden="true"><i></i><i></i><i></i></span><span class="what"></span><span class="time"></span>`;
+  row.querySelector(".what")!.textContent = t("Working…");
+  const stick = nearBottom(tab.pane);
+  tab.pane.append(row);
+  if (stick) tab.pane.scrollTop = tab.pane.scrollHeight;
+
+  const started = Date.now();
+  const tokensAtStart = tab.usage?.used;
+  const tick = () => {
+    const parts = [elapsed((Date.now() - started) / 1000)];
+    // Tokens added to the context during this turn, when the agent reports them.
+    const added = tab.usage && tokensAtStart !== undefined ? tab.usage.used - tokensAtStart : 0;
+    if (added > 0) parts.push(t("{0} tokens", shortCount(added)));
+    row.querySelector(".time")!.textContent = parts.join(" · ");
+  };
+  tick();
+  workingTimers.set(tab, window.setInterval(tick, 1000));
+}
+
+/** Changes the text of the row, e.g. "Thinking…" or the name of the running tool. */
+export function setWorking(tab: Tab, text: string) {
+  const what = tab.pane.querySelector(":scope > .working .what");
+  if (what && what.textContent !== text) what.textContent = text;
+}
+
+export function hideWorking(tab: Tab) {
+  clearInterval(workingTimers.get(tab));
+  workingTimers.delete(tab);
+  tab.pane.querySelector(":scope > .working")?.remove();
 }
 
 /** Converts Markdown (bold, lists, code…) to HTML. DOMPurify strips anything dangerous from it. */

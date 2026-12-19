@@ -1,6 +1,7 @@
 // Slovak translations (tools). Keys are the English texts used in the code.
 
 export const tools: Record<string, string> = {
+  "The agent is working – you can change these when it finishes.": "Agent pracuje – zmeniť sa to dá, keď dokončí.",
   // Slash commands (src/commands.ts)
   "Usage: chat context and subscription limits": "Spotreba: kontext rozhovoru a limity predplatného",
   "Pick the model, effort and permissions (or directly: /model sonnet)": "Vybrať model, úsilie a povolenia (alebo rovno: /model sonnet)",

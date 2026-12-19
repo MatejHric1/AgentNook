@@ -10,7 +10,7 @@ import { loadChat } from "./history";
 import { t } from "./i18n";
 import { closeMenu, menuItem } from "./menu";
 import { showEmpty, showError } from "./messages";
-import { applySession, renderOptions } from "./settings-panel";
+import { applySession, reapplyPrefs, renderOptions } from "./settings-panel";
 import { setupCard, setupReady } from "./setup";
 import { remember } from "./store";
 import { ACTIVE_KEY, TABS_KEY, active, setActive, tabs } from "./state";
@@ -20,7 +20,7 @@ import { refreshQuota } from "./usage";
 // --- Tabs ---
 
 export function saveTabs() {
-  const list = tabs.map(({ id, cwd, provider, resume }) => ({ id, cwd, provider, resume }));
+  const list = tabs.map(({ id, cwd, provider, resume, prefs }) => ({ id, cwd, provider, resume, prefs }));
   remember(TABS_KEY, JSON.stringify(list));
   if (active) remember(ACTIVE_KEY, active.id);
 }
@@ -89,6 +89,8 @@ export function createTab(id: string, cwd: string, provider: Provider): Tab {
     context: "",
     quota: "",
     replaying: false,
+    queue: [],
+    prefs: { options: {} },
     resume: null,
     usage: null,
     meters: [],
@@ -248,6 +250,7 @@ export function resetTab(tab: Tab) {
   tab.streaming = null;
   tab.toolRows.clear();
   tab.openPermissions.clear();
+  tab.queue = [];
   tab.busy = false;
   tab.options = [];
   tab.modes = null;
@@ -264,6 +267,7 @@ export function sessionReady(tab: Tab, session: Session) {
   showEmpty(tab.pane, t("Ready. Type what needs doing."));
   setStatus(tab, "ready", t("Ready"));
   applySession(tab, session);
+  void reapplyPrefs(tab); // a new chat starts with the agent's defaults – put back the user's model
   void refreshQuota(tab); // so the limit under the input shows right away
   if (tab === active) input.focus();
 }

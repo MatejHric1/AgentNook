@@ -4,7 +4,8 @@
 
 import { invoke } from "@tauri-apps/api/core";
 import { getCurrentWindow } from "@tauri-apps/api/window";
-import { addBtn, composer, helpBtn, historyBtn, menuEl, panesEl, settingsBtn, settingsPanel, themeBtn } from "./dom";
+import { renderChrome } from "./chrome";
+import { addBtn, composer, helpBtn, historyBtn, input, menuEl, panesEl, settingsBtn, settingsPanel, themeBtn } from "./dom";
 import { openHistory } from "./history";
 import { initLang } from "./lang";
 import { closeMenu } from "./menu";
@@ -14,7 +15,9 @@ import { loadSetup, setupReady } from "./setup";
 import { ACTIVE_KEY, TABS_KEY, active, tabs } from "./state";
 import { restoreSettings } from "./store";
 import { activate, addTab, createTab, openProjects, recentProjects, renderEmpty } from "./tabs";
-import { PROVIDERS, Provider } from "./types";
+import { PROVIDERS, Provider, Tab } from "./types";
+import { listen } from "@tauri-apps/api/event";
+import { resendToRoom } from "./mascot";
 import "./events";
 import "./commands";
 import "./window";
@@ -27,11 +30,16 @@ initLang(true);
 
 // --- Wiring ---
 
+// The room reloads when its size or theme changes; tell it again whether an agent is working.
+void listen("pet-ready", resendToRoom);
+
 composer.addEventListener("submit", (event) => {
   event.preventDefault();
-  if (active?.busy) stopPrompt();
+  // While the agent works the button stops it – unless something is typed; then it queues that.
+  if (active?.busy && !input.value.trim()) stopPrompt();
   else void sendPrompt();
 });
+input.addEventListener("input", renderChrome); // the button switches between stop and send
 
 addBtn.addEventListener("click", () => (recentProjects().length ? openProjects() : void addTab()));
 // Shortcuts: Ctrl+O picks a folder for a new project, Ctrl+T shows recent projects.
@@ -66,15 +74,17 @@ panesEl.addEventListener("click", (event) => {
 });
 
 // Restore the tabs from last time. The agent starts only in the active one; the others start on click.
-type SavedTab = { id: string; cwd: string; provider: Provider; resume?: string | null };
+type SavedTab = { id: string; cwd: string; provider: Provider; resume?: string | null; prefs?: Tab["prefs"] };
 let saved: SavedTab[] = [];
 try {
   saved = JSON.parse(localStorage.getItem(TABS_KEY) ?? "[]") as SavedTab[];
 } catch {
   // Corrupted entry – start without tabs so the window at least comes up.
 }
-for (const { id, cwd, provider, resume } of saved) {
-  createTab(id, cwd, provider in PROVIDERS ? provider : "claude").resume = resume ?? null;
+for (const { id, cwd, provider, resume, prefs } of saved) {
+  const tab = createTab(id, cwd, provider in PROVIDERS ? provider : "claude");
+  tab.resume = resume ?? null;
+  if (prefs?.options) tab.prefs = prefs;
 }
 // First check that everything needed is installed. If not, the setup guide is shown instead of tabs.
 void (async () => {
