@@ -134,13 +134,14 @@ button.primary {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 12px;
+  gap: 6px;
   padding: 8px 10px 8px 12px;
   border-bottom: 1px solid var(--line);
   user-select: none;
 }
 
-/* Karty projektov. Keď sa nezmestia, dajú sa posúvať kolieskom. */
+/* Karty projektov. Keď je ich veľa, najprv sa zúžia (meno sa skráti bodkami),
+   až potom sa dajú posúvať kolieskom – žiadna tak neostane odrezaná napoly. */
 .tabs {
   flex: 1;
   min-width: 0;
@@ -151,7 +152,8 @@ button.primary {
 }
 
 .tab {
-  flex: none;
+  flex: 0 1 auto;
+  min-width: 74px;
   display: flex;
   align-items: center;
   gap: 7px;
@@ -1289,3 +1291,9 @@ button.danger:hover {
 :root[data-max] body { padding: 0; }
 :root[data-max] .app { border-radius: 0; border-color: transparent; box-shadow: none; }
 :root[data-max] .grip { display: none; }
+
+/* Úzke okno: tlačidlá písma ustúpia kartám (Ctrl + / − fungujú ďalej). */
+@media (max-width: 760px) {
+  #smaller, #bigger { display: none; }
+  .bar-right { gap: 2px; }
+}
