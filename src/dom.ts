@@ -1,0 +1,25 @@
+// Prvky stránky, na ktoré siaha viac modulov.
+
+// --- Prvky stránky ---
+
+export const appEl = document.querySelector<HTMLElement>("#app")!;
+export const tabsEl = document.querySelector<HTMLElement>("#tabs")!;
+export const addBtn = document.querySelector<HTMLButtonElement>("#add")!;
+export const panesEl = document.querySelector<HTMLElement>("#panes")!;
+export const statusEl = document.querySelector<HTMLElement>("#status")!;
+export const statusTextEl = document.querySelector<HTMLElement>("#status-text")!;
+export const settingsBtn = document.querySelector<HTMLButtonElement>("#settings")!;
+export const settingsPanel = document.querySelector<HTMLElement>("#settings-panel")!;
+export const slashEl = document.querySelector<HTMLElement>("#slash")!;
+export const usageEl = document.querySelector<HTMLElement>("#usage")!;
+export const historyBtn = document.querySelector<HTMLButtonElement>("#history")!;
+export const themeBtn = document.querySelector<HTMLButtonElement>("#theme")!;
+export const menuEl = document.querySelector<HTMLElement>("#menu")!;
+export const composer = document.querySelector<HTMLFormElement>("#composer")!;
+export const input = document.querySelector<HTMLTextAreaElement>("#input")!;
+export const sendBtn = document.querySelector<HTMLButtonElement>("#send")!;
+
+// Obrazovka pre stav „žiadna karta“.
+export const emptyEl = document.createElement("main");
+emptyEl.className = "messages";
+panesEl.append(emptyEl);

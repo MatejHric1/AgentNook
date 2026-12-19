@@ -6,6 +6,7 @@ import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
 import { PhysicalPosition } from "@tauri-apps/api/dpi";
 import { getCurrentWindow } from "@tauri-apps/api/window";
+import { remember, restoreSettings } from "./store";
 import { currentBuddy, currentTheme, isFestive, isQuiet, THEMES, type Lines, type MascotState, type Theme, type Weather } from "./mascot";
 
 const DESIGN_HEIGHT = 62;
@@ -472,10 +473,12 @@ world.addEventListener("mouseup", () => {
 
 // Kam si svet odtiahneš, tam ho nájdeš aj nabudúce.
 void petWindow.onMoved(({ payload }) => {
-  localStorage.setItem(POSITION_KEY, JSON.stringify({ x: payload.x, y: payload.y }));
+  remember(POSITION_KEY, JSON.stringify({ x: payload.x, y: payload.y }));
 });
 
 async function start() {
+  // Po preinštalovaní môže byť pamäť okna prázdna – doplníme ju zo súboru a načítame sa znova.
+  if (await restoreSettings()) return location.reload();
   const saved = localStorage.getItem(POSITION_KEY);
   if (saved) {
     const { x, y } = JSON.parse(saved) as { x: number; y: number };

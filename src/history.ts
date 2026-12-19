@@ -1,0 +1,137 @@
+// Staršie rozhovory: zoznam, nový rozhovor, načítanie starého.
+
+import { invoke } from "@tauri-apps/api/core";
+import { setStatus } from "./chrome";
+import { menuEl } from "./dom";
+import { timeAgo } from "./format";
+import { closeMenu, menuItem } from "./menu";
+import { addMessage, append, showError } from "./messages";
+import { applySession } from "./settings-panel";
+import { active } from "./state";
+import { rememberChat, sessionReady } from "./tabs";
+import { Session, SessionInfo, Tab } from "./types";
+
+/** Ponuka rozhovorov v priečinku aktívnej karty: nový, alebo niektorý starší. */
+export async function openHistory() {
+  const tab = active;
+  if (!tab?.sessionId || tab.busy) return;
+  if (!menuEl.hidden) return closeMenu();
+
+  menuEl.replaceChildren();
+  menuEl.hidden = false;
+  menuItem("＋ Nový rozhovor", "Ctrl+N", () => void newChat(tab));
+  if (tab.resume) menuItem("Zmazať tento rozhovor…", "Ctrl+D", () => askDeleteChat(tab));
+  try {
+    const result = await invoke<{ sessions?: SessionInfo[] }>("list_sessions", { tab: tab.id });
+    if (menuEl.hidden || tab !== active) return; // ponuka sa medzitým zavrela
+    for (const session of (result.sessions ?? []).slice(0, 30)) {
+      if (session.sessionId === tab.sessionId) continue;
+      menuItem(session.title || "Rozhovor bez názvu", timeAgo(session.updatedAt), () => void loadChat(tab, session));
+    }
+  } catch (error) {
+    closeMenu();
+    showError(tab, error);
+  }
+}
+
+/**
+ * Zmazanie rozhovoru: najprv sa opýta (karta s dvoma tlačidlami), až potom maže.
+ * Zmazaný rozhovor sa nedá vrátiť, preto tu potvrdenie nikdy nepreskakujeme.
+ */
+export function askDeleteChat(tab: Tab) {
+  if (!tab.sessionId || tab.busy) return;
+  // Rozhovor, do ktorého sa ešte nič nenapísalo, nie je uložený – niet čo mazať.
+  if (!tab.resume) return void addMessage(tab, "note", "Tento rozhovor je prázdny, niet čo mazať.");
+  if (tab.pane.querySelector(".permission.confirm")) return; // otázka už visí
+
+  const old = tab.sessionId;
+  const card = document.createElement("div");
+  card.className = "permission confirm";
+  const title = document.createElement("div");
+  title.className = "permission-title";
+  title.textContent = "Naozaj zmazať tento rozhovor?";
+  const what = document.createElement("div");
+  what.className = "permission-what";
+  what.textContent = "Zmizne natrvalo aj zo zoznamu Rozhovory. Súbory v projekte ostanú, ako sú.";
+  const buttons = document.createElement("div");
+  buttons.className = "permission-options";
+
+  const keep = document.createElement("button");
+  keep.type = "button";
+  keep.textContent = "Nechať";
+  keep.addEventListener("click", () => card.remove());
+
+  const remove = document.createElement("button");
+  remove.type = "button";
+  remove.className = "danger";
+  remove.textContent = "Zmazať";
+  remove.addEventListener("click", async () => {
+    card.remove();
+    if (tab.sessionId !== old || tab.busy) return; // medzitým sa v karte otvorilo niečo iné
+    try {
+      // Najprv prejdeme do nového rozhovoru, až potom zmažeme starý – nemažeme pod sebou.
+      await newChat(tab);
+      await invoke("delete_session", { tab: tab.id, sessionId: old });
+      addMessage(tab, "note", "Rozhovor zmazaný.");
+    } catch (error) {
+      showError(tab, error);
+    }
+  });
+
+  buttons.append(keep, remove);
+  card.append(title, what, buttons);
+  append(tab, card);
+  tab.pane.scrollTop = tab.pane.scrollHeight;
+  keep.focus(); // Enter omylom nič nezmaže
+}
+
+// Skratky: Ctrl+N nový rozhovor, Ctrl+D zmazať rozhovor (s otázkou).
+window.addEventListener("keydown", (event) => {
+  if (!event.ctrlKey || event.altKey || event.shiftKey) return;
+  const key = event.key.toLowerCase();
+  if (key !== "n" && key !== "d") return;
+  event.preventDefault(); // inak by Ctrl+N otvorilo nové okno prehliadača
+  const tab = active;
+  if (!tab?.sessionId || tab.busy) return;
+  if (key === "n") void newChat(tab);
+  else askDeleteChat(tab);
+});
+
+export async function newChat(tab: Tab) {
+  try {
+    const session = await invoke<Session | null>("new_chat", { tab: tab.id });
+    if (session) sessionReady(tab, session);
+    rememberChat(tab, null);
+  } catch (error) {
+    showError(tab, error);
+  }
+}
+
+/** Načíta starší rozhovor. `quiet` = ak sa to nepodarí (napr. už neexistuje), ticho začne nový. */
+export async function loadChat(tab: Tab, info: SessionInfo, quiet = false) {
+  // Agent starý rozhovor prehrá ako bežné udalosti; číslo relácie preto nastavíme vopred.
+  tab.sessionId = info.sessionId;
+  tab.streaming = null;
+  tab.toolRows.clear();
+  tab.context = "";
+  tab.replaying = true;
+  tab.pane.replaceChildren();
+  setStatus(tab, "busy", "Načítavam…");
+  try {
+    const session = await invoke<Session | null>("load_session", { tab: tab.id, sessionId: info.sessionId });
+    if (session) applySession(tab, session);
+    setStatus(tab, "ready", "Pripravený");
+    rememberChat(tab, info.sessionId);
+  } catch (error) {
+    if (quiet) {
+      await newChat(tab);
+    } else {
+      showError(tab, error);
+      setStatus(tab, "error", "Chyba");
+    }
+  } finally {
+    tab.replaying = false;
+    tab.streaming = null;
+    tab.pane.scrollTop = tab.pane.scrollHeight;
+  }
+}

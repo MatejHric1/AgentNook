@@ -2,6 +2,7 @@
 //! a príkazy, ktoré volá okno (TypeScript) cez `invoke(...)`.
 
 mod acp;
+mod settings;
 mod setup;
 
 use std::collections::HashMap;
@@ -172,6 +173,19 @@ async fn list_sessions(state: State<'_, AppState>, tab: String) -> Result<Value,
     let tab = state.tab(&tab)?;
     tab.agent
         .request("session/list", json!({ "cwd": tab.cwd }))
+        .await
+}
+
+/// Natrvalo zmaže rozhovor z disku (aj zo zoznamu „Rozhovory“).
+#[tauri::command]
+async fn delete_session(
+    state: State<'_, AppState>,
+    tab: String,
+    session_id: String,
+) -> Result<Value, String> {
+    let tab = state.tab(&tab)?;
+    tab.agent
+        .request("session/delete", json!({ "sessionId": session_id }))
         .await
 }
 
@@ -572,6 +586,7 @@ pub fn run() {
             new_chat,
             list_sessions,
             quota_status,
+            delete_session,
             load_session,
             set_option,
             set_mode,
@@ -581,6 +596,8 @@ pub fn run() {
             toggle_main,
             check_update,
             install_update,
+            settings::load_settings,
+            settings::save_settings,
             setup::setup_status,
             setup::install_node,
             setup::install_agents

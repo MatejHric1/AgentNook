@@ -1150,3 +1150,13 @@ textarea::placeholder {
   border-color: color-mix(in srgb, var(--accent) 55%, transparent);
   white-space: nowrap;
 }
+
+/* Tlačidlo na nevratnú akciu (zmazanie rozhovoru). */
+button.danger {
+  color: var(--error);
+  border-color: color-mix(in srgb, var(--error) 55%, transparent);
+}
+
+button.danger:hover {
+  background: color-mix(in srgb, var(--error) 12%, transparent);
+}

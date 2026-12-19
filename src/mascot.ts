@@ -2,6 +2,7 @@
 // Postavička žije vo vlastnom okne (pet.html), preto jej stav posielame udalosťou.
 
 import { emit } from "@tauri-apps/api/event";
+import { remember } from "./store";
 
 // Stavy postavičky:
 //   idle    – prechádza sa po paneli úloh
@@ -149,7 +150,7 @@ export function currentBuddy(): Buddy {
 }
 
 export function setBuddy(kind: Buddy) {
-  localStorage.setItem(BUDDY_KEY, kind);
+  remember(BUDDY_KEY, kind);
   void emit("pet-theme", currentTheme().id);
 }
 
@@ -160,13 +161,13 @@ export function applyTheme() {
 
 /** Zmení motív a dá vedieť postavičke (tá si nastavenia prečíta z localStorage). */
 export function setTheme(id: string) {
-  localStorage.setItem(THEME_KEY, id);
+  remember(THEME_KEY, id);
   applyTheme();
   void emit("pet-theme", id);
 }
 
 /** Zapne alebo vypne jeden z prepínačov (FESTIVE_KEY, QUIET_KEY). */
 export function setFlag(key: string, on: boolean) {
-  localStorage.setItem(key, on ? "1" : "0");
+  remember(key, on ? "1" : "0");
   void emit("pet-theme", currentTheme().id);
 }

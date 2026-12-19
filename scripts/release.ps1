@@ -1,4 +1,4 @@
-# Zostaví podpísaný inštalátor a súbor latest.json, podľa ktorého sa AgentBar aktualizuje.
+﻿# Zostaví podpísaný inštalátor a súbor latest.json, podľa ktorého sa AgentBar aktualizuje.
 #
 # Postup pri vydaní novej verzie:
 #   1. zvýš "version" v src-tauri/tauri.conf.json (napr. 0.1.0 -> 0.2.0)
