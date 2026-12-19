@@ -1257,6 +1257,11 @@ button.danger:hover {
 .grip[data-grip="NorthWest"] { top: 8px; left: 8px; width: 20px; height: 20px; cursor: nwse-resize; }
 .grip[data-grip="NorthEast"] { top: 8px; right: 8px; width: 20px; height: 20px; cursor: nesw-resize; }
 
+/* Krížik na ukončenie: po prvom kliku sa zmení na otázku. */
+.quit { font-size: 13px; }
+.quit:hover, .quit.asking { color: #e5484d; }
+.quit.asking { font-size: 12px; font-weight: 600; }
+
 /* Pripináčik: bledý, kým okno nie je pripnuté. */
 .pin { font-size: 13px; opacity: 0.45; filter: grayscale(1); }
 .pin[aria-pressed="true"] { opacity: 1; filter: none; }

@@ -403,6 +403,12 @@ fn pin_main(app: AppHandle, pinned: bool, x: Option<i32>, y: Option<i32>) -> Res
     Ok(())
 }
 
+/// Ukončí celý AgentBar (krížik v lište okna) – to isté ako „Ukončiť“ pri hodinách.
+#[tauri::command]
+fn quit_app(app: AppHandle) {
+    app.exit(0);
+}
+
 /// Nastaví veľkosť hlavného okna (v bodoch, ako ich vidí stránka) – stránka si ju pamätá
 /// a po štarte ju takto vráti. Veľkosť držíme v medziach obrazovky a okno znova prirovnáme k izbe.
 #[tauri::command]
@@ -681,6 +687,7 @@ pub fn run() {
             resize_pet,
             resize_main,
             pin_main,
+            quit_app,
             check_update,
             install_update,
             settings::load_settings,

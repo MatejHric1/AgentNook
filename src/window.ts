@@ -102,6 +102,21 @@ void win.onMoved(async ({ payload }) => {
 });
 applyPin(true);
 
+// --- Krížik: ukončí celý AgentBar. Prvý klik sa len opýta, druhý (do 3 s) naozaj ukončí. ---
+
+const quitBtn = document.querySelector<HTMLButtonElement>("#quit")!;
+let quitTimer = 0;
+quitBtn.addEventListener("click", () => {
+  if (quitBtn.classList.contains("asking")) return void invoke("quit_app");
+  quitBtn.classList.add("asking");
+  quitBtn.textContent = "Ukončiť?";
+  clearTimeout(quitTimer);
+  quitTimer = window.setTimeout(() => {
+    quitBtn.classList.remove("asking");
+    quitBtn.textContent = "✕";
+  }, 3000);
+});
+
 // --- Plynulé otváranie a zatváranie ---
 // Okno je priehľadné a jeho obsah (#app) má dva stavy: zatvorený (neviditeľný, kúsok nižšie)
 // a otvorený (trieda „open“). Prechod medzi nimi robí CSS. Pri zatváraní najprv dobehne
