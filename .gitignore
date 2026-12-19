@@ -22,3 +22,9 @@ dist-ssr
 *.njsproj
 *.sln
 *.sw?
+
+# Secrets never belong in the repository (the updater signing key lives in ~/.tauri)
+*.key
+*.key.pub
+.env
+.env.*
