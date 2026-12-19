@@ -59,22 +59,26 @@ impl AppState {
     }
 }
 
-/// Where the adapter that translates the given provider into ACP lives.
-/// The search (development: the project's `node_modules`, otherwise the data folder) is done by `setup`.
-/// Returns what to pass to Node.js: the script and any extra arguments.
-fn adapter_path(app: &AppHandle, provider: &str) -> Result<Vec<String>, String> {
-    let (script, extra) = match provider {
-        "claude" => (setup::adapter_path(app, "claude-agent-acp"), None),
-        "codex" => (setup::adapter_path(app, "codex-acp"), None),
-        // Gemini CLI needs no adapter; `--acp` switches it to the protocol.
-        "gemini" => (setup::script_path(app, &setup::GEMINI_SCRIPT), Some("--acp")),
+/// What to start for the given provider: the program and its arguments.
+/// Claude and Codex are Node.js scripts (adapters that translate them into ACP); the search
+/// (development: the project's `node_modules`, otherwise the data folder) is done by `setup`.
+/// Gemini is Google's own program (Antigravity CLI) that speaks ACP by itself.
+async fn agent_command(app: &AppHandle, provider: &str) -> Result<(String, Vec<String>), String> {
+    const MISSING: &str = "The agent is not installed – type /setup to install it.";
+    let package = match provider {
+        "claude" => "claude-agent-acp",
+        "codex" => "codex-acp",
+        "gemini" => {
+            let agy = setup::agy_path().ok_or(MISSING)?;
+            return Ok((agy.to_string_lossy().into_owned(), vec!["acp".into()]));
+        }
         other => return Err(format!("Unknown provider \"{other}\".")),
     };
-    let script = script.ok_or("The agent is not installed – type /setup to install it.")?;
-    // `chain` appends the optional extra argument to the one-item list with the script.
-    Ok(std::iter::once(script.to_string_lossy().into_owned())
-        .chain(extra.map(String::from))
-        .collect())
+    let script = setup::adapter_path(app, package).ok_or(MISSING)?;
+    let (node, _) = setup::find_node()
+        .await
+        .ok_or("Node.js is missing – type /setup to install it.")?;
+    Ok((node.to_string_lossy().into_owned(), vec![script.to_string_lossy().into_owned()]))
 }
 
 /// Opens a new conversation in the tab. If the agent wants a sign-in first,
@@ -119,11 +123,8 @@ async fn open_tab(
         previous.agent.kill();
     }
 
-    let adapter = adapter_path(&app, &provider)?;
-    let (node, _) = setup::find_node()
-        .await
-        .ok_or("Node.js is missing – type /setup to install it.")?;
-    let agent = Arc::new(Agent::spawn(app, tab.clone(), &node.to_string_lossy(), &adapter)?);
+    let (program, args) = agent_command(&app, &provider).await?;
+    let agent = Arc::new(Agent::spawn(app, tab.clone(), &program, &args)?);
 
     // The handshake: we agree on the protocol version and on who can do what.
     // The agent reads files and runs the terminal itself, so we do not offer those.
@@ -829,7 +830,8 @@ pub fn run() {
             settings::save_settings,
             setup::setup_status,
             setup::install_node,
-            setup::install_agents
+            setup::install_agents,
+            setup::install_gemini
         ])
         .run(tauri::generate_context!())
         .expect("AgentBar failed to start");

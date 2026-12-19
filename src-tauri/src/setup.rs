@@ -12,15 +12,20 @@ use tokio::io::{AsyncBufReadExt, AsyncRead, BufReader};
 use tokio::process::Command;
 
 /// The agent packages; the exact versions come from the project's `package.json`.
-const PACKAGES: [&str; 3] = [
+const PACKAGES: [&str; 2] = [
     "@agentclientprotocol/claude-agent-acp",
     "@agentclientprotocol/codex-acp",
-    "@google/gemini-cli",
 ];
 
-/// Gemini CLI speaks ACP by itself (started with `--acp`), so it needs no adapter package –
-/// only its own script, which lives here inside `node_modules`.
-pub const GEMINI_SCRIPT: [&str; 4] = ["@google", "gemini-cli", "bundle", "gemini.js"];
+/// Gemini runs through Google's Antigravity CLI (`agy.exe`), a single program that speaks ACP
+/// by itself (`agy acp`). Google's installer puts it into `%LOCALAPPDATA%\agy\bin`.
+/// (The older Gemini CLI stopped working for personal Google accounts in June 2026.)
+pub fn agy_path() -> Option<PathBuf> {
+    let local = std::env::var("LOCALAPPDATA").ok()?;
+    let path = Path::new(&local).join("agy").join("bin").join("agy.exe");
+    // `then_some` turns a yes/no into "the path, or nothing".
+    path.is_file().then_some(path)
+}
 
 /// A command that does not flash a black console window.
 fn hidden(program: impl AsRef<std::ffi::OsStr>) -> Command {
@@ -91,7 +96,7 @@ pub async fn setup_status(app: AppHandle) -> Value {
         .iter()
         .all(|package| adapter_path(&app, package).is_some());
     // Gemini is optional: the app is ready without it, /setup just offers to add it.
-    let gemini = script_path(&app, &GEMINI_SCRIPT).is_some();
+    let gemini = agy_path().is_some();
     json!({ "node": node, "agents": agents, "gemini": gemini })
 }
 
@@ -151,6 +156,25 @@ pub async fn install_node(app: AppHandle) -> Result<(), String> {
     match find_node().await {
         Some(_) => Ok(()),
         None => Err("Node.js was installed, but AgentBar cannot see it – try starting AgentBar again.".into()),
+    }
+}
+
+/// Installs the Antigravity CLI (for Gemini) with Google's official install script.
+/// The script downloads `agy.exe`, checks its checksum and puts it into `%LOCALAPPDATA%\agy\bin`.
+#[tauri::command]
+pub async fn install_gemini(app: AppHandle) -> Result<(), String> {
+    let mut command = hidden("powershell");
+    command.args([
+        "-NoProfile",
+        "-ExecutionPolicy",
+        "Bypass",
+        "-Command",
+        "irm https://antigravity.google/cli/install.ps1 | iex",
+    ]);
+    run_logged(&app, command, "Installing the Antigravity CLI").await?;
+    match agy_path() {
+        Some(_) => Ok(()),
+        None => Err("The Antigravity CLI did not install – it can be installed manually from antigravity.google.".into()),
     }
 }
 

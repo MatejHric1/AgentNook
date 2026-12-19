@@ -1,8 +1,9 @@
 // Slovak translations (tools). Keys are the English texts used in the code.
 
 export const tools: Record<string, string> = {
-  "Claude Code, Codex and Gemini agents": "Agenti Claude Code, Codex a Gemini",
-  "Gemini is not downloaded yet (optional)": "Gemini ešte nie je stiahnutý (nepovinné)",
+  "Claude Code and Codex agents": "Agenti Claude Code a Codex",
+  "Gemini (Google's Antigravity CLI)": "Gemini (Antigravity CLI od Googlu)",
+  "optional – about 300 MB, downloaded from Google": "nepovinné – asi 300 MB, stiahne sa od Googlu",
   "paste a picture from the clipboard into the message": "vložiť obrázok zo schránky do správy",
   "Close (Esc)": "Zavrieť (Esc)",
   "Close": "Zavrieť",
@@ -58,7 +59,6 @@ export const tools: Record<string, string> = {
   "missing – the agents run in it. Windows will ask for permission.": "chýba – v ňom agenti bežia. Windows sa opýta na povolenie.",
   "Reinstall": "Nainštalovať znova",
   "Install": "Nainštalovať",
-  "Claude Code and Codex agents": "Agenti Claude Code a Codex",
   "installed": "nainštalovaní",
   "missing – a few hundred MB will be downloaded": "chýbajú – stiahne sa niekoľko sto MB",
   "Download again": "Stiahnuť znova",

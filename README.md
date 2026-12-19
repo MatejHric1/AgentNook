@@ -1,6 +1,6 @@
 # AgentBar
 
-A small Windows app that puts AI coding agents — **Claude Code**, **Codex** and **Gemini** — in a window
+A small Windows app that puts AI coding agents — **Claude Code**, **Codex** and **Gemini** (through Google's Antigravity CLI) — in a window
 that lives on your taskbar instead of inside one particular editor.
 
 It works on any folder, so it sits happily next to Visual Studio, Rider, a game engine or
