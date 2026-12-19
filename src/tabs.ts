@@ -60,7 +60,9 @@ export function createTab(id: string, cwd: string, provider: Provider): Tab {
   button.dataset.state = "idle";
   const label = document.createElement("span");
   label.className = "tab-name";
-  label.textContent = folderName(cwd);
+  // Several tabs can share a folder (plain chats do): the second one is "Chat 2", and so on.
+  const twins = tabs.filter((x) => x.cwd === cwd).length;
+  label.textContent = twins ? `${folderName(cwd)} ${twins + 1}` : folderName(cwd);
   const close = document.createElement("span");
   close.className = "tab-close";
   close.textContent = "×";
@@ -90,6 +92,7 @@ export function createTab(id: string, cwd: string, provider: Provider): Tab {
     quota: "",
     replaying: false,
     queue: [],
+    pictures: [],
     prefs: { options: {} },
     resume: null,
     usage: null,
@@ -186,13 +189,13 @@ export async function closeTab(tab: Tab) {
 }
 
 /** Opens a project in a new tab. Without a folder it asks for one first. */
-export async function addTab(cwd?: string, remember = true) {
+export async function addTab(cwd?: string, remember = true, another = false) {
   const picked = cwd ?? (await open({ directory: true, title: t("Project folder the agent should work in") }));
   if (typeof picked !== "string") return;
   if (remember) rememberProject(picked);
-  // If the project is already open, just switch to it.
+  // If the project is already open, just switch to it (`another` asks for a second tab anyway).
   const existing = tabs.find((x) => x.cwd === picked);
-  if (existing) return activate(existing);
+  if (existing && !another) return activate(existing);
   // A new tab gets whichever provider is currently selected.
   const provider: Provider = active?.provider ?? "claude";
   activate(createTab(crypto.randomUUID(), picked, provider));
@@ -201,7 +204,8 @@ export async function addTab(cwd?: string, remember = true) {
 
 /** A chat without a project: a "Chat" tab over AgentBar's own empty folder. */
 export async function addChat() {
-  await addTab(await invoke<string>("chat_folder"), false);
+  // Always a new tab: you can have several plain chats side by side.
+  await addTab(await invoke<string>("chat_folder"), false, true);
 }
 
 /** The menu under "+": recent projects and the option to pick another folder. */

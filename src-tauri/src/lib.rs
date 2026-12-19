@@ -260,15 +260,25 @@ fn close_tab(state: State<'_, AppState>, tab: String) {
 /// Sends the user's message. Returns only when the agent has finished the whole turn;
 /// streamed text and tool calls arrive in the meantime as `acp-message` events.
 #[tauri::command]
-async fn send_prompt(state: State<'_, AppState>, tab: String, text: String) -> Result<Value, String> {
+async fn send_prompt(
+    state: State<'_, AppState>,
+    tab: String,
+    text: String,
+    images: Option<Vec<Value>>,
+) -> Result<Value, String> {
     let (agent, session_id) = state.session(&tab)?;
+    // A prompt is a list of content blocks: the text (if any) followed by attached images,
+    // which the window already sends in the protocol's shape ({ type: "image", data, mimeType }).
+    // `Option` lets the window leave the images out; `unwrap_or_default` then gives an empty list.
+    let mut prompt = Vec::new();
+    if !text.is_empty() {
+        prompt.push(json!({ "type": "text", "text": text }));
+    }
+    prompt.extend(images.unwrap_or_default());
     agent
         .request(
             "session/prompt",
-            json!({
-                "sessionId": session_id,
-                "prompt": [{ "type": "text", "text": text }]
-            }),
+            json!({ "sessionId": session_id, "prompt": prompt }),
         )
         .await
 }

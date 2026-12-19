@@ -36,7 +36,7 @@ void listen("pet-ready", resendToRoom);
 composer.addEventListener("submit", (event) => {
   event.preventDefault();
   // While the agent works the button stops it – unless something is typed; then it queues that.
-  if (active?.busy && !input.value.trim()) stopPrompt();
+  if (active?.busy && !input.value.trim() && !active.pictures.length) stopPrompt();
   else void sendPrompt();
 });
 input.addEventListener("input", renderChrome); // the button switches between stop and send

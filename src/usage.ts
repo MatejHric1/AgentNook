@@ -4,7 +4,8 @@ import { invoke } from "@tauri-apps/api/core";
 import { renderChrome } from "./chrome";
 import { quotaSummary, uniqueMeters } from "./format";
 import { lang, t } from "./i18n";
-import { append } from "./messages";
+import { openPopup } from "./popup";
+import { usageEl } from "./dom";
 import { active } from "./state";
 import { Pools, PROVIDERS, Tab } from "./types";
 
@@ -52,17 +53,13 @@ export async function refreshQuota(tab: Tab) {
   }
 }
 
+/** Shows the usage in a pop-up over the chat, so it doesn't clutter the conversation. */
 export async function showUsage(tab: Tab) {
-  const card = document.createElement("div");
-  card.className = "card";
-  const title = document.createElement("div");
-  title.className = "card-title";
-  title.textContent = t("Usage – {0}", PROVIDERS[tab.provider]);
+  const card = openPopup(t("Usage – {0}", PROVIDERS[tab.provider]));
+  card.classList.add("usage-list");
   const wait = document.createElement("small");
   wait.textContent = t("Checking…");
-  card.append(title, wait);
-  append(tab, card);
-  tab.pane.scrollTop = tab.pane.scrollHeight;
+  card.append(wait);
   await refreshQuota(tab); // fresh numbers straight from the agent
   wait.remove();
 
@@ -87,5 +84,10 @@ export async function showUsage(tab: Tab) {
     note.textContent = t("The chat context is still empty.");
     card.append(note);
   }
-  tab.pane.scrollTop = tab.pane.scrollHeight;
 }
+
+// The short usage text under the input box opens the full overview.
+usageEl.title = t("Show usage (/usage)");
+usageEl.addEventListener("click", () => {
+  if (active) void showUsage(active);
+});

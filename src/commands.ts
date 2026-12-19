@@ -5,7 +5,8 @@ import { input, slashEl } from "./dom";
 import { filterCommands } from "./format";
 import { askDeleteChat, newChat } from "./history";
 import { t } from "./i18n";
-import { addMessage, append } from "./messages";
+import { addMessage } from "./messages";
+import { openPopup } from "./popup";
 import { sendPrompt } from "./prompt";
 import { changeOption, optionOf, toggleSettings } from "./settings-panel";
 import { setupCard } from "./setup";
@@ -39,8 +40,7 @@ export function runLocalCommand(tab: Tab, text: string): boolean {
       askDeleteChat(tab);
       return true;
     case "setup":
-      append(tab, setupCard());
-      tab.pane.scrollTop = tab.pane.scrollHeight;
+      openPopup(t("Setup")).append(setupCard());
       return true;
     case "usage":
       void showUsage(tab);

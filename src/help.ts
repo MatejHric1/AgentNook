@@ -12,6 +12,7 @@ const SHORTCUTS: [keys: string, what: string][] = [
   ["Ctrl+N", t("new chat")],
   ["Ctrl+D", t("delete the chat (asks first)")],
   ["Enter", t("send the message")],
+  ["Ctrl+V", t("paste a picture from the clipboard into the message")],
   ["Shift+Enter", t("new line in the message")],
   ["/", t("command menu (/usage, /model, /setup…)")],
   ["Ctrl + / −", t("bigger / smaller text")],

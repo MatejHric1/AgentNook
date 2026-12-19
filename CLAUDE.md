@@ -29,7 +29,7 @@ Komunikácia s používateľom: **po slovensky**, jednoducho. Používateľ sa n
 - Model, úsilie a režim povolení sú výbery pod poľom na písanie – berú sa z `configOptions` a `modes`, ktoré agent vráti (`session/set_config_option`, `session/set_mode`). Spotreba (kontext, limit predplatného) sa číta z `usage_update` a `quota/status_update`.
 - „Rozhovory ▾“ = `session/list` + `session/load` (agent starý rozhovor prehrá ako bežné udalosti) a nový rozhovor v tej istej karte.
 - Karty, ich posledný rozhovor (`resume`) a nedávne projekty sa pamätajú v `localStorage`; po spustení sa obnovia.
-- Rozhovor bez projektu: „Len rozhovor (bez projektu)“ pod „+“ otvorí kartu „Chat“ nad priečinkom `%APPDATA%\sk.agentbar.app\Chat` (príkaz `chat_folder`); medzi nedávne projekty sa nezapisuje.
+- Rozhovor bez projektu: „Len rozhovor (bez projektu)“ pod „+“ otvorí vždy novú kartu „Chat“ (druhá je „Chat 2“…) nad priečinkom `%APPDATA%\sk.agentbar.app\Chat` (príkaz `chat_folder`); medzi nedávne projekty sa nezapisuje.
 - Hlavička okna má dva riadky: `.bar` (karty, „+“, tlačidlá okna 📌 ▢ – ✕) a `.toolbar` (priečinok aktívnej karty `#where`, ponuky Rozhovory / písmo / Motív / ?). Nové tlačidlá ponúk dávať do `.toolbar`, nech karty majú miesto.
 - Karty sa dajú ťahaním preusporiadať (`pointerdown` v `createTab`, `dropIndex`; HTML5 drag-and-drop vo WebView2 s Tauri nefunguje). Rozhovory v ponuke sa dajú pripnúť navrch (`agentbar.chats.pinned`, `pinnedFirst`).
 - Ponuka Rozhovory má pri viac ako 5 rozhovoroch pole na hľadanie (`menuSearch`, `matchesQuery` vo `format.ts`).
@@ -38,6 +38,8 @@ Komunikácia s používateľom: **po slovensky**, jednoducho. Používateľ sa n
 - Izba sa pri zmene šírky alebo motívu načíta znova a stav by zabudla: po štarte pošle `pet-ready` a hlavné okno jej stav zopakuje (`resendToRoom` v [src/mascot.ts](src/mascot.ts)).
 - Agent začína každý nový alebo načítaný rozhovor s predvoleným modelom. Karta si preto pamätá voľby používateľa (`tab.prefs`: model, úsilie, režim povolení; ukladá sa s kartami) a `reapplyPrefs` ich po každom štarte rozhovoru nastaví znova.
 - Počas práce agenta sa panel modelu dá otvoriť, ale je len na čítanie (`lockPanel`); `/usage` a `/model` bez mena sa vykonajú hneď, neradia sa do poradia.
+- Veci „len na pozretie“ (`/usage`, `/setup`) sa ukazujú vo vyskakovacom okienku nad rozhovorom ([src/popup.ts](src/popup.ts), `openPopup` / `closePopup`, Esc zavrie), nie ako karty v rozhovore. Text spotreby pod poľom na písanie ho otvára klikom.
+- Obrázky v správe ([src/attachments.ts](src/attachments.ts)): Ctrl+V zo schránky alebo sponka pri odoslaní; čakajú ako náhľady nad poľom (`tab.pictures`), zmenšia sa na max. 1568 bodov a idú agentovi ako ACP bloky `{ type: "image", data, mimeType }` (parameter `images` príkazu `send_prompt`).
 - Príkazy s lomkou: `/usage`, `/model`, `/new` vybavuje AgentBar sám (fungujú pre každého dodávateľa), ostatné idú agentovi. Ponuka po napísaní „/“ spája vlastné príkazy s tými, čo pošle agent (`available_commands_update`).
 - Riadok nástroja má telo podľa `content` z `tool_call(_update)`: `diff` (zmena súboru, porovnanie riadkov robí `diffLines`) alebo text (výstup príkazu). Úvahy sú zbalené („Premýšľal 3 s“). Zhutnenie rozhovoru chodí ako nástroj s `_meta.claudeCode.toolName = "compact"`.
 - Limity predplatného sa dajú vypýtať hneď požiadavkou `quota/status` (príkaz `quota_status`), netreba čakať na `quota/status_update`.

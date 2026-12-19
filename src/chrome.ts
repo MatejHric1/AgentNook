@@ -1,7 +1,8 @@
 // The title bar, status and input box – they always show the active tab.
 
 import { mascotSay } from "./mascot";
-import { historyBtn, input, sendBtn, settingsBtn, settingsPanel, statusEl, statusTextEl, usageEl, whereEl } from "./dom";
+import { attachBtn, historyBtn, input, sendBtn, settingsBtn, settingsPanel, statusEl, statusTextEl, usageEl, whereEl } from "./dom";
+import { renderAttachments } from "./attachments";
 import { folderName } from "./format";
 import { t } from "./i18n";
 import { renderOptions } from "./settings-panel";
@@ -27,12 +28,14 @@ export function renderChrome() {
   input.disabled = !ready;
   sendBtn.disabled = !ready;
   // While the agent works the button stops it; once you type, it sends (queues) the message.
-  const stop = !!tab?.busy && !input.value.trim();
+  const stop = !!tab?.busy && !input.value.trim() && !tab.pictures.length;
   sendBtn.textContent = stop ? "■" : "↑";
   sendBtn.title = stop ? t("Stop") : tab?.busy ? t("Send when the agent finishes (Enter)") : t("Send (Enter)");
   sendBtn.dataset.mode = stop ? "stop" : "send";
   historyBtn.disabled = !ready || !!tab?.busy;
   usageEl.textContent = [tab?.context, tab?.quota].filter(Boolean).join(" · ");
+  attachBtn.disabled = !ready;
+  renderAttachments();
   whereEl.textContent = tab?.cwd ?? "";
   whereEl.title = tab?.cwd ?? "";
 }

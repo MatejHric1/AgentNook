@@ -1,6 +1,10 @@
 // Slovak translations (chat). Keys are the English texts used in the code.
 
 export const chat: Record<string, string> = {
+  "Attach an image (or paste one with Ctrl+V)": "Priložiť obrázok (alebo ho vlož cez Ctrl+V)",
+  "Attach an image": "Priložiť obrázok",
+  "Attached image": "Priložený obrázok",
+  "Remove image": "Odobrať obrázok",
   "Writing…": "Píšem…",
   "Thinking…": "Premýšľam…",
   "{0} tokens": "{0} tokenov",

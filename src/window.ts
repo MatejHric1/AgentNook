@@ -6,6 +6,7 @@ import { getCurrentWindow } from "@tauri-apps/api/window";
 import { appEl, input, menuEl, settingsPanel } from "./dom";
 import { t } from "./i18n";
 import { closeMenu } from "./menu";
+import { closePopup } from "./popup";
 import { toggleSettings } from "./settings-panel";
 import { remember } from "./store";
 import { active } from "./state";
@@ -152,6 +153,7 @@ void getCurrentWindow()
 
 window.addEventListener("keydown", (event) => {
   if (event.key !== "Escape") return;
+  if (closePopup()) return;
   if (!menuEl.hidden) closeMenu();
   else if (!settingsPanel.hidden) toggleSettings(false);
   else closeApp();

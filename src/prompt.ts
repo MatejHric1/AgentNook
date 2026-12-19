@@ -2,6 +2,7 @@
 
 import { invoke } from "@tauri-apps/api/core";
 import { markSeen, setMascot } from "./mascot";
+import { showPictures, takePictures } from "./attachments";
 import { autoGrow, petSay, renderChrome, setStatus } from "./chrome";
 import { renderSlash, runLocalCommand } from "./commands";
 import { input } from "./dom";
@@ -9,20 +10,21 @@ import { t } from "./i18n";
 import { addMessage, append, hideWorking, showError, showWorking } from "./messages";
 import { active, tabs } from "./state";
 import { rememberChat } from "./tabs";
-import { Tab } from "./types";
+import { Picture, Tab } from "./types";
 
 /** Sends what is in the input box – or, if the agent is still working, puts it in the queue. */
 export async function sendPrompt() {
   const tab = active;
   const text = input.value.trim();
-  if (!tab || !text || !tab.sessionId) return;
+  if (!tab || !tab.sessionId || (!text && !tab.pictures.length)) return;
 
   input.value = "";
   autoGrow();
   renderSlash();
-  if (tab.busy && isLookOnly(text)) runLocalCommand(tab, text);
-  else if (tab.busy) queuePrompt(tab, text);
-  else await runPrompt(tab, text);
+  if (tab.busy && isLookOnly(text)) return void runLocalCommand(tab, text);
+  const pictures = takePictures(tab);
+  if (tab.busy) queuePrompt(tab, text, pictures);
+  else await runPrompt(tab, text, pictures);
   if (tab === active) renderChrome();
 }
 
@@ -35,8 +37,9 @@ function isLookOnly(text: string): boolean {
  * A message written while the agent works waits in the transcript, dimmed, and is sent as
  * soon as the current turn ends. A click on it takes it back out of the queue.
  */
-function queuePrompt(tab: Tab, text: string) {
+function queuePrompt(tab: Tab, text: string, pictures: Picture[]) {
   const el = addMessage(tab, "user queued", text);
+  showPictures(el, pictures);
   el.title = t("Waiting for the agent to finish – click to cancel");
   el.addEventListener("click", () => {
     const index = tab.queue.findIndex((item) => item.el === el);
@@ -44,7 +47,7 @@ function queuePrompt(tab: Tab, text: string) {
     tab.queue.splice(index, 1);
     el.remove();
   });
-  tab.queue.push({ text, el });
+  tab.queue.push({ text, el, pictures });
   tab.pane.scrollTop = tab.pane.scrollHeight;
 }
 
@@ -52,6 +55,7 @@ function queuePrompt(tab: Tab, text: string) {
 function returnQueue(tab: Tab) {
   if (!tab.queue.length) return;
   const texts = tab.queue.map((item) => item.text);
+  tab.pictures = [...tab.queue.flatMap((item) => item.pictures), ...tab.pictures];
   for (const item of tab.queue) item.el.remove();
   tab.queue = [];
   if (tab === active) {
@@ -62,8 +66,8 @@ function returnQueue(tab: Tab) {
   }
 }
 
-async function runPrompt(tab: Tab, text: string, queued?: HTMLElement) {
-  if (text.startsWith("/") && runLocalCommand(tab, text)) {
+async function runPrompt(tab: Tab, text: string, pictures: Picture[], queued?: HTMLElement) {
+  if (text.startsWith("/") && !pictures.length && runLocalCommand(tab, text)) {
     queued?.remove();
     return nextQueued(tab);
   }
@@ -75,7 +79,7 @@ async function runPrompt(tab: Tab, text: string, queued?: HTMLElement) {
     queued.removeAttribute("title");
     append(tab, queued);
   } else {
-    addMessage(tab, "user", text);
+    showPictures(addMessage(tab, "user", text), pictures);
   }
   tab.pane.scrollTop = tab.pane.scrollHeight;
   tab.busy = true;
@@ -86,7 +90,12 @@ async function runPrompt(tab: Tab, text: string, queued?: HTMLElement) {
 
   let delivered = false;
   try {
-    const result = await invoke<{ stopReason?: string }>("send_prompt", { tab: tab.id, text });
+    const result = await invoke<{ stopReason?: string }>("send_prompt", {
+      tab: tab.id,
+      text,
+      // Pictures go to the agent as ACP "image" content blocks.
+      images: pictures.map(({ data, mimeType }) => ({ type: "image", data, mimeType })),
+    });
     if (result.stopReason === "cancelled") {
       addMessage(tab, "note", t("Stopped"));
     } else {
@@ -111,7 +120,7 @@ async function runPrompt(tab: Tab, text: string, queued?: HTMLElement) {
 
 function nextQueued(tab: Tab) {
   const next = tab.queue.shift();
-  if (next) void runPrompt(tab, next.text, next.el);
+  if (next) void runPrompt(tab, next.text, next.pictures, next.el);
 }
 
 /** The agent's turn has ended: tab status, the "unread" dot and the mascot in the room. */

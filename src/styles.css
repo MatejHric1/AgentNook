@@ -601,11 +601,98 @@ button.primary {
   .working .dots i { animation: none; opacity: 0.7; }
 }
 
+/* Pop-up over the chat (usage, setup). */
+.popup-backdrop {
+  position: absolute;
+  inset: 0;
+  z-index: 8;
+  display: grid;
+  place-items: center;
+  padding: 20px;
+  background: color-mix(in srgb, var(--bg) 55%, transparent);
+  backdrop-filter: blur(1px);
+  border-radius: inherit;
+}
+.popup {
+  width: min(440px, 100%);
+  max-height: 100%;
+  display: flex;
+  flex-direction: column;
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  box-shadow: 0 12px 34px rgba(0, 0, 0, 0.4);
+}
+.popup-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 10px 8px 8px 16px;
+  font-weight: 600;
+  border-bottom: 1px solid var(--line);
+}
+.popup-body {
+  padding: 14px 16px 16px;
+  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+.popup-body .setup { margin: 0; border: 0; padding: 0; background: transparent; }
+.usage { cursor: pointer; }
+.usage:hover { color: var(--text); }
+
 /* A note at the top of the settings panel while it is read-only. */
 .panel-note {
   margin: 0 0 8px;
   font-size: 12px;
   color: var(--muted);
+}
+
+/* Pictures waiting above the input box, and thumbnails inside a sent message. */
+.attachments {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 7px;
+  padding: 9px 11px 0;
+}
+.attachments[hidden] { display: none; }
+.attachment { position: relative; }
+.attachment img,
+.thumbs img {
+  display: block;
+  height: 58px;
+  max-width: 120px;
+  object-fit: cover;
+  border: 1px solid var(--line);
+  border-radius: 7px;
+}
+.attachment button {
+  position: absolute;
+  top: -6px;
+  right: -6px;
+  width: 18px;
+  height: 18px;
+  padding: 0;
+  line-height: 1;
+  font-size: 13px;
+  border-radius: 50%;
+  background: var(--surface);
+  color: var(--muted);
+}
+.attachment button:hover { color: var(--error); }
+.thumbs {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-top: 7px;
+}
+.thumbs:first-child { margin-top: 0; }
+.attach {
+  display: grid;
+  place-items: center;
+  padding: 4px 7px;
+  margin-left: auto;
 }
 
 /* A message waiting in the queue while the agent is still working. */
@@ -1378,3 +1465,6 @@ button.danger:hover {
 :root[data-max] body { padding: 0; }
 :root[data-max] .app { border-radius: 0; border-color: transparent; box-shadow: none; }
 :root[data-max] .grip { display: none; }
+
+/* The paperclip takes the free space, so the send button sits right next to it. */
+#attach + #send { margin-left: 0; }

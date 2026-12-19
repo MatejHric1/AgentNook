@@ -111,6 +111,13 @@ export interface OpenResult {
   session: Session | null;
 }
 
+/** An image attached to a message: base64 data for the agent, a data URL for showing it. */
+export interface Picture {
+  data: string;
+  mimeType: string;
+  url: string;
+}
+
 // --- Providers and tabs ---
 
 export const PROVIDERS = {
@@ -157,7 +164,9 @@ export interface Tab {
    */
   prefs: { options: Record<string, string>; mode?: string };
   /** Messages written while the agent was working; each is sent when the previous turn ends. */
-  queue: { text: string; el: HTMLElement }[];
+  queue: { text: string; el: HTMLElement; pictures: Picture[] }[];
+  /** Pictures attached to the message being written. */
+  pictures: Picture[];
   /** The id of the chat to continue after a restart (or none). */
   resume: string | null;
   /** Data for /usage and the command menu. */
