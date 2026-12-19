@@ -427,6 +427,25 @@ fn chat_folder(app: AppHandle) -> Result<String, String> {
     Ok(dir.to_string_lossy().into_owned())
 }
 
+/// Starts the Windows screen snip (the same as Win+Shift+S). The cut-out lands in the
+/// clipboard; the window watches `clipboard_seq` to learn when.
+#[tauri::command]
+fn screen_clip() -> Result<(), String> {
+    // `ms-screenclip:` is an address Windows itself understands; Explorer opens it.
+    std::process::Command::new("explorer.exe")
+        .arg("ms-screenclip:")
+        .spawn()
+        .map(|_| ()) // we don't need the child process, only to know it started
+        .map_err(|_| "The screen snip could not be started.".to_string())
+}
+
+/// A number Windows increases every time the clipboard changes.
+#[tauri::command]
+fn clipboard_seq() -> u32 {
+    // SAFETY: a plain Win32 call with no arguments and no pointers.
+    unsafe { GetClipboardSequenceNumber() }
+}
+
 /// Quits the whole AgentBar (the cross in the window's title bar) – the same as "Quit" in the tray menu.
 #[tauri::command]
 fn quit_app(app: AppHandle) {
@@ -588,6 +607,7 @@ fn raise_window(window: &tauri::WebviewWindow) {
 unsafe extern "system" {
     fn GetWindow(hwnd: isize, command: u32) -> isize;
     fn GetForegroundWindow() -> isize;
+    fn GetClipboardSequenceNumber() -> u32;
     fn GetClassNameW(hwnd: isize, name: *mut u16, max: i32) -> i32;
     fn ShowWindow(hwnd: isize, command: i32) -> i32;
     fn SetWindowPos(hwnd: isize, after: isize, x: i32, y: i32, w: i32, h: i32, flags: u32) -> i32;
@@ -748,6 +768,7 @@ pub fn run() {
             show_window(app);
         }))
         .plugin(tauri_plugin_dialog::init())
+        .plugin(tauri_plugin_clipboard_manager::init())
         .plugin(tauri_plugin_updater::Builder::new().build())
         .plugin(tauri_plugin_autostart::init(
             tauri_plugin_autostart::MacosLauncher::LaunchAgent,
@@ -799,6 +820,8 @@ pub fn run() {
             pin_main,
             quit_app,
             chat_folder,
+            screen_clip,
+            clipboard_seq,
             set_tray_labels,
             check_update,
             install_update,

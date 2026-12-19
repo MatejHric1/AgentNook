@@ -14,6 +14,7 @@ export const slashEl = document.querySelector<HTMLElement>("#slash")!;
 export const usageEl = document.querySelector<HTMLElement>("#usage")!;
 export const historyBtn = document.querySelector<HTMLButtonElement>("#history")!;
 export const themeBtn = document.querySelector<HTMLButtonElement>("#theme")!;
+export const snipBtn = document.querySelector<HTMLButtonElement>("#snip")!;
 export const attachBtn = document.querySelector<HTMLButtonElement>("#attach")!;
 export const whereEl = document.querySelector<HTMLElement>("#where")!;
 export const helpBtn = document.querySelector<HTMLButtonElement>("#help")!;

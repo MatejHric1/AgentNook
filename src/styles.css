@@ -638,6 +638,14 @@ button.primary {
   flex-direction: column;
   gap: 12px;
 }
+.popup.picture { width: auto; max-width: 100%; }
+.popup.picture .popup-body { padding: 10px; align-items: center; }
+.popup.picture img {
+  display: block;
+  max-width: 100%;
+  height: auto;
+  border-radius: 6px;
+}
 .popup-body .setup { margin: 0; border: 0; padding: 0; background: transparent; }
 .usage { cursor: pointer; }
 .usage:hover { color: var(--text); }
@@ -666,6 +674,7 @@ button.primary {
   object-fit: cover;
   border: 1px solid var(--line);
   border-radius: 7px;
+  cursor: zoom-in;
 }
 .attachment button {
   position: absolute;
@@ -1468,3 +1477,4 @@ button.danger:hover {
 
 /* The paperclip takes the free space, so the send button sits right next to it. */
 #attach + #send { margin-left: 0; }
+#snip + #attach { margin-left: 0; }

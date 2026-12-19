@@ -42,6 +42,16 @@ export function openPopup(title: string): HTMLElement {
   return body;
 }
 
+/** Shows a picture large (a click on a thumbnail). */
+export function openPicture(url: string) {
+  const body = openPopup(t("Image"));
+  body.parentElement!.classList.add("picture");
+  const img = document.createElement("img");
+  img.src = url;
+  img.alt = t("Attached image");
+  body.append(img);
+}
+
 /** Closes the pop-up. Returns true if there was one (so Esc knows it has done its job). */
 export function closePopup(): boolean {
   if (!backdrop) return false;

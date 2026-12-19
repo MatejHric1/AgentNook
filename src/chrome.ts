@@ -1,7 +1,7 @@
 // The title bar, status and input box – they always show the active tab.
 
 import { mascotSay } from "./mascot";
-import { attachBtn, historyBtn, input, sendBtn, settingsBtn, settingsPanel, statusEl, statusTextEl, usageEl, whereEl } from "./dom";
+import { attachBtn, snipBtn, historyBtn, input, sendBtn, settingsBtn, settingsPanel, statusEl, statusTextEl, usageEl, whereEl } from "./dom";
 import { renderAttachments } from "./attachments";
 import { folderName } from "./format";
 import { t } from "./i18n";
@@ -35,6 +35,7 @@ export function renderChrome() {
   historyBtn.disabled = !ready || !!tab?.busy;
   usageEl.textContent = [tab?.context, tab?.quota].filter(Boolean).join(" · ");
   attachBtn.disabled = !ready;
+  snipBtn.disabled = !ready;
   renderAttachments();
   whereEl.textContent = tab?.cwd ?? "";
   whereEl.title = tab?.cwd ?? "";

@@ -3,6 +3,11 @@
 export const chat: Record<string, string> = {
   "Attach an image (or paste one with Ctrl+V)": "Priložiť obrázok (alebo ho vlož cez Ctrl+V)",
   "Attach an image": "Priložiť obrázok",
+  "Snip a part of the screen and attach it": "Vystrihnúť kus obrazovky a priložiť ho",
+  "Snip the screen": "Vystrihnúť obrazovku",
+  "Image": "Obrázok",
+  "Click to enlarge": "Kliknutím zväčšiť",
+  "The snip is in the clipboard – paste it with Ctrl+V": "Výstrižok je v schránke – vlož ho cez Ctrl+V",
   "Attached image": "Priložený obrázok",
   "Remove image": "Odobrať obrázok",
   "Writing…": "Píšem…",
