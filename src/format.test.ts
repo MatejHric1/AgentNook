@@ -1,4 +1,4 @@
-import { matchesQuery } from "./format";
+import { dropIndex, matchesQuery, pinnedFirst } from "./format";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { filterCommands, folderName, mergeSettings, quotaSummary, timeAgo, uniqueMeters } from "./format";
 
@@ -90,5 +90,19 @@ describe("matchesQuery", () => {
   });
   it("prázdne hľadanie sedí na všetko", () => {
     expect(matchesQuery("čokoľvek", "")).toBe(true);
+  });
+});
+
+describe("dropIndex", () => {
+  it("vráti počet kariet naľavo od myši", () => {
+    expect(dropIndex([50, 150, 250], 10)).toBe(0);
+    expect(dropIndex([50, 150, 250], 160)).toBe(2);
+    expect(dropIndex([50, 150, 250], 999)).toBe(3);
+  });
+});
+
+describe("pinnedFirst", () => {
+  it("dá pripnuté dopredu a ostatné nechá v pôvodnom poradí", () => {
+    expect(pinnedFirst(["a", "b", "c", "d"], (x) => x === "c" || x === "d")).toEqual(["c", "d", "a", "b"]);
   });
 });

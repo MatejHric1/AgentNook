@@ -1283,6 +1283,14 @@ button.danger:hover {
 .menu-search:focus { border-color: var(--accent); }
 .menu-row[hidden] { display: none; }
 
+/* Pripnutie rozhovoru v ponuke: sivý špendlík, farebný pri pripnutých. */
+.menu-row .chat-pin { font-size: 11px; filter: grayscale(1); }
+.menu-row .chat-pin:hover { color: inherit; background: var(--raised); }
+.menu-row .chat-pin[aria-pressed="true"] { opacity: 1; filter: none; }
+
+/* Karta, ktorú práve ťaháš na iné miesto. */
+.tab.dragging { cursor: grabbing; background: var(--raised); color: var(--text); }
+
 /* Pripináčik: bledý, kým okno nie je pripnuté. */
 .pin { font-size: 13px; opacity: 0.45; filter: grayscale(1); }
 .pin[aria-pressed="true"] { opacity: 1; filter: none; }

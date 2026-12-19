@@ -31,6 +31,19 @@ export function filterCommands(typed: string, local: SlashCommand[], fromAgent: 
     .slice(0, limit);
 }
 
+/**
+ * Ťahanie karty myšou: na ktoré miesto medzi ostatnými kartami patrí.
+ * `centers` sú stredy ostatných kariet zľava doprava, `x` je poloha myši.
+ */
+export function dropIndex(centers: number[], x: number): number {
+  return centers.filter((center) => center < x).length;
+}
+
+/** Pripnuté položky idú dopredu, inak sa poradie nemení. */
+export function pinnedFirst<T>(items: T[], isPinned: (item: T) => boolean): T[] {
+  return [...items.filter(isPinned), ...items.filter((item) => !isPinned(item))];
+}
+
 /** Text bez diakritiky a malými písmenami – na porovnávanie pri hľadaní. */
 export function plain(text: string): string {
   return text.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase();

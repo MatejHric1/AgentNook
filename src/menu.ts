@@ -32,7 +32,13 @@ const TRASH_ICON = `<svg viewBox="0 0 16 16" width="14" height="14" fill="none" 
  * Položka s košom vpravo. Kôš nemaže hneď: riadok sa najprv zmení na otázku
  * „Zmazať natrvalo?“ a až „Zmazať“ zavolá `remove`. Ponuka pri tom ostáva otvorená.
  */
-export function menuItemWithTrash(label: string, detail: string, action: () => void, remove: () => Promise<void>) {
+export function menuItemWithTrash(
+  label: string,
+  detail: string,
+  action: () => void,
+  remove: () => Promise<void>,
+  extra: HTMLElement[] = [], // ďalšie tlačidlá pred košom (napr. pripnutie)
+) {
   const row = document.createElement("div");
   row.className = "menu-row";
   const item = menuItem(label, detail, action);
@@ -52,7 +58,7 @@ export function menuItemWithTrash(label: string, detail: string, action: () => v
     keep.textContent = "Nechať";
     keep.addEventListener("click", () => {
       row.classList.remove("asking");
-      row.replaceChildren(item, trash);
+      row.replaceChildren(item, ...extra, trash);
     });
     const yes = document.createElement("button");
     yes.type = "button";
@@ -73,7 +79,7 @@ export function menuItemWithTrash(label: string, detail: string, action: () => v
     keep.focus();
   });
 
-  row.append(item, trash);
+  row.append(item, ...extra, trash);
   menuEl.append(row);
   return row;
 }

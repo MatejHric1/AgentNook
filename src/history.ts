@@ -3,19 +3,47 @@
 import { invoke } from "@tauri-apps/api/core";
 import { setStatus } from "./chrome";
 import { menuEl } from "./dom";
-import { matchesQuery, timeAgo } from "./format";
+import { matchesQuery, pinnedFirst, timeAgo } from "./format";
 import { closeMenu, menuItem, menuItemWithTrash, menuSearch } from "./menu";
 import { addMessage, append, showError } from "./messages";
 import { applySession } from "./settings-panel";
+import { remember } from "./store";
 import { active } from "./state";
 import { rememberChat, sessionReady } from "./tabs";
 import { Session, SessionInfo, Tab } from "./types";
 
+// Pripnuté rozhovory: ostávajú navrchu zoznamu. Pamätáme si len ich čísla.
+export const PINNED_KEY = "agentbar.chats.pinned";
+
+function pinnedChats(): string[] {
+  try {
+    return JSON.parse(localStorage.getItem(PINNED_KEY) ?? "[]") as string[];
+  } catch {
+    return [];
+  }
+}
+
+function pinButton(sessionId: string, title: string, pinned: boolean) {
+  const pin = document.createElement("button");
+  pin.type = "button";
+  pin.className = "trash chat-pin";
+  pin.textContent = "📌";
+  pin.title = pinned ? "Odopnúť" : "Pripnúť navrch zoznamu";
+  pin.setAttribute("aria-label", `${pin.title}: ${title}`);
+  pin.setAttribute("aria-pressed", String(pinned));
+  pin.addEventListener("click", () => {
+    const rest = pinnedChats().filter((id) => id !== sessionId);
+    remember(PINNED_KEY, JSON.stringify(pinned ? rest : [sessionId, ...rest].slice(0, 200)));
+    void openHistory(true); // zoznam sa prekreslí s novým poradím
+  });
+  return pin;
+}
+
 /** Ponuka rozhovorov v priečinku aktívnej karty: nový, alebo niektorý starší. */
-export async function openHistory() {
+export async function openHistory(refresh = false) {
   const tab = active;
   if (!tab?.sessionId || tab.busy) return;
-  if (!menuEl.hidden) return closeMenu();
+  if (!menuEl.hidden && !refresh) return closeMenu();
 
   menuEl.replaceChildren();
   menuEl.hidden = false;
@@ -25,7 +53,9 @@ export async function openHistory() {
     const result = await invoke<{ sessions?: SessionInfo[] }>("list_sessions", { tab: tab.id });
     if (menuEl.hidden || tab !== active) return; // ponuka sa medzitým zavrela
     const rows: { title: string; row: HTMLElement }[] = [];
-    for (const session of (result.sessions ?? []).slice(0, 300)) {
+    const pinned = new Set(pinnedChats());
+    const sessions = pinnedFirst((result.sessions ?? []).slice(0, 300), (s) => pinned.has(s.sessionId));
+    for (const session of sessions) {
       if (session.sessionId === tab.sessionId) continue;
       const title = session.title || "Rozhovor bez názvu";
       const row = menuItemWithTrash(
@@ -33,6 +63,7 @@ export async function openHistory() {
         timeAgo(session.updatedAt),
         () => void loadChat(tab, session),
         async () => void (await invoke("delete_session", { tab: tab.id, sessionId: session.sessionId })),
+        [pinButton(session.sessionId, title, pinned.has(session.sessionId))],
       );
       rows.push({ title, row });
     }

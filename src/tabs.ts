@@ -5,7 +5,7 @@ import { open } from "@tauri-apps/plugin-dialog";
 import { markSeen, setMascot } from "./mascot";
 import { autoGrow, renderChrome, setStatus } from "./chrome";
 import { emptyEl, input, menuEl, panesEl, tabsEl } from "./dom";
-import { folderName } from "./format";
+import { dropIndex, folderName } from "./format";
 import { loadChat } from "./history";
 import { closeMenu, menuItem } from "./menu";
 import { showEmpty, showError } from "./messages";
@@ -94,9 +94,44 @@ export function createTab(id: string, cwd: string, provider: Provider): Tab {
     commands: [],
   };
   button.title = `${cwd}\n${PROVIDERS[provider]}`;
+  let dragged = false; // práve sa ťahalo – pustenie myši nemá kartu ešte aj „kliknúť“
   button.addEventListener("click", (event) => {
+    if (dragged) return void (dragged = false);
     if (event.target === close) void closeTab(tab);
     else activate(tab);
+  });
+  // Ťahaním sa karta presunie medzi ostatnými; poradie sa pamätá.
+  button.addEventListener("pointerdown", (event) => {
+    if (event.button !== 0 || event.target === close || tabs.length < 2) return;
+    const startX = event.clientX;
+    dragged = false;
+    const move = (e: PointerEvent) => {
+      if (!dragged && Math.abs(e.clientX - startX) < 6) return; // malé cuknutie je ešte klik
+      if (!dragged) try { button.setPointerCapture(e.pointerId); } catch { /* myš už je pustená */ }
+      dragged = true;
+      button.classList.add("dragging");
+      const others = tabs.filter((t) => t !== tab);
+      const centers = others.map((t) => {
+        const box = t.button.getBoundingClientRect();
+        return box.left + box.width / 2;
+      });
+      const index = dropIndex(centers, e.clientX);
+      if (tabs.indexOf(tab) === index) return;
+      if (index < others.length) others[index].button.before(button);
+      else tabsEl.append(button);
+      tabs.splice(tabs.indexOf(tab), 1);
+      tabs.splice(index, 0, tab);
+    };
+    const up = () => {
+      button.removeEventListener("pointermove", move);
+      button.removeEventListener("pointerup", up);
+      button.removeEventListener("pointercancel", up);
+      button.classList.remove("dragging");
+      if (dragged) saveTabs();
+    };
+    button.addEventListener("pointermove", move);
+    button.addEventListener("pointerup", up);
+    button.addEventListener("pointercancel", up);
   });
   tabs.push(tab);
   return tab;
