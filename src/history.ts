@@ -4,7 +4,7 @@ import { invoke } from "@tauri-apps/api/core";
 import { setStatus } from "./chrome";
 import { menuEl } from "./dom";
 import { timeAgo } from "./format";
-import { closeMenu, menuItem } from "./menu";
+import { closeMenu, menuItem, menuItemWithTrash } from "./menu";
 import { addMessage, append, showError } from "./messages";
 import { applySession } from "./settings-panel";
 import { active } from "./state";
@@ -26,7 +26,12 @@ export async function openHistory() {
     if (menuEl.hidden || tab !== active) return; // ponuka sa medzitým zavrela
     for (const session of (result.sessions ?? []).slice(0, 30)) {
       if (session.sessionId === tab.sessionId) continue;
-      menuItem(session.title || "Rozhovor bez názvu", timeAgo(session.updatedAt), () => void loadChat(tab, session));
+      menuItemWithTrash(
+        session.title || "Rozhovor bez názvu",
+        timeAgo(session.updatedAt),
+        () => void loadChat(tab, session),
+        async () => void (await invoke("delete_session", { tab: tab.id, sessionId: session.sessionId })),
+      );
     }
   } catch (error) {
     closeMenu();

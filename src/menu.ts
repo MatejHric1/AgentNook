@@ -9,7 +9,7 @@ export function closeMenu() {
   menuEl.replaceChildren();
 }
 
-export function menuItem(label: string, detail: string, action: () => void) {
+export function menuItem(label: string, detail: string, action: () => void): HTMLButtonElement {
   const item = document.createElement("button");
   item.type = "button";
   item.className = "menu-item";
@@ -23,4 +23,56 @@ export function menuItem(label: string, detail: string, action: () => void) {
     action();
   });
   menuEl.append(item);
+  return item;
+}
+
+const TRASH_ICON = `<svg viewBox="0 0 16 16" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2.5 4.5h11M6.5 4.5V3h3v1.5M4 4.5l.6 8.5h6.8l.6-8.5M6.7 7v4M9.3 7v4"/></svg>`;
+
+/**
+ * Položka s košom vpravo. Kôš nemaže hneď: riadok sa najprv zmení na otázku
+ * „Zmazať natrvalo?“ a až „Zmazať“ zavolá `remove`. Ponuka pri tom ostáva otvorená.
+ */
+export function menuItemWithTrash(label: string, detail: string, action: () => void, remove: () => Promise<void>) {
+  const row = document.createElement("div");
+  row.className = "menu-row";
+  const item = menuItem(label, detail, action);
+
+  const trash = document.createElement("button");
+  trash.type = "button";
+  trash.className = "trash";
+  trash.title = "Zmazať rozhovor";
+  trash.setAttribute("aria-label", `Zmazať rozhovor ${label}`);
+  trash.innerHTML = TRASH_ICON;
+
+  trash.addEventListener("click", () => {
+    const question = document.createElement("span");
+    question.textContent = "Zmazať natrvalo?";
+    const keep = document.createElement("button");
+    keep.type = "button";
+    keep.textContent = "Nechať";
+    keep.addEventListener("click", () => {
+      row.classList.remove("asking");
+      row.replaceChildren(item, trash);
+    });
+    const yes = document.createElement("button");
+    yes.type = "button";
+    yes.className = "danger";
+    yes.textContent = "Zmazať";
+    yes.addEventListener("click", async () => {
+      yes.disabled = keep.disabled = true;
+      try {
+        await remove();
+        row.remove();
+      } catch (error) {
+        question.textContent = `Nepodarilo sa: ${String(error)}`;
+        keep.disabled = false;
+      }
+    });
+    row.replaceChildren(question, keep, yes);
+    row.classList.add("asking");
+    keep.focus();
+  });
+
+  row.append(item, trash);
+  menuEl.append(row);
 }

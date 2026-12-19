@@ -1160,3 +1160,60 @@ button.danger {
 button.danger:hover {
   background: color-mix(in srgb, var(--error) 12%, transparent);
 }
+
+/* Riadok v ponuke rozhovorov: názov a vpravo kôš (ukáže sa výraznejšie pri prejdení myšou). */
+.menu-row {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  border-radius: 7px;
+}
+
+.menu-row .menu-item {
+  min-width: 0;
+  flex: 1;
+}
+
+.menu-row .trash {
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: 26px;
+  height: 26px;
+  padding: 0;
+  border: 0;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--muted);
+  opacity: 0.45;
+}
+
+.menu-row:hover .trash,
+.menu-row .trash:focus-visible {
+  opacity: 1;
+}
+
+.menu-row .trash:hover {
+  color: var(--error);
+  background: color-mix(in srgb, var(--error) 12%, transparent);
+}
+
+/* Otázka pred zmazaním – nahradí celý riadok. */
+.menu-row.asking {
+  gap: 6px;
+  padding: 3px 6px 3px 9px;
+  background: color-mix(in srgb, var(--error) 8%, transparent);
+}
+
+.menu-row.asking span {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.menu-row.asking button {
+  padding: 2px 9px;
+  font-size: 12.5px;
+}
