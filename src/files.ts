@@ -5,6 +5,7 @@ import { invoke } from "@tauri-apps/api/core";
 import { appEl } from "./dom";
 import { t } from "./i18n";
 import { active } from "./state";
+import { remember } from "./store";
 
 type Entry = { name: string; dir: boolean };
 type Monaco = typeof import("./monaco");
@@ -25,6 +26,15 @@ const files = new Map<string, OpenFile>(); // by "root|path"
 const shown = new Map<string, string>(); // which file each project last showed
 let current: OpenFile | null = null;
 let root = ""; // the project the tree is showing
+
+// The whole editor can be switched off in the "Theme" menu, for those who only want the chat.
+const EDITOR_KEY = "agentnook.editor";
+export const isEditorOn = () => localStorage.getItem(EDITOR_KEY) !== "0";
+export function setEditorOn(on: boolean) {
+  remember(EDITOR_KEY, on ? "1" : "0");
+  if (!on) toggleFiles(false);
+  filesBtn.hidden = !on;
+}
 
 const isOpen = () => !view.hidden;
 const isDirty = (file: OpenFile) => file.model.getAlternativeVersionId() !== file.savedVersion;
@@ -157,13 +167,14 @@ export function refreshFiles() {
 }
 
 export function toggleFiles(open = !isOpen()) {
-  if (open && !active) return;
+  if (open && (!active || !isEditorOn())) return;
   view.hidden = !open;
   appEl.toggleAttribute("data-files", open);
   filesBtn.setAttribute("aria-pressed", String(open));
   if (open) refreshFiles();
 }
 
+filesBtn.hidden = !isEditorOn();
 filesBtn.addEventListener("click", () => toggleFiles());
 saveBtn.addEventListener("click", () => void save());
 

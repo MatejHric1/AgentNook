@@ -3,6 +3,7 @@
 import { applyTheme, BUDDIES, type Buddy, currentBuddy, currentTheme, FESTIVE_KEY, isFestive, isQuiet, QUIET_KEY, setBuddy, setFlag, setTheme, THEMES } from "./mascot";
 import { currentPetWidth, PET_SIZES, setPetWidth } from "./mascot";
 import { menuEl, themeBtn } from "./dom";
+import { isEditorOn, setEditorOn } from "./files";
 import { type Lang, lang, LANGS, t } from "./i18n";
 import { setLang } from "./lang";
 import { closeMenu, menuItem } from "./menu";
@@ -29,6 +30,7 @@ export function openThemes() {
   menuEl.append(document.createElement("hr"));
   menuItem(t("Christmas decorations"), isFestive() ? t("on") : t("off"), () => setFlag(FESTIVE_KEY, !isFestive()));
   menuItem(t("Mascot remarks"), isQuiet() ? t("muted") : t("shown"), () => setFlag(QUIET_KEY, !isQuiet()));
+  menuItem(t("Code editor (Files)"), isEditorOn() ? t("on") : t("off"), () => setEditorOn(!isEditorOn()));
   menuEl.append(document.createElement("hr"));
   for (const [width, name] of Object.entries(PET_SIZES)) {
     menuItem(t("Room: {0}", name), Number(width) === currentPetWidth() ? "✓" : "", () => setPetWidth(Number(width)));

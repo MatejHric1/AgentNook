@@ -77,6 +77,7 @@ export const tools: Record<string, string> = {
   "Instead of the room there is a small icon on the taskbar – click it to open the window (or press Ctrl+Alt+A). You can bring the mascot back in the Theme menu.":
     "Namiesto izby je na lište malá ikonka – klikom otvára okno (aj Ctrl+Alt+A). Postavičku vrátiš v ponuke Motív.",
   "Christmas decorations": "Vianočná výzdoba",
+  "Code editor (Files)": "Editor kódu (Súbory)",
   "on": "zapnutá",
   "off": "vypnutá",
   "Mascot remarks": "Hlášky postavičky",
