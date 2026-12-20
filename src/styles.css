@@ -2290,3 +2290,5 @@ button.prop-head:hover { color: var(--text); }
 .term .run-head { padding-left: 6px; gap: 6px; }
 .term .file-tabs { flex: 1; min-width: 0; }
 .term .run-head > span { flex: none; }
+.term { position: relative; }
+.term-menu { top: 26px; right: 56px; left: auto; }

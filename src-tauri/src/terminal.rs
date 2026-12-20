@@ -1,4 +1,4 @@
-//! A terminal inside the window: a real command line (PowerShell) running in the project folder.
+//! A terminal inside the window: a real command line (PowerShell or cmd) running in the project folder.
 //!
 //! A program like PowerShell expects to talk to a console, not to plain pipes – it asks for the
 //! window size, moves the cursor, colours text. Windows offers a "pseudo console" (ConPTY) for
@@ -43,10 +43,17 @@ fn whole_text(bytes: &[u8]) -> usize {
 
 /// Starts a shell in `cwd`.
 #[tauri::command]
-pub fn term_open(app: AppHandle, terminals: State<'_, Terminals>, id: String, cwd: String, cols: u16, rows: u16) -> Result<(), String> {
+pub fn term_open(app: AppHandle, terminals: State<'_, Terminals>, id: String, cwd: String, shell: Option<String>, cols: u16, rows: u16) -> Result<(), String> {
     let pair = native_pty_system().openpty(size(cols, rows)).map_err(|e| e.to_string())?;
-    let mut command = CommandBuilder::new("powershell.exe");
-    command.arg("-NoLogo");
+    // Only the shells we know are started – the name never goes to the command line as it came.
+    let mut command = match shell.as_deref() {
+        Some("cmd") => CommandBuilder::new("cmd.exe"),
+        _ => {
+            let mut powershell = CommandBuilder::new("powershell.exe");
+            powershell.arg("-NoLogo");
+            powershell
+        }
+    };
     command.cwd(&cwd);
     let mut child = pair.slave.spawn_command(command).map_err(|e| e.to_string())?;
     drop(pair.slave); // our copy of the shell's end is not needed any more

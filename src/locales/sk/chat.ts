@@ -242,7 +242,8 @@ export const chat: Record<string, string> = {
   "Terminal": "Terminál",
   "Terminal (Ctrl+J)": "Terminál (Ctrl+J)",
   "Start a fresh terminal": "Spustiť terminál nanovo",
-  "Another terminal": "Ďalší terminál",
+  "Another terminal (PowerShell or cmd)": "Ďalší terminál (PowerShell alebo cmd)",
+  "Command Prompt (cmd)": "Príkazový riadok (cmd)",
   "The terminal has ended – press Enter to start it again.": "Terminál skončil – Enter ho spustí znova.",
   "terminal in the project folder": "terminál v priečinku projektu",
 

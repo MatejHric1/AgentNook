@@ -13,7 +13,12 @@ import { splitter } from "./splitter";
 import { remember } from "./store";
 
 type Xterm = import("@xterm/xterm").Terminal;
-type Shell = { id: string; root: string; name: number; term: Xterm; fit: import("@xterm/addon-fit").FitAddon; el: HTMLElement; alive: boolean };
+/** Which command line runs in a terminal. */
+type Kind = "powershell" | "cmd";
+const KINDS: Record<Kind, string> = { powershell: "PowerShell", cmd: "cmd" };
+const KIND_KEY = "agentnook.term.shell"; // the kind picked last; the first terminal of a project uses it
+const lastKind = (): Kind => (localStorage.getItem(KIND_KEY) === "cmd" ? "cmd" : "powershell");
+type Shell = { id: string; root: string; name: number; kind: Kind; term: Xterm; fit: import("@xterm/addon-fit").FitAddon; el: HTMLElement; alive: boolean };
 /** The terminals of one project and which of them is shown. */
 type Group = { shells: Shell[]; shown: Shell | null; count: number; opening: boolean };
 
@@ -43,14 +48,14 @@ async function start(shell: Shell) {
   shell.id = crypto.randomUUID();
   shell.alive = true;
   try {
-    await invoke("term_open", { id: shell.id, cwd: shell.root, cols: shell.term.cols, rows: shell.term.rows });
+    await invoke("term_open", { id: shell.id, cwd: shell.root, shell: shell.kind, cols: shell.term.cols, rows: shell.term.rows });
   } catch (error) {
     shell.alive = false;
     shell.term.writeln(t(String(error)));
   }
 }
 
-async function create(root: string, name: number): Promise<Shell> {
+async function create(root: string, name: number, kind: Kind): Promise<Shell> {
   const [{ Terminal }, { FitAddon }] = await Promise.all([import("@xterm/xterm"), import("@xterm/addon-fit"), import("@xterm/xterm/css/xterm.css")]);
   const el = document.createElement("div");
   el.className = "term-view";
@@ -60,7 +65,7 @@ async function create(root: string, name: number): Promise<Shell> {
   term.loadAddon(fit);
   term.open(el);
   fit.fit();
-  const shell: Shell = { id: "", root, name, term, fit, el, alive: false };
+  const shell: Shell = { id: "", root, name, kind, term, fit, el, alive: false };
   term.onData((data) => {
     if (shell.alive) void invoke("term_write", { id: shell.id, data }).catch(() => {});
     else if (data === "\r") void start(shell); // Enter in an ended terminal starts a new shell
@@ -84,14 +89,14 @@ async function create(root: string, name: number): Promise<Shell> {
 }
 
 /** Opens one more terminal in a project and shows it. */
-async function addShell(root: string) {
+async function addShell(root: string, kind: Kind = lastKind()) {
   const group = groupOf(root);
   if (group.opening) return; // one is already on its way
   group.opening = true;
   // Only the shown terminal may be visible: xterm measures itself by its element.
   for (const other of everyShell()) other.el.hidden = true;
   try {
-    const shell = await create(root, ++group.count);
+    const shell = await create(root, ++group.count, kind);
     group.shells.push(shell);
     group.shown = shell;
   } finally {
@@ -126,7 +131,7 @@ function renderTabs() {
     tab.className = "file-tab";
     tab.toggleAttribute("data-current", shell === group.shown);
     const label = document.createElement("span");
-    label.textContent = `${t("Terminal")} ${shell.name}`;
+    label.textContent = `${KINDS[shell.kind]} ${shell.name}`;
     const close = document.createElement("span");
     close.className = "file-close";
     close.textContent = "×";
@@ -177,10 +182,10 @@ export function toggleTerminal(on = !isShown()) {
 /** The Files view changed project (another tab): the panel follows. Called by files.ts. */
 export function syncTerminal() {
   if (!filesOpen()) return;
-  if (localStorage.getItem(OPEN_KEY) === "1" && !isShown()) {
-    panel.hidden = false;
-    railBtn.setAttribute("aria-pressed", "true");
-  }
+  // The panel is open or closed as it was left – the same for every project.
+  const on = localStorage.getItem(OPEN_KEY) === "1";
+  panel.hidden = !on;
+  railBtn.setAttribute("aria-pressed", String(on));
   void showCurrent(false);
 }
 
@@ -215,10 +220,33 @@ matchMedia("(prefers-color-scheme: dark)").addEventListener("change", () => {
 splitter(document.querySelector<HTMLElement>("#term-edge")!, panel, "agentnook.term.height", { edge: "top", min: 90, max: 700, initial: 220 });
 railBtn.addEventListener("click", () => toggleTerminal());
 document.querySelector("#term-close")!.addEventListener("click", () => toggleTerminal(false));
-document.querySelector("#term-add")!.addEventListener("click", () => {
-  const root = currentRoot();
-  if (root) void addShell(root).then(() => showCurrent(true));
+// "+" asks which command line the new terminal should run; the answer is remembered.
+const addBtn = document.querySelector<HTMLButtonElement>("#term-add")!;
+let kindMenu: HTMLElement | null = null;
+const closeKindMenu = () => {
+  kindMenu?.remove();
+  kindMenu = null;
+};
+addBtn.addEventListener("click", () => {
+  if (kindMenu) return closeKindMenu();
+  const menu = document.createElement("div");
+  menu.className = "design-menu term-menu";
+  for (const kind of Object.keys(KINDS) as Kind[]) {
+    const item = document.createElement("button");
+    item.type = "button";
+    item.textContent = kind === "cmd" ? t("Command Prompt (cmd)") : KINDS[kind];
+    item.addEventListener("click", () => {
+      closeKindMenu();
+      remember(KIND_KEY, kind);
+      const root = currentRoot();
+      if (root) void addShell(root, kind).then(() => showCurrent(true));
+    });
+    menu.append(item);
+  }
+  panel.append(menu);
+  kindMenu = menu;
 });
+window.addEventListener("pointerdown", (event) => kindMenu && !kindMenu.contains(event.target as Node) && !addBtn.contains(event.target as Node) && closeKindMenu(), true);
 // ↻ starts the shown terminal afresh: the old shell is stopped, a new one takes its place.
 document.querySelector("#term-restart")!.addEventListener("click", () => {
   const shell = groups.get(currentRoot())?.shown;
