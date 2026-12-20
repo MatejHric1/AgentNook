@@ -78,6 +78,7 @@ export const tools: Record<string, string> = {
     "Namiesto izby je na lište malá ikonka – klikom otvára okno (aj Ctrl+Alt+A). Postavičku vrátiš v ponuke Motív.",
   "Christmas decorations": "Vianočná výzdoba",
   "Code editor (Files)": "Editor kódu (Súbory)",
+  "Save files automatically": "Ukladať súbory automaticky",
   "on": "zapnutá",
   "off": "vypnutá",
   "Mascot remarks": "Hlášky postavičky",

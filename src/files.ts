@@ -66,6 +66,21 @@ export function setEditorOn(on: boolean) {
   filesBtn.hidden = !on;
 }
 
+// Autosave: edits are written to disk a moment after you stop typing (and when you leave the window).
+const AUTOSAVE_KEY = "agentnook.autosave";
+export const isAutosaveOn = () => localStorage.getItem(AUTOSAVE_KEY) !== "0";
+export function setAutosave(on: boolean) {
+  remember(AUTOSAVE_KEY, on ? "1" : "0");
+  if (on) void save();
+}
+let autosaveTimer = 0;
+function autosaveSoon() {
+  clearTimeout(autosaveTimer);
+  if (isAutosaveOn()) autosaveTimer = window.setTimeout(() => void save(), 1000);
+}
+// Leaving the window (to try the program, to look something up): save at once.
+window.addEventListener("blur", () => isAutosaveOn() && editor && anyDirty() && void save());
+
 const isOpen = () => !view.hidden;
 const isDirty = (file: OpenFile) => file.model.getAlternativeVersionId() !== file.savedVersion;
 /** True when some file of the shown project has edits that are not on disk yet. */
@@ -324,6 +339,7 @@ async function ensureEditor() {
   });
   editor.onDidChangeModelContent(() => {
     renderHead();
+    autosaveSoon();
     // Typing in the code (or an undo) while the designer is open: redraw it shortly after.
     clearTimeout(refreshTimer);
     if (designer) refreshTimer = window.setTimeout(() => void designer?.refresh(), 250);
