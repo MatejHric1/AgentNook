@@ -3,6 +3,8 @@
 export const chat: Record<string, string> = {
   "Attach an image (or paste one with Ctrl+V)": "Priložiť obrázok (alebo ho vlož cez Ctrl+V)",
   "Attach an image": "Priložiť obrázok",
+  "Sleeping": "Spí",
+  "Sleeping – click to wake it up": "Spí – klikni a zobudí sa",
   "Snip a part of the screen and attach it": "Vystrihnúť kus obrazovky a priložiť ho",
   "Snip the screen": "Vystrihnúť obrazovku",
   "Image": "Obrázok",

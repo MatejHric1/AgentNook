@@ -4,7 +4,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 // do not depend on the machine running the tests. (Hoisted above the imports below.)
 vi.hoisted(() => vi.stubGlobal("navigator", { language: "en" }));
 
-import { dropIndex, elapsed, matchesQuery, pendingPrefs, pinnedFirst, shortCount } from "./format";
+import { canSleep, dropIndex, elapsed, matchesQuery, pendingPrefs, pinnedFirst, shortCount } from "./format";
 import { filterCommands, folderName, mergeSettings, quotaSummary, timeAgo, uniqueMeters } from "./format";
 
 describe("folderName", () => {
@@ -140,5 +140,22 @@ describe("pendingPrefs", () => {
   });
   it("skips what is already set or no longer offered", () => {
     expect(pendingPrefs(options, { model: "fable", effort: "extreme", gone: "x" })).toEqual([]);
+  });
+});
+
+describe("canSleep", () => {
+  const quiet = { started: true, onScreen: false, busy: false, waiting: false, idleMs: 20 * 60_000 };
+  const limit = 15 * 60_000;
+  it("lets a quiet background tab sleep", () => {
+    expect(canSleep(quiet, limit)).toBe(true);
+  });
+  it("keeps awake the tab on screen, a working one and one waiting for an answer", () => {
+    expect(canSleep({ ...quiet, onScreen: true }, limit)).toBe(false);
+    expect(canSleep({ ...quiet, busy: true }, limit)).toBe(false);
+    expect(canSleep({ ...quiet, waiting: true }, limit)).toBe(false);
+  });
+  it("waits for the time limit and ignores tabs that never started", () => {
+    expect(canSleep({ ...quiet, idleMs: 60_000 }, limit)).toBe(false);
+    expect(canSleep({ ...quiet, started: false }, limit)).toBe(false);
   });
 });

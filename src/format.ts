@@ -109,3 +109,15 @@ export function mergeSettings(local: Record<string, string>, file: Record<string
   }
   return added;
 }
+
+/**
+ * Whether a tab's agent may be put to sleep (its process stopped to free memory):
+ * it runs, it is not the tab on screen, it is not working or waiting for an answer,
+ * and nothing has happened in it for longer than `limitMs`.
+ */
+export function canSleep(
+  tab: { started: boolean; onScreen: boolean; busy: boolean; waiting: boolean; idleMs: number },
+  limitMs: number,
+): boolean {
+  return tab.started && !tab.onScreen && !tab.busy && !tab.waiting && tab.idleMs >= limitMs;
+}

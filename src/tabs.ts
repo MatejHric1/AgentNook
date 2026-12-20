@@ -5,7 +5,7 @@ import { open } from "@tauri-apps/plugin-dialog";
 import { markSeen, setMascot } from "./mascot";
 import { autoGrow, renderChrome, setStatus } from "./chrome";
 import { emptyEl, input, menuEl, panesEl, tabsEl } from "./dom";
-import { dropIndex, folderName } from "./format";
+import { canSleep, dropIndex, folderName } from "./format";
 import { loadChat } from "./history";
 import { t } from "./i18n";
 import { closeMenu, menuItem } from "./menu";
@@ -164,6 +164,33 @@ export function activate(tab: Tab | null) {
   }
   saveTabs();
 }
+
+// --- Sleeping tabs ---
+// Every started tab keeps its own agent process (hundreds of MB). A tab left alone in the
+// background for a while is put to sleep: the process stops, the tab stays. Clicking it starts
+// the agent again and loads the conversation back (the same path as after restarting the app).
+
+const SLEEP_AFTER = 15 * 60_000;
+const lastUsed = new WeakMap<Tab, number>(); // a WeakMap forgets a tab once the tab itself is gone
+
+export async function sleepTab(tab: Tab) {
+  await invoke("close_tab", { tab: tab.id }).catch(() => {});
+  tab.started = false;
+  resetTab(tab);
+  setStatus(tab, "idle", t("Sleeping"));
+  tab.button.title = `${tab.cwd}\n${t("Sleeping – click to wake it up")}`;
+}
+
+setInterval(() => {
+  const now = Date.now();
+  for (const tab of tabs) {
+    const onScreen = tab === active; // the open tab stays awake, even while the window is hidden
+    const waiting = tab.openPermissions.size > 0 || tab.queue.length > 0;
+    if (onScreen || tab.busy || waiting || !lastUsed.has(tab)) lastUsed.set(tab, now);
+    const idleMs = now - (lastUsed.get(tab) ?? now);
+    if (canSleep({ started: tab.started, onScreen, busy: tab.busy, waiting, idleMs }, SLEEP_AFTER)) void sleepTab(tab);
+  }
+}, 60_000);
 
 export function clearUnread(tab: Tab) {
   tab.unread = false;
