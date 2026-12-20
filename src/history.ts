@@ -14,7 +14,7 @@ import { rememberChat, sessionReady } from "./tabs";
 import { Session, SessionInfo, Tab } from "./types";
 
 // Pinned chats: they stay at the top of the list. We remember only their ids.
-export const PINNED_KEY = "agentbar.chats.pinned";
+export const PINNED_KEY = "agentnook.chats.pinned";
 
 function pinnedChats(): string[] {
   try {

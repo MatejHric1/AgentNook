@@ -212,7 +212,7 @@ fn handle_incoming(
             let refusal = json!({
                 "jsonrpc": "2.0",
                 "id": id,
-                "error": { "code": -32601, "message": format!("AgentBar does not support \"{method}\".") }
+                "error": { "code": -32601, "message": format!("Agent Nook does not support \"{method}\".") }
             });
             let _ = outgoing.send(refusal.to_string());
         }

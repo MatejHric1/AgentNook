@@ -24,8 +24,8 @@ export const chat: Record<string, string> = {
   "open": "otvorený",
   "Another folder…": "Iný priečinok…",
   "Just chat (no project)": "Len rozhovor (bez projektu)",
-  "Welcome to AgentBar. A few things need setting up before we start – just click through from top to bottom.":
-    "Vitaj v AgentBare. Než začneme, treba pár vecí pripraviť – stačí klikať zhora nadol.",
+  "Welcome to Agent Nook. A few things need setting up before we start – just click through from top to bottom.":
+    "Vitaj v Agent Nooku. Než začneme, treba pár vecí pripraviť – stačí klikať zhora nadol.",
   "Continue a project, or open another folder.": "Pokračuj v projekte, alebo otvor iný priečinok.",
   "Open a project – the folder the agent should work in.": "Otvor projekt – priečinok, nad ktorým má agent pracovať.",
   "Open project": "Otvoriť projekt",

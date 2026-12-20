@@ -15,8 +15,8 @@ export const tools: Record<string, string> = {
   "Pick the model, effort and permissions (or directly: /model sonnet)": "Vybrať model, úsilie a povolenia (alebo rovno: /model sonnet)",
   "Start a new chat in this project (Ctrl+N)": "Začať nový rozhovor v tomto projekte (Ctrl+N)",
   "Delete this chat – asks first (Ctrl+D)": "Zmazať tento rozhovor – najprv sa opýta (Ctrl+D)",
-  "Check whether a newer version of AgentBar is out": "Pozrieť, či nevyšla novšia verzia AgentBaru",
-  "Check and install what AgentBar needs": "Skontrolovať a doinštalovať, čo AgentBar potrebuje",
+  "Check whether a newer version of Agent Nook is out": "Pozrieť, či nevyšla novšia verzia Agent Nooku",
+  "Check and install what Agent Nook needs": "Skontrolovať a doinštalovať, čo Agent Nook potrebuje",
   "Model: {0}": "Model: {0}",
   "Couldn't find the model “{0}” – pick one from the list.": "Model „{0}“ som v ponuke nenašiel – vyber si zo zoznamu.",
 

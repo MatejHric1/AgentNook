@@ -27,7 +27,7 @@ export function saveTabs() {
 
 // --- Recent projects: so the folder doesn't have to be looked up every time ---
 
-export const RECENT_KEY = "agentbar.recent";
+export const RECENT_KEY = "agentnook.recent";
 
 export function recentProjects(): string[] {
   try {
@@ -202,7 +202,7 @@ export async function addTab(cwd?: string, remember = true, another = false) {
   renderEmpty();
 }
 
-/** A chat without a project: a "Chat" tab over AgentBar's own empty folder. */
+/** A chat without a project: a "Chat" tab over Agent Nook's own empty folder. */
 export async function addChat() {
   // Always a new tab: you can have several plain chats side by side.
   await addTab(await invoke<string>("chat_folder"), false, true);
@@ -225,7 +225,7 @@ export function openProjects() {
 export function renderEmpty() {
   if (!setupReady()) {
     // First run: install what is missing first; then the regular screen is shown.
-    showEmpty(emptyEl, t("Welcome to AgentBar. A few things need setting up before we start – just click through from top to bottom."));
+    showEmpty(emptyEl, t("Welcome to Agent Nook. A few things need setting up before we start – just click through from top to bottom."));
     emptyEl.firstElementChild!.append(
       setupCard(() => {
         renderEmpty();

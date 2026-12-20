@@ -137,7 +137,7 @@ async fn open_tab(
                     "fs": { "readTextFile": false, "writeTextFile": false },
                     "terminal": false
                 },
-                "clientInfo": { "name": "agentbar", "title": "AgentBar", "version": env!("CARGO_PKG_VERSION") }
+                "clientInfo": { "name": "agentnook", "title": "Agent Nook", "version": env!("CARGO_PKG_VERSION") }
             }),
         )
         .await?;
@@ -429,7 +429,7 @@ fn pin_main(app: AppHandle, pinned: bool, x: Option<i32>, y: Option<i32>) -> Res
     Ok(())
 }
 
-/// The folder for conversations without a project (`%APPDATA%\sk.agentbar.app\Chat`). The agent always
+/// The folder for conversations without a project (`%APPDATA%\sk.agentnook.app\Chat`). The agent always
 /// needs some folder, so we give it an empty one of our own; we create it if it does not exist yet.
 #[tauri::command]
 fn chat_folder(app: AppHandle) -> Result<String, String> {
@@ -457,7 +457,7 @@ fn clipboard_seq() -> u32 {
     unsafe { GetClipboardSequenceNumber() }
 }
 
-/// Quits the whole AgentBar (the cross in the window's title bar) – the same as "Quit" in the tray menu.
+/// Quits the whole Agent Nook (the cross in the window's title bar) – the same as "Quit" in the tray menu.
 #[tauri::command]
 fn quit_app(app: AppHandle) {
     app.exit(0);
@@ -637,7 +637,7 @@ async fn check_update(app: AppHandle) -> Result<Option<String>, String> {
     Ok(update.map(|update| update.version))
 }
 
-/// Downloads the new version, verifies its signature, installs it and starts AgentBar again.
+/// Downloads the new version, verifies its signature, installs it and starts Agent Nook again.
 #[tauri::command]
 async fn install_update(app: AppHandle) -> Result<(), String> {
     let updater = app.updater().map_err(|e| e.to_string())?;
@@ -691,7 +691,7 @@ fn set_tray_labels(
 fn build_tray(app: &tauri::App) -> tauri::Result<()> {
     let toggle = MenuItem::with_id(app, "toggle", "Show / hide", true, None::<&str>)?;
     let pet_home = MenuItem::with_id(app, "pet-home", "Bring the room back to the taskbar", true, None::<&str>)?;
-    // A check item: AgentBar gets registered among the programs Windows starts after sign-in.
+    // A check item: Agent Nook gets registered among the programs Windows starts after sign-in.
     // It is disabled during development – a development build needs a running `npm run tauri dev`.
     let autostart = CheckMenuItem::with_id(
         app,
@@ -701,7 +701,7 @@ fn build_tray(app: &tauri::App) -> tauri::Result<()> {
         app.autolaunch().is_enabled().unwrap_or(false),
         None::<&str>,
     )?;
-    let quit = MenuItem::with_id(app, "quit", "Quit AgentBar", true, None::<&str>)?;
+    let quit = MenuItem::with_id(app, "quit", "Quit Agent Nook", true, None::<&str>)?;
     let menu = Menu::with_items(app, &[&toggle, &pet_home, &autostart, &quit])?;
 
     // Keep the items reachable for `set_tray_labels`. `autostart` is cloned, because the
@@ -714,7 +714,7 @@ fn build_tray(app: &tauri::App) -> tauri::Result<()> {
     });
 
     let mut tray = TrayIconBuilder::new()
-        .tooltip("AgentBar (Ctrl+Alt+A)")
+        .tooltip("Agent Nook (Ctrl+Alt+A)")
         .menu(&menu)
         .show_menu_on_left_click(false)
         // `move` = the closure takes ownership of the `autostart` item, so it can check it later.
@@ -844,5 +844,5 @@ pub fn run() {
             setup::install_gemini
         ])
         .run(tauri::generate_context!())
-        .expect("AgentBar failed to start");
+        .expect("Agent Nook failed to start");
 }

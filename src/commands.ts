@@ -16,7 +16,7 @@ import { checkUpdate } from "./update";
 import { showUsage } from "./usage";
 
 // --- Slash commands ---
-// AgentBar handles these itself, so they work the same for Claude and Codex.
+// Agent Nook handles these itself, so they work the same for Claude and Codex.
 // Anything else starting with a slash goes to the agent (e.g. /compact or a plugin skill).
 
 export const LOCAL_COMMANDS: SlashCommand[] = [
@@ -24,11 +24,11 @@ export const LOCAL_COMMANDS: SlashCommand[] = [
   { name: "model", description: t("Pick the model, effort and permissions (or directly: /model sonnet)") },
   { name: "new", description: t("Start a new chat in this project (Ctrl+N)") },
   { name: "delete", description: t("Delete this chat – asks first (Ctrl+D)") },
-  { name: "update", description: t("Check whether a newer version of AgentBar is out") },
-  { name: "setup", description: t("Check and install what AgentBar needs") },
+  { name: "update", description: t("Check whether a newer version of Agent Nook is out") },
+  { name: "setup", description: t("Check and install what Agent Nook needs") },
 ];
 
-/** Tries to handle the command inside AgentBar. Returns false if the agent should get it. */
+/** Tries to handle the command inside Agent Nook. Returns false if the agent should get it. */
 export function runLocalCommand(tab: Tab, text: string): boolean {
   const [command, ...rest] = text.slice(1).split(/\s+/);
   const arg = rest.join(" ").toLowerCase();

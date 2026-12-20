@@ -112,7 +112,7 @@ export const THEMES: Theme[] = [
   { id: "calm", name: t("No mascot (icon only)"), weather: "", lines: { fetch: [], typing: [], delivered: [], nervous: [], sad: [], idle: [] } },
 ];
 
-export const THEME_KEY = "agentbar.theme";
+export const THEME_KEY = "agentnook.theme";
 
 export function currentTheme(): Theme {
   const id = localStorage.getItem(THEME_KEY);
@@ -160,15 +160,15 @@ export function markSeen() {
 // Two extra switches, independent of the theme:
 //   festive – Christmas decorations (hat, scarf, tree, fairy lights) in any theme
 //   quiet   – the mascot keeps her remarks to herself (she still reports what the agent is doing)
-export const FESTIVE_KEY = "agentbar.festive";
-export const QUIET_KEY = "agentbar.quiet";
+export const FESTIVE_KEY = "agentnook.festive";
+export const QUIET_KEY = "agentnook.quiet";
 export const isFestive = () => localStorage.getItem(FESTIVE_KEY) === "1";
 export const isQuiet = () => localStorage.getItem(QUIET_KEY) === "1";
 
 /** The pet that keeps the mascot company. */
 export const BUDDIES = { "": t("none"), cat: t("cat"), dog: t("dog") } as const;
 export type Buddy = keyof typeof BUDDIES;
-export const BUDDY_KEY = "agentbar.buddy";
+export const BUDDY_KEY = "agentnook.buddy";
 export function currentBuddy(): Buddy {
   const kind = localStorage.getItem(BUDDY_KEY) ?? "";
   return kind in BUDDIES ? (kind as Buddy) : "";
@@ -181,7 +181,7 @@ export function setBuddy(kind: Buddy) {
 
 /** Width of the room on the taskbar (in pixels). A smaller one helps when the taskbar is crowded with icons. */
 export const PET_SIZES = { 200: t("small"), 340: t("medium"), 480: t("large") } as const;
-export const PET_WIDTH_KEY = "agentbar.pet.width";
+export const PET_WIDTH_KEY = "agentnook.pet.width";
 export const currentPetWidth = () => Number(localStorage.getItem(PET_WIDTH_KEY)) || 340;
 export function setPetWidth(width: number) {
   remember(PET_WIDTH_KEY, String(width));

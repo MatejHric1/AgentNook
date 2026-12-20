@@ -1,5 +1,5 @@
 // The mascot's window: a small cosy room as tall as the taskbar.
-// It can be dragged elsewhere with the mouse; clicking it shows or hides AgentBar.
+// It can be dragged elsewhere with the mouse; clicking it shows or hides Agent Nook.
 // The scene is drawn for a height of 62 px and is scaled to the real window height.
 
 import { invoke } from "@tauri-apps/api/core";
@@ -13,7 +13,7 @@ import { currentPetWidth } from "./mascot";
 import { currentBuddy, currentTheme, isFestive, isQuiet, THEMES, type Lines, type MascotState, type Theme, type Weather } from "./mascot";
 
 const DESIGN_HEIGHT = 62;
-const POSITION_KEY = "agentbar.pet.position";
+const POSITION_KEY = "agentnook.pet.position";
 const HERO_W = 36;
 const DESK_W = 67;
 

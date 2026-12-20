@@ -1,4 +1,4 @@
-# AgentBar
+# Agent Nook
 
 A small Windows app that puts AI coding agents — **Claude Code**, **Codex** and **Gemini** (through Google's Antigravity CLI) — in a window
 that lives on your taskbar instead of inside one particular editor.
@@ -6,7 +6,7 @@ that lives on your taskbar instead of inside one particular editor.
 It works on any folder, so it sits happily next to Visual Studio, Rider, a game engine or
 whatever else you use: the agent edits files, your editor reloads them.
 
-> AgentBar does not ship its own agent and does not need API keys. It starts the official
+> Agent Nook does not ship its own agent and does not need API keys. It starts the official
 > agent adapters in the background and talks to them over the
 > [Agent Client Protocol](https://agentclientprotocol.com), so it uses the Claude, ChatGPT or
 > Google account you already have.
@@ -36,14 +36,14 @@ Press `F1` in the app for the list of keyboard shortcuts.
 
 ## Install
 
-Download the latest `AgentBar_x.y.z_x64-setup.exe` from
-[Releases](https://github.com/MatejHric1/AgentBar/releases) and run it.
+Download the latest `AgentNook_x.y.z_x64-setup.exe` from
+[Releases](https://github.com/MatejHric1/AgentNook-/releases) and run it.
 
 The installer is not signed with a paid certificate, so Windows SmartScreen will warn about
 an unknown publisher: choose *More info → Run anyway*.
 
 On first start a short setup guide installs what is missing: Node.js (through `winget`) and
-the agent adapters (a few hundred MB, into `%LOCALAPPDATA%\sk.agentbar.app\agents`). Then
+the agent adapters (a few hundred MB, into `%LOCALAPPDATA%\sk.agentnook.app\agents`). Then
 sign in to Claude, ChatGPT or Google when the app asks.
 
 Requirements: Windows 10 or 11 (64-bit) and a Claude or ChatGPT plan that includes the coding
@@ -51,7 +51,7 @@ agent.
 
 ## Is it safe to point it at my project?
 
-AgentBar runs the same agent you would get by typing `claude` or `codex` in a terminal in
+Agent Nook runs the same agent you would get by typing `claude` or `codex` in a terminal in
 that folder, with the same permission modes. It adds no cloud service of its own; your code
 goes only where the agent you chose sends it.
 
@@ -78,7 +78,7 @@ npm run tauri build    # build the installer (NSIS)
 | Translations | `src/i18n.ts`, `src/locales/` | English is the source; other languages are dictionaries |
 
 Settings live in the window's `localStorage` and are mirrored to
-`%APPDATA%\sk.agentbar.app\settings.json`.
+`%APPDATA%\sk.agentnook.app\settings.json`.
 
 ### Adding a language
 
@@ -104,5 +104,5 @@ drawings only.
 
 ## Licence
 
-[MIT](LICENSE). AgentBar is an independent project and is not affiliated with Anthropic or
+[MIT](LICENSE). Agent Nook is an independent project and is not affiliated with Anthropic or
 OpenAI; Claude and Codex are trademarks of their respective owners.

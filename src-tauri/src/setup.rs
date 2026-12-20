@@ -1,7 +1,7 @@
-//! First run: finds out what AgentBar is missing (Node.js and the agents) and can install it.
+//! First run: finds out what Agent Nook is missing (Node.js and the agents) and can install it.
 //!
 //! The agents are ready-made programs for Node.js. They do not fit into the installer (together
-//! they take hundreds of MB), so AgentBar downloads them itself into its data folder.
+//! they take hundreds of MB), so Agent Nook downloads them itself into its data folder.
 
 use std::path::{Path, PathBuf};
 use std::process::Stdio;
@@ -35,7 +35,7 @@ fn hidden(program: impl AsRef<std::ffi::OsStr>) -> Command {
     command
 }
 
-/// Where the agents are installed: the app's data folder (`%LOCALAPPDATA%\sk.agentbar.app\agents`).
+/// Where the agents are installed: the app's data folder (`%LOCALAPPDATA%\sk.agentnook.app\agents`).
 fn agents_dir(app: &AppHandle) -> Result<PathBuf, String> {
     let data = app.path().app_local_data_dir().map_err(|e| e.to_string())?;
     Ok(data.join("agents"))
@@ -44,7 +44,7 @@ fn agents_dir(app: &AppHandle) -> Result<PathBuf, String> {
 /// Finds Node.js. Returns the path to `node.exe` and its version.
 ///
 /// It tries `node` from PATH first, then the usual install location – right after
-/// the installation the running AgentBar does not know about the new PATH yet.
+/// the installation the running Agent Nook does not know about the new PATH yet.
 pub async fn find_node() -> Option<(PathBuf, String)> {
     let mut candidates = vec![PathBuf::from("node")];
     if let Ok(programs) = std::env::var("ProgramFiles") {
@@ -155,7 +155,7 @@ pub async fn install_node(app: AppHandle) -> Result<(), String> {
 
     match find_node().await {
         Some(_) => Ok(()),
-        None => Err("Node.js was installed, but AgentBar cannot see it – try starting AgentBar again.".into()),
+        None => Err("Node.js was installed, but Agent Nook cannot see it – try starting Agent Nook again.".into()),
     }
 }
 
@@ -219,7 +219,7 @@ pub async fn install_agents(app: AppHandle) -> Result<(), String> {
         std::fs::write(&manifest, r#"{ "private": true }"#).map_err(|e| e.to_string())?;
     }
 
-    // The versions are the same ones AgentBar was tested with: `include_str!` embeds package.json
+    // The versions are the same ones Agent Nook was tested with: `include_str!` embeds package.json
     // into the program at compile time, so there is no need to look for it on disk at run time.
     let project: Value = serde_json::from_str(include_str!("../../package.json")).map_err(|e| e.to_string())?;
     let wanted = PACKAGES.iter().map(|name| match project["dependencies"][name].as_str() {

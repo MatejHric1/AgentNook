@@ -2,8 +2,8 @@
 
 import { Tab } from "./types";
 
-export const TABS_KEY = "agentbar.tabs";
-export const ACTIVE_KEY = "agentbar.active";
+export const TABS_KEY = "agentnook.tabs";
+export const ACTIVE_KEY = "agentnook.active";
 
 export const tabs: Tab[] = [];
 export let active: Tab | null = null;

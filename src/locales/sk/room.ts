@@ -73,7 +73,7 @@ export const room: Record<string, string> = {
   "large": "veľká",
 
   // Room window (pet.html)
-  "Click: open/close AgentBar · drag to move": "Klik: otvoriť/zavrieť AgentBar · ťahaním presunieš",
+  "Click: open/close Agent Nook · drag to move": "Klik: otvoriť/zavrieť Agent Nook · ťahaním presunieš",
 
   // Main window (index.html)
   "Open another project (Ctrl+O folder, Ctrl+T recent)": "Otvoriť ďalší projekt (Ctrl+O priečinok, Ctrl+T nedávne)",
@@ -83,7 +83,7 @@ export const room: Record<string, string> = {
   "Expand the window to full screen": "Zväčšiť okno na celú obrazovku",
   "Hide (Esc)": "Schovať (Esc)",
   "Hide window": "Schovať okno",
-  "Quit AgentBar (the agents and the room too)": "Ukončiť AgentBar (aj agentov a izbu)",
+  "Quit Agent Nook (the agents and the room too)": "Ukončiť Agent Nook (aj agentov a izbu)",
   "Conversations in this project": "Rozhovory v tomto projekte",
   "Conversations ▾": "Rozhovory ▾",
   "Smaller text (Ctrl −)": "Menšie písmo (Ctrl −)",

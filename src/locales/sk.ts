@@ -15,5 +15,5 @@ export const sk: Record<string, string> = {
   "Show / hide": "Zobraziť / skryť",
   "Bring the room back to the taskbar": "Vrátiť postavičku na panel",
   "Start with Windows": "Spúšťať s Windows",
-  "Quit AgentBar": "Ukončiť AgentBar",
+  "Quit Agent Nook": "Ukončiť Agent Nook",
 };

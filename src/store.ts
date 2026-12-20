@@ -7,10 +7,10 @@
 import { invoke } from "@tauri-apps/api/core";
 import { mergeSettings } from "./format";
 
-const PREFIX = "agentbar.";
+const PREFIX = "agentnook.";
 let timer = 0;
 
-/** Everything AgentBar remembers, as a plain dictionary. */
+/** Everything Agent Nook remembers, as a plain dictionary. */
 function snapshot(): Record<string, string> {
   const data: Record<string, string> = {};
   for (let i = 0; i < localStorage.length; i++) {

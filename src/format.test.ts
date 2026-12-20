@@ -74,13 +74,13 @@ describe("subscription limits", () => {
 
 describe("mergeSettings", () => {
   it("adds only what the window is missing and ignores foreign keys", () => {
-    const local = { "agentbar.theme": "rain" };
-    const file = { "agentbar.theme": "xmas", "agentbar.zoom": "1.2", "other.setting": "x", "agentbar.bad": 5 };
-    expect(mergeSettings(local, file, "agentbar.")).toEqual({ "agentbar.zoom": "1.2" });
+    const local = { "agentnook.theme": "rain" };
+    const file = { "agentnook.theme": "xmas", "agentnook.zoom": "1.2", "other.setting": "x", "agentnook.bad": 5 };
+    expect(mergeSettings(local, file, "agentnook.")).toEqual({ "agentnook.zoom": "1.2" });
   });
 
   it("adds nothing when the window has everything", () => {
-    expect(mergeSettings({ "agentbar.theme": "rain" }, { "agentbar.theme": "xmas" }, "agentbar.")).toEqual({});
+    expect(mergeSettings({ "agentnook.theme": "rain" }, { "agentnook.theme": "xmas" }, "agentnook.")).toEqual({});
   });
 });
 

@@ -1,5 +1,5 @@
 {
-  "name": "agentbar",
+  "name": "agentnook",
   "private": true,
   "description": "AI coding agents (Claude Code, Codex) in a window that lives on your Windows taskbar",
   "license": "MIT",

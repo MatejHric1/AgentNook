@@ -1,8 +1,8 @@
 {
   "$schema": "https://schema.tauri.app/config/2",
-  "productName": "AgentBar",
+  "productName": "AgentNook",
   "version": "0.2.0",
-  "identifier": "sk.agentbar.app",
+  "identifier": "sk.agentnook.app",
   "build": {
     "beforeDevCommand": "npm run dev",
     "devUrl": "http://localhost:1420",
@@ -13,7 +13,7 @@
     "windows": [
       {
         "label": "main",
-        "title": "AgentBar",
+        "title": "Agent Nook",
         "width": 600,
         "height": 800,
         "minWidth": 380,
@@ -28,7 +28,7 @@
       {
         "label": "pet",
         "url": "pet.html",
-        "title": "AgentBar – room",
+        "title": "Agent Nook – room",
         "width": 800,
         "height": 208,
         "transparent": true,
@@ -48,7 +48,7 @@
   "plugins": {
     "updater": {
       "pubkey": "dW50cnVzdGVkIGNvbW1lbnQ6IG1pbmlzaWduIHB1YmxpYyBrZXk6IDVFQUZCMDRDRDRDQkFFMjUKUldRbHJzdlVUTEN2WGppWHczcVZ6NHh4aFY5WE1MWEo2UmZEbXRGbkdtd3RzUTNweS9rVnkrVHcK",
-      "endpoints": ["https://github.com/MatejHric1/AgentBar/releases/latest/download/latest.json"],
+      "endpoints": ["https://github.com/MatejHric1/AgentNook-/releases/latest/download/latest.json"],
       "windows": { "installMode": "passive" }
     }
   },

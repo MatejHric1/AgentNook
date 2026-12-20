@@ -27,6 +27,6 @@ export function initLang(tray: boolean) {
     toggle: t("Show / hide"),
     home: t("Bring the room back to the taskbar"),
     autostart: t("Start with Windows"),
-    quit: t("Quit AgentBar"),
+    quit: t("Quit Agent Nook"),
   });
 }

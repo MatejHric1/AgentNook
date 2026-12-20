@@ -28,8 +28,8 @@ export const core: Record<string, string> = {
   "The settings must be an object.": "Nastavenia musia byť objekt.",
 
   // src-tauri/src/setup.rs
-  "Node.js was installed, but AgentBar cannot see it – try starting AgentBar again.":
-    "Node.js sa nainštaloval, ale AgentBar ho nevidí – skús AgentBar spustiť znova.",
+  "Node.js was installed, but Agent Nook cannot see it – try starting Agent Nook again.":
+    "Node.js sa nainštaloval, ale Agent Nook ho nevidí – skús Agent Nook spustiť znova.",
   "Node.js is needed first.": "Najprv treba Node.js.",
   "npm (the tool for downloading packages) is missing next to Node.js.":
     "Pri Node.js chýba npm (nástroj na sťahovanie balíčkov).",

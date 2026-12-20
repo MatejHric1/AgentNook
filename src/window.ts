@@ -14,7 +14,7 @@ import { clearUnread } from "./tabs";
 
 // --- Text size: the A− / A+ buttons at the top, or Ctrl with plus/minus ---
 
-export const ZOOM_KEY = "agentbar.zoom";
+export const ZOOM_KEY = "agentnook.zoom";
 export let zoom = Number(localStorage.getItem(ZOOM_KEY)) || 1;
 
 export function setZoom(value: number) {
@@ -37,7 +37,7 @@ window.addEventListener("keydown", (event) => {
 // --- Window size: drag the edge of the card, or maximize with the ▢ button / F11 / a double-click on the title bar ---
 // The size (not the maximized one) is remembered and Rust restores it at startup.
 
-export const SIZE_KEY = "agentbar.window.size";
+export const SIZE_KEY = "agentnook.window.size";
 const win = getCurrentWindow();
 type Grip = "North" | "West" | "East" | "NorthWest" | "NorthEast";
 
@@ -76,8 +76,8 @@ void win.isMaximized().then((max) => document.documentElement.toggleAttribute("d
 // --- The pin: a pinned window stays where the user dragged it (and remembers the spot) ---
 // An unpinned window grows out of the room and moves with it.
 
-export const PIN_KEY = "agentbar.window.pin";
-export const POS_KEY = "agentbar.window.pos";
+export const PIN_KEY = "agentnook.window.pin";
+export const POS_KEY = "agentnook.window.pos";
 const pinBtn = document.querySelector<HTMLButtonElement>("#pin")!;
 let pinned = localStorage.getItem(PIN_KEY) === "1";
 
@@ -104,7 +104,7 @@ void win.onMoved(async ({ payload }) => {
 });
 applyPin(true);
 
-// --- The ✕ button quits all of AgentBar. The first click only asks, the second (within 3 s) really quits. ---
+// --- The ✕ button quits all of Agent Nook. The first click only asks, the second (within 3 s) really quits. ---
 
 const quitBtn = document.querySelector<HTMLButtonElement>("#quit")!;
 let quitTimer = 0;

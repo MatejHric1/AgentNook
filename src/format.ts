@@ -19,7 +19,7 @@ export function timeAgo(iso?: string | null): string {
 
 /**
  * Which slash commands to offer for what has been typed.
- * AgentBar's own commands win over the agent's commands of the same name;
+ * Agent Nook's own commands win over the agent's commands of the same name;
  * those that start with the typed text come before those that merely contain it.
  */
 export function filterCommands(typed: string, local: SlashCommand[], fromAgent: SlashCommand[], limit = 8): SlashCommand[] {

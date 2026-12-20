@@ -39,10 +39,34 @@ fn write(path: &Path, data: &Value) -> Result<(), String> {
     std::fs::rename(&temporary, path).map_err(|e| e.to_string())
 }
 
+/// The app used to be called AgentBar. If this is the first start under the new name,
+/// bring the old settings over (the keys changed their prefix too).
+fn migrate_old(path: &Path) {
+    if path.exists() {
+        return;
+    }
+    // The old folder sits next to the new one: ...\AppData\Roaming\sk.agentbar.app
+    let old_dir = concat!("sk.agent", "bar.app");
+    let old_prefix = concat!("\"agent", "bar.");
+    let Some(old) = path.parent().and_then(Path::parent).map(|dir| dir.join(old_dir).join("settings.json")) else {
+        return;
+    };
+    // `if let Ok` = only when reading worked; no old file simply means nothing to bring over.
+    if let Ok(text) = std::fs::read_to_string(old) {
+        let renamed = text.replace(old_prefix, "\"agentnook.");
+        if let Ok(data) = serde_json::from_str::<Value>(&renamed) {
+            let _ = write(path, &data);
+        }
+    }
+}
+
 #[tauri::command]
 pub fn load_settings(app: AppHandle) -> Value {
     match settings_file(&app) {
-        Ok(path) => read(&path),
+        Ok(path) => {
+            migrate_old(&path);
+            read(&path)
+        }
         Err(_) => json!({}),
     }
 }
@@ -59,9 +83,24 @@ mod tests {
 
     /// An empty folder of its own for one test, so the tests do not get in each other's way.
     fn scratch(name: &str) -> PathBuf {
-        let dir = std::env::temp_dir().join(format!("agentbar-test-{name}-{}", std::process::id()));
+        let dir = std::env::temp_dir().join(format!("agentnook-test-{name}-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&dir);
         dir
+    }
+
+    #[test]
+    fn old_settings_are_brought_over() {
+        let dir = scratch("migrate");
+        let old = dir.join(concat!("sk.agent", "bar.app"));
+        std::fs::create_dir_all(&old).unwrap();
+        std::fs::write(old.join("settings.json"), concat!(r#"{ "agent"#, r#"bar.theme": "rain" }"#)).unwrap();
+        let new = dir.join("sk.agentnook.app").join("settings.json");
+        migrate_old(&new);
+        assert_eq!(read(&new), json!({ "agentnook.theme": "rain" }));
+        // A second start must not overwrite what the new version has saved since.
+        write(&new, &json!({ "agentnook.theme": "sakura" })).unwrap();
+        migrate_old(&new);
+        assert_eq!(read(&new), json!({ "agentnook.theme": "sakura" }));
     }
 
     #[test]
@@ -86,7 +125,7 @@ mod tests {
         let dir = scratch("roundtrip");
         // The folder does not exist yet – the write should create it itself.
         let path = dir.join("deeper").join("settings.json");
-        let data = json!({ "agentbar.theme": "rain", "agentbar.zoom": "1.2" });
+        let data = json!({ "agentnook.theme": "rain", "agentnook.zoom": "1.2" });
         write(&path, &data).unwrap();
         assert_eq!(read(&path), data);
         // It leaves no temporary file behind.

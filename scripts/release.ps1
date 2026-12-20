@@ -1,4 +1,4 @@
-﻿# Builds the signed installer and the latest.json file that AgentBar updates from.
+﻿# Builds the signed installer and the latest.json file that Agent Nook updates from.
 #
 # Steps for releasing a new version:
 #   1. bump "version" in src-tauri/tauri.conf.json (e.g. 0.1.0 -> 0.2.0)
@@ -23,7 +23,7 @@ if ($LASTEXITCODE -ne 0) { throw "The build failed." }
 
 $version = (Get-Content "src-tauri\tauri.conf.json" -Raw | ConvertFrom-Json).version
 $dir = "src-tauri\target\release\bundle\nsis"
-$setup = "AgentBar_$($version)_x64-setup.exe"
+$setup = "AgentNook_$($version)_x64-setup.exe"
 $sig = Join-Path $dir "$setup.sig"
 if (-not (Test-Path $sig)) { throw "The signature $sig is missing" }
 
@@ -33,12 +33,12 @@ $latest = [ordered]@{
   platforms = @{
     "windows-x86_64" = [ordered]@{
       signature = (Get-Content $sig -Raw).Trim()
-      url       = "https://github.com/MatejHric1/AgentBar/releases/download/v$version/$setup"
+      url       = "https://github.com/MatejHric1/AgentNook-/releases/download/v$version/$setup"
     }
   }
 }
 $json = $latest | ConvertTo-Json -Depth 5
-# Without a BOM – otherwise AgentBar could not read the file.
+# Without a BOM – otherwise Agent Nook could not read the file.
 [System.IO.File]::WriteAllText((Join-Path (Resolve-Path $dir) "latest.json"), $json, (New-Object System.Text.UTF8Encoding $false))
 
 ""

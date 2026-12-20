@@ -10,7 +10,7 @@ export type Lang = "en" | "sk";
 
 /** Languages offered in the menu, by their own name. */
 export const LANGS: Record<Lang, string> = { en: "English", sk: "Slovenčina" };
-export const LANG_KEY = "agentbar.lang";
+export const LANG_KEY = "agentnook.lang";
 
 const DICTIONARIES: Record<Lang, Record<string, string>> = { en: {}, sk };
 

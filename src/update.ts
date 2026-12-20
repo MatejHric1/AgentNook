@@ -6,8 +6,8 @@ import { addMessage } from "./messages";
 import { Tab } from "./types";
 
 // --- Updates ---
-// After starting, AgentBar checks GitHub for a newer version. If there is one, a button shows
-// up at the top; clicking it downloads and installs the update and restarts AgentBar.
+// After starting, Agent Nook checks GitHub for a newer version. If there is one, a button shows
+// up at the top; clicking it downloads and installs the update and restarts Agent Nook.
 
 export const updateBtn = document.querySelector<HTMLButtonElement>("#update")!;
 
@@ -28,7 +28,7 @@ updateBtn.addEventListener("click", async () => {
   updateBtn.disabled = true;
   updateBtn.textContent = t("Downloading the update…");
   try {
-    await invoke("install_update"); // on success AgentBar restarts itself
+    await invoke("install_update"); // on success Agent Nook restarts itself
   } catch (error) {
     updateBtn.disabled = false;
     updateBtn.textContent = t("Update failed – try again");

@@ -1,11 +1,11 @@
-// Setup guide: what AgentBar needs and buttons to install it.
+// Setup guide: what Agent Nook needs and buttons to install it.
 
 import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
 import { t } from "./i18n";
 
 // --- Setup guide ---
-// AgentBar needs Node.js and the agents that run in it. It can install whatever is missing.
+// Agent Nook needs Node.js and the agents that run in it. It can install whatever is missing.
 
 export interface SetupStatus {
   /** Node.js version, or null if it isn't installed. */
