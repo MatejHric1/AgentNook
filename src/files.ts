@@ -5,7 +5,7 @@ import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
 import { mountDesigner } from "./designer";
 import { findHandler, formTemplate, handlerMethod, namespaceOf, renamed } from "./designer-model";
-import { isChatFolder, parseBuildLine, relativeTo } from "./format";
+import { isChatFolder, parseBuildLine, quoteCode, relativeTo } from "./format";
 import { registerCSharp } from "./csharp";
 import { iconKind, iconUrl } from "./file-icons";
 import { saveChat } from "./export";
@@ -13,7 +13,7 @@ import { installLsp, lspState, setupLsp, startLsp } from "./lsp";
 import { setUnsavedCounter } from "./unsaved";
 import { splitter } from "./splitter";
 import { syncTerminal } from "./terminal";
-import { appEl } from "./dom";
+import { appEl, input } from "./dom";
 import { t } from "./i18n";
 import { active } from "./state";
 import { remember } from "./store";
@@ -328,6 +328,26 @@ async function ensureEditor() {
     clearTimeout(refreshTimer);
     if (designer) refreshTimer = window.setTimeout(() => void designer?.refresh(), 250);
   });
+  // Ctrl+L (also in the right-click menu): the selected code goes into the message for the agent,
+  // with its file and lines. Without a selection just the place is written.
+  editor.addAction({
+    id: "agentnook.send",
+    label: t("Send to the agent"),
+    keybindings: [lib.monaco.KeyMod.CtrlCmd | lib.monaco.KeyCode.KeyL],
+    contextMenuGroupId: "navigation",
+    contextMenuOrder: 0,
+    run(ed) {
+      const model = ed.getModel();
+      const picked = ed.getSelection();
+      if (!model || !picked || !current) return;
+      // A selection that ends at the very start of a line does not include that line.
+      const last = picked.endColumn === 1 && picked.endLineNumber > picked.startLineNumber ? picked.endLineNumber - 1 : picked.endLineNumber;
+      const quote = quoteCode(current.path, picked.startLineNumber, last, model.getValueInRange(picked));
+      input.value += (input.value && !/\s$/.test(input.value) ? "\n" : "") + quote;
+      input.dispatchEvent(new Event("input")); // the box grows, the send button wakes up
+      input.focus();
+    },
+  });
   // Ctrl+S saves; without this the key would do nothing inside the editor.
   editor.addCommand(lib.monaco.KeyMod.CtrlCmd | lib.monaco.KeyCode.KeyS, () => void save());
   matchMedia("(prefers-color-scheme: dark)").addEventListener("change", () => lib?.applyEditorTheme());
@@ -400,6 +420,18 @@ async function saveFile(file: OpenFile) {
   await invoke("write_text_file", { root: file.root, path: file.path, text });
   file.savedVersion = file.model.getAlternativeVersionId();
   file.disk = text;
+}
+
+/** Opens a file of the active tab's project in the editor (and the Files view, when it is closed). `line` counts from 1. */
+export async function showFile(path: string, line?: number) {
+  if (!active || !isEditorOn()) return;
+  if (!isOpen()) {
+    opensItself = true;
+    toggleFiles(true);
+    opensItself = false;
+  }
+  if (line) await openAt(path, line - 1);
+  else await openFile(path);
 }
 
 /** Opens a file at a place in its code (line and column counted from 0 and 1) – for errors and search hits. */

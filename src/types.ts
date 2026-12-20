@@ -26,6 +26,8 @@ export interface SessionUpdate {
   status?: string | null;
   /** Tool kind: read, edit, execute, search… */
   kind?: string | null;
+  /** The files a tool works with (and where in them). */
+  locations?: { path: string; line?: number | null }[] | null;
   configOptions?: ConfigOption[];
   currentModeId?: string;
   /** Context usage: how many tokens are used out of how many. */

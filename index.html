@@ -128,7 +128,9 @@
       <form id="composer" class="composer">
         <div id="settings-panel" class="settings" hidden></div>
         <div id="slash" class="settings slash" hidden></div>
-        <textarea id="input" rows="1" placeholder="Describe what needs doing…  ( / shows commands )" data-i18n-attrs="placeholder" disabled></textarea>
+        <!-- Files of the project, offered after typing "@" (mention.ts). -->
+        <div id="mention" class="settings slash" hidden></div>
+        <textarea id="input" rows="1" placeholder="Describe what needs doing…  ( / shows commands, @ files )" data-i18n-attrs="placeholder" disabled></textarea>
         <div class="composer-row">
           <div id="status" class="status" data-state="idle">
             <span class="dot"></span>

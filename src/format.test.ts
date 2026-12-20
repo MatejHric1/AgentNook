@@ -4,7 +4,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 // do not depend on the machine running the tests. (Hoisted above the imports below.)
 vi.hoisted(() => vi.stubGlobal("navigator", { language: "en" }));
 
-import { canSleep, dropIndex, elapsed, fuzzyScore, matchesQuery, parseBuildLine, pendingPrefs, pinnedFirst, relativeTo, shortCount, pendingChanges } from "./format";
+import { canSleep, dropIndex, elapsed, fuzzyScore, matchesQuery, parseBuildLine, pendingPrefs, pinnedFirst, relativeTo, shortCount, pendingChanges, fileRef, resolveFile, mentionQuery, quoteCode } from "./format";
 import { filterCommands, folderName, mergeSettings, quotaSummary, timeAgo, uniqueMeters } from "./format";
 
 describe("folderName", () => {
@@ -235,5 +235,53 @@ describe("pendingChanges", () => {
     expect(pendingChanges([change("a.cs", "1", "3")], { "a.cs": "2" })).toEqual([{ path: "a.cs", status: "M", old: "2", new: "3", added: 0, removed: 0 }]);
     expect(pendingChanges([change("b.cs", "5", "6")], { "b.cs": "-" })[0]).toMatchObject({ status: "A", old: null });
     expect(pendingChanges([change("c.cs", "1", null)], { "c.cs": "2" })[0]).toMatchObject({ status: "D", old: "2" });
+  });
+});
+
+describe("fileRef", () => {
+  it("reads a name, a path and a line", () => {
+    expect(fileRef("Form1.cs")).toEqual({ path: "Form1.cs" });
+    expect(fileRef("src/a.cs:12")).toEqual({ path: "src/a.cs", line: 12 });
+    expect(fileRef("src\\a.cs#L7")).toEqual({ path: "src\\a.cs", line: 7 });
+    expect(fileRef("C:\\p\\x.designer.cs:3:9")).toEqual({ path: "C:\\p\\x.designer.cs", line: 3 });
+  });
+  it("refuses what cannot be a file", () => {
+    expect(fileRef("int x = 1;")).toBeNull();
+    expect(fileRef("dotnet run")).toBeNull();
+    expect(fileRef("README")).toBeNull();
+  });
+});
+
+describe("resolveFile", () => {
+  const files = ["Program.cs", "src/Form1.cs", "src/deep/Form1.cs", "docs/read me.txt"];
+  it("finds the very path, whatever the slashes and case", () => {
+    expect(resolveFile(files, "SRC\\form1.cs")).toBe("src/Form1.cs");
+    expect(resolveFile(files, "./Program.cs")).toBe("Program.cs");
+  });
+  it("finds a bare name, the nearest one first", () => {
+    expect(resolveFile(files, "Form1.cs")).toBe("src/Form1.cs");
+    expect(resolveFile(files, "Trim.cs")).toBeNull();
+    expect(resolveFile(files, "m1.cs")).toBeNull(); // only whole names count
+  });
+});
+
+describe("mentionQuery", () => {
+  it("sees the @word before the cursor", () => {
+    expect(mentionQuery("look at @For", 12)).toEqual({ start: 8, query: "For" });
+    expect(mentionQuery("@", 1)).toEqual({ start: 0, query: "" });
+  });
+  it("ignores e-mail addresses and finished words", () => {
+    expect(mentionQuery("mail me@home", 12)).toBeNull();
+    expect(mentionQuery("@a.cs and", 9)).toBeNull();
+  });
+});
+
+describe("quoteCode", () => {
+  it("names the file and lines and fences the code", () => {
+    expect(quoteCode("src/a.cs", 3, 4, "int a;\nint b;\n")).toBe("src/a.cs (lines 3–4):\n```cs\nint a;\nint b;\n```\n");
+    expect(quoteCode("my file.txt", 5, 5, "x")).toBe("\"my file.txt\" (line 5):\n```txt\nx\n```\n");
+  });
+  it("is just the place when nothing is selected", () => {
+    expect(quoteCode("src/a.cs", 12, 12, "")).toBe("src/a.cs:12 ");
   });
 });

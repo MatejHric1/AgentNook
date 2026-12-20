@@ -228,3 +228,46 @@ export function pendingChanges(changes: FileChange[], accepted: Record<string, s
   }
   return pending;
 }
+
+/**
+ * Does a piece of text look like a file? "Form1.cs", "src/a.cs:12", "src\\a.cs#L12" or a full
+ * path – with the line when one is given. (Whether such a file exists is another question.)
+ */
+export function fileRef(text: string): { path: string; line?: number } | null {
+  const match = /^((?:[A-Za-z]:)?[\w.\-/\\@+]+\.[A-Za-z][A-Za-z0-9]{0,7})(?:(?::|#L)(\d+))?(?::\d+)?$/.exec(text);
+  if (!match) return null;
+  return match[2] ? { path: match[1], line: Number(match[2]) } : { path: match[1] };
+}
+
+/**
+ * Finds `wanted` among a project's files (paths with forward slashes): the very path, or – for
+ * a bare name like "Form1.cs" – the file of that name nearest to the project's top.
+ */
+export function resolveFile(files: string[], wanted: string): string | null {
+  const want = wanted.replace(/\\/g, "/").replace(/^\.\//, "").toLowerCase();
+  if (!want) return null;
+  const hits = files.filter((file) => {
+    const lower = file.toLowerCase();
+    return lower === want || lower.endsWith(`/${want}`);
+  });
+  hits.sort((a, b) => a.length - b.length);
+  return hits[0] ?? null;
+}
+
+/** The "@word" being typed just before the cursor: where it starts and what follows the @. */
+export function mentionQuery(text: string, caret: number): { start: number; query: string } | null {
+  const match = /(^|\s)@([^\s@]*)$/.exec(text.slice(0, caret));
+  return match ? { start: caret - match[2].length - 1, query: match[2] } : null;
+}
+
+/**
+ * A piece of code for the agent: which file and lines it is from, then the code in a fence.
+ * Without code it is just the place ("src/a.cs:12").
+ */
+export function quoteCode(path: string, from: number, to: number, code: string): string {
+  if (!code.trim()) return `${mentionPath(path)}:${from} `;
+  const fence = /```/.test(code) ? "````" : "```";
+  const kind = /\.([A-Za-z0-9]+)$/.exec(path)?.[1] ?? "";
+  const lines = from === to ? `line ${from}` : `lines ${from}–${to}`;
+  return `${mentionPath(path)} (${lines}):\n${fence}${kind}\n${code.replace(/\n$/, "")}\n${fence}\n`;
+}

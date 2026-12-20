@@ -2281,3 +2281,9 @@ button.prop-head:hover { color: var(--text); }
 .design-tools, .design-props { flex: 0 1 auto; }
 .design-scroll { flex: 1 0 240px; }
 .changes-note .primary-text { color: var(--accent); }
+
+/* File names in the conversation that open in the editor (links.ts). */
+.tool[data-path] > .tool-head > span { cursor: pointer; }
+.tool[data-path] > .tool-head > span:hover { text-decoration: underline; color: var(--text); }
+.msg.agent code.file-ref { cursor: pointer; text-decoration: underline; text-decoration-style: dotted; text-underline-offset: 3px; }
+.msg.agent code.file-ref:hover { color: var(--accent); }

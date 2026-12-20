@@ -73,6 +73,12 @@ export function onSessionUpdate(tab: Tab, update: SessionUpdate) {
         setWorking(tab, say);
       }
       if (update.status) row.dataset.status = update.status;
+      // The file the tool works with: a click on its name in the row opens it in the editor (links.ts).
+      const place = update.locations?.[0];
+      if (place?.path) {
+        row.dataset.path = place.path;
+        if (place.line) row.dataset.line = String(place.line);
+      }
       // A finished tool may have changed files: the list of changes follows the work as it goes.
       if ((update.status === "completed" || update.status === "failed") && !tab.replaying) refreshChangesSoon(tab);
       if (Array.isArray(update.content)) {

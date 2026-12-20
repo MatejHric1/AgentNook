@@ -245,6 +245,12 @@ export const chat: Record<string, string> = {
   "The terminal has ended – press Enter to start it again.": "Terminál skončil – Enter ho spustí znova.",
   "terminal in the project folder": "terminál v priečinku projektu",
 
+  // Editor and conversation together (links.ts, mention.ts, files.ts)
+  "Send to the agent": "Poslať agentovi",
+  "send the selected code to the agent": "poslať označený kód agentovi",
+  "mention a file of the project in the message": "spomenúť súbor projektu v správe",
+  "Describe what needs doing…  ( / shows commands, @ files )": "Napíš, čo treba spraviť…  ( / ponúkne príkazy, @ súbory )",
+
   // Sending a prompt (src/prompt.ts)
   "Working…": "Pracuje…",
   "Stopped": "Zastavené",

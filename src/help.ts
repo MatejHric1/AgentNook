@@ -13,6 +13,8 @@ const SHORTCUTS: [keys: string, what: string][] = [
   ["Ctrl+D", t("delete the chat (asks first)")],
   ["Ctrl+Shift+S", t("save the chat as a file")],
   ["Ctrl+J", t("terminal in the project folder")],
+  ["Ctrl+L", t("send the selected code to the agent")],
+  ["@", t("mention a file of the project in the message")],
   ["Ctrl+E", t("project files and the code editor / back to the chat")],
   ["Ctrl+Shift+E", t("the conversation beside the files / files alone")],
   ["Ctrl+S", t("save the file open in the editor")],
