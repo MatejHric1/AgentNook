@@ -11,6 +11,8 @@ const SHORTCUTS: [keys: string, what: string][] = [
   ["Ctrl+T", t("recent projects")],
   ["Ctrl+N", t("new chat")],
   ["Ctrl+D", t("delete the chat (asks first)")],
+  ["Ctrl+E", t("project files and the code editor / back to the chat")],
+  ["Ctrl+S", t("save the file open in the editor")],
   ["Enter", t("send the message")],
   ["Ctrl+V", t("paste a picture from the clipboard into the message")],
   ["Shift+Enter", t("new line in the message")],

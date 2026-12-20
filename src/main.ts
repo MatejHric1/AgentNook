@@ -24,6 +24,7 @@ import "./window";
 import "./update";
 import "./help";
 import "./themes";
+import "./files";
 
 // Translate the static HTML and label the tray menu before anything else is rendered.
 initLang(true);

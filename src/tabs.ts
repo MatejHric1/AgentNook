@@ -5,6 +5,7 @@ import { open } from "@tauri-apps/plugin-dialog";
 import { markSeen, setMascot } from "./mascot";
 import { autoGrow, renderChrome, setStatus } from "./chrome";
 import { emptyEl, input, menuEl, panesEl, tabsEl } from "./dom";
+import { refreshFiles } from "./files";
 import { canSleep, dropIndex, folderName } from "./format";
 import { loadChat } from "./history";
 import { t } from "./i18n";
@@ -156,6 +157,7 @@ export function activate(tab: Tab | null) {
   renderChrome();
   renderOptions();
   closeMenu();
+  refreshFiles(); // the Files view follows the active tab's project
   if (tab) {
     clearUnread(tab);
     if (!tab.started) void startTab(tab);

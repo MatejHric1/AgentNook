@@ -32,6 +32,7 @@
         <span id="where" class="where" data-tauri-drag-region></span>
         <div class="bar-right">
           <button id="update" class="icon update" type="button" hidden></button>
+          <button id="files-btn" class="icon" type="button" aria-pressed="false" title="Project files and the code editor (Ctrl+E)" data-i18n data-i18n-attrs="title" disabled>Files</button>
           <button id="history" class="icon" type="button" title="Conversations in this project" data-i18n data-i18n-attrs="title" disabled>Conversations ▾</button>
           <button id="smaller" class="icon" type="button" title="Smaller text (Ctrl −)" aria-label="Smaller text" data-i18n-attrs="title aria-label">A−</button>
           <button id="bigger" class="icon" type="button" title="Larger text (Ctrl +)" aria-label="Larger text" data-i18n-attrs="title aria-label">A+</button>
@@ -43,6 +44,18 @@
       <div id="menu" class="menu" hidden></div>
 
       <div id="panes" class="panes" aria-live="polite"></div>
+
+      <!-- The Files view: takes the place of the conversation while it is open (files.ts). -->
+      <div id="files" class="files" hidden>
+        <div id="tree" class="tree"></div>
+        <div class="code">
+          <div class="code-head">
+            <span id="file-name" class="file-name"></span>
+            <button id="file-save" class="icon" type="button" title="Save the file (Ctrl+S)" data-i18n data-i18n-attrs="title" disabled>Save</button>
+          </div>
+          <div id="code-host" class="code-host"></div>
+        </div>
+      </div>
 
       <form id="composer" class="composer">
         <div id="settings-panel" class="settings" hidden></div>

@@ -55,6 +55,12 @@ Komunikácia s používateľom: **po slovensky**, jednoducho. Používateľ sa n
 - Veľkosť a poloha hlavného okna ([src/window.ts](src/window.ts)): ťahaním za okraj karty (`.grip`), naplno tlačidlom ▢ / F11 / dvojklikom na lištu (natívne `maximize`), veľkosť sa pamätá (`agentnook.window.size`, príkaz `resize_main`). Pripináčik 📌 (`agentnook.window.pin`, `agentnook.window.pos`, príkaz `pin_main`): pripnuté okno ostáva, kde ho používateľ položil; odopnuté vyrastá z izby. `anchor_main` pripnuté ani roztiahnuté okno neposúva. Krížik ✕ ukončí celú aplikáciu (`quit_app`), až na druhý klik; „–“ okno len schová.
 - Skratky v okne: Ctrl+O vybrať priečinok nového projektu, Ctrl+T nedávne projekty, Ctrl+N nový rozhovor, Ctrl+D zmazať rozhovor (vždy s potvrdením; ACP `session/delete`), Ctrl +/−/0 písmo, Esc schovať.
 
+## Editor (vetva `editor`, zatiaľ neverejné)
+- Smer: vlastný editor priamo v Agent Nooku pre všetky AI (ako Cursor, ale s predplatnými používateľa). Stavia sa po krokoch na vetve `editor`; **vetvu nepushovať** na GitHub, kým používateľ nepovie (repozitár je verejný).
+- Krok 1 hotový: tlačidlo „Súbory“ (Ctrl+E) prepne rozhovor na pohľad so stromom projektu a editorom **Monaco** ([src/files.ts](src/files.ts), [src/monaco.ts](src/monaco.ts) – načíta sa až pri prvom otvorení, vlastný kus ~4 MB). Pole na písanie ostáva, dá sa ďalej hovoriť s agentom. Ctrl+S ukladá, bodka pri mene = neuložené. Rust: [src-tauri/src/files.rs](src-tauri/src/files.rs) (`list_dir`, `read_text_file`, `write_text_file`; `inside` nepustí cestu mimo projektu).
+- Workery Monaca sa importujú ako `monaco-editor/editor/editor.worker?worker` (balík má `exports`, cesta `esm/vs/…` nefunguje).
+- Ďalšie kroky: klik na súbor v rozhovore ho otvorí v editore, zobrazenie zmien agenta (diff), nový súbor / premenovanie / zmazanie, hľadanie v projekte.
+
 ## Postavička („pet“)
 - Vlastné malé okienko na paneli úloh ([pet.html](pet.html), [src/pet.ts](src/pet.ts), [src/pet.css](src/pet.css)): ohraničená útulná izba v lofi nálade (okno do noci, lampa, polička), nič z nej nevychádza na zvyšok lišty. Dá sa ťahať myšou.
 - Hlavné okno nie je samostatná aplikácia: nemá rám ani tlačidlo na lište, klikom na izbu z nej „vyrastie“ (Rust ho ukotví nad ňu, `anchor_main`).
