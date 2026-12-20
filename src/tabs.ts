@@ -4,6 +4,7 @@ import { invoke } from "@tauri-apps/api/core";
 import { open } from "@tauri-apps/plugin-dialog";
 import { markSeen, setMascot } from "./mascot";
 import { autoGrow, renderChrome, setStatus } from "./chrome";
+import { renderChanges, wakeChanges } from "./changes";
 import { emptyEl, input, menuEl, panesEl, tabsEl } from "./dom";
 import { refreshFiles } from "./files";
 import { canSleep, dropIndex, folderName } from "./format";
@@ -22,7 +23,7 @@ import { unsaved } from "./unsaved";
 // --- Tabs ---
 
 export function saveTabs() {
-  const list = tabs.map(({ id, cwd, provider, resume, prefs }) => ({ id, cwd, provider, resume, prefs }));
+  const list = tabs.map(({ id, cwd, provider, resume, prefs, review }) => ({ id, cwd, provider, resume, prefs, review: { base: review.base, accepted: review.accepted } }));
   remember(TABS_KEY, JSON.stringify(list));
   if (active) remember(ACTIVE_KEY, active.id);
 }
@@ -100,6 +101,7 @@ export function createTab(id: string, cwd: string, provider: Provider): Tab {
     usage: null,
     meters: [],
     commands: [],
+    review: { base: null, accepted: {}, changes: [] },
   };
   button.title = `${cwd}\n${PROVIDERS[provider]}`;
   let dragged = false; // a drag just happened – releasing the mouse must not also "click" the tab
@@ -172,6 +174,7 @@ export function activate(tab: Tab | null) {
   renderOptions();
   closeMenu();
   refreshFiles(); // the Files view follows the active tab's project
+  renderChanges();
   if (tab) {
     clearUnread(tab);
     if (!tab.started) void startTab(tab);
@@ -318,6 +321,7 @@ export function sessionReady(tab: Tab, session: Session) {
   applySession(tab, session);
   void reapplyPrefs(tab); // a new chat starts with the agent's defaults – put back the user's model
   void refreshQuota(tab); // so the limit under the input shows right away
+  wakeChanges(tab);
   if (tab === active) input.focus();
 }
 

@@ -83,6 +83,7 @@ let refreshTimer = 0;
 
 /** Switches the open file between its code and the designer. */
 function showDesign(on: boolean) {
+  hideDiff(); // whatever is shown next takes the comparison's place
   const file = current;
   const design = on && !!file && isFormFile(file.path);
   designHost.hidden = !design;
@@ -415,6 +416,98 @@ async function save() {
   } catch (error) {
     showNote(t(String(error)));
   }
+}
+
+// --- Comparing: what the agent changed in a file – the old text against the one in the editor ---
+
+const diffHost = document.querySelector<HTMLElement>("#diff-host")!;
+const diffBar = document.querySelector<HTMLElement>("#diff-bar")!;
+let differ: import("monaco-editor").editor.IStandaloneDiffEditor | null = null;
+let diffPath: string | null = null;
+const spare: Model[] = []; // texts made only for the comparison
+let opensItself = false; // the view is being opened to show one file: do not reopen the last one
+
+function hideDiff() {
+  if (diffPath === null) return;
+  diffPath = null;
+  diffHost.hidden = diffBar.hidden = true;
+  differ?.setModel(null);
+  for (const model of spare.splice(0)) model.dispose();
+}
+
+/** The file whose changes are being looked at, or null. */
+export const shownDiff = () => diffPath;
+
+/** Back from the comparison to the plain file. */
+export function closeDiff() {
+  if (diffPath === null) return;
+  showDesign(!!current && isFormFile(current.path));
+}
+
+/**
+ * Shows a file of the active tab's project next to how it was before (`original`). The right
+ * side is the real file: it can be edited and saved, and single changes taken back by the arrows
+ * between the two sides. A deleted file shows only what was lost.
+ */
+export async function showDiff(ask: { path: string; original: string; deleted: boolean }) {
+  if (!active || !isEditorOn()) return;
+  if (!isOpen()) {
+    opensItself = true;
+    toggleFiles(true);
+    opensItself = false;
+  }
+  await ensureEditor();
+  const here = root;
+  if (!ask.deleted) {
+    await openFile(ask.path);
+    if (root !== here || current?.path !== ask.path) return;
+  }
+  showDesign(false);
+  const { monaco } = lib!;
+  host.hidden = true;
+  diffHost.hidden = diffBar.hidden = false;
+  if (!differ) {
+    differ = monaco.editor.createDiffEditor(diffHost, {
+      automaticLayout: true,
+      fontSize: 13,
+      minimap: { enabled: false },
+      scrollBeyondLastLine: false,
+      originalEditable: false,
+    });
+    differ.getModifiedEditor().addCommand(monaco.KeyMod.CtrlCmd | monaco.KeyCode.KeyS, () => void save());
+  }
+  // The address tells Monaco the language; its scheme keeps the language server away from it.
+  const temporary = (text: string, side: string) => {
+    const uri = monaco.Uri.from({ scheme: `nook-${side}`, path: `/${ask.path}` });
+    monaco.editor.getModel(uri)?.dispose();
+    const model = monaco.editor.createModel(text, undefined, uri);
+    spare.push(model);
+    return model;
+  };
+  differ.setModel({ original: temporary(ask.original, "before"), modified: ask.deleted ? temporary("", "after") : current!.model });
+  differ.updateOptions({ readOnly: ask.deleted });
+  diffPath = ask.path;
+}
+
+/**
+ * The files on disk may have changed (the agent worked, or files were put back): open files
+ * without edits of their own take the new text, files that are gone close, the tree is read again.
+ */
+export async function syncWithDisk() {
+  if (!isOpen() || !editor) return;
+  const here = root;
+  for (const file of [...files.values()]) {
+    if (file.root !== here || file.conflict !== undefined) continue;
+    try {
+      await load(file.path);
+    } catch {
+      if (root === here && !isDirty(file)) closeFile(file.path, true);
+    }
+    if (root !== here) return;
+  }
+  renderHead();
+  if (designer) void designer.refresh();
+  void refreshTree();
 }
 
 // --- Run: build and start the project, and show what it prints ---
@@ -783,7 +876,8 @@ export function refreshFiles() {
   runBtn.hidden = isChatFolder(root); // a chat without a project has nothing to build and start
   void fillFolder(tree, "", 0);
   const last = shown.get(root);
-  if (last) void openFile(last);
+  if (opensItself) renderHead();
+  else if (last) void openFile(last);
   else renderHead();
 }
 
@@ -832,6 +926,10 @@ document.addEventListener("keydown", (event) => {
 });
 // Keys pressed inside the editor belong to the editor: Ctrl+D, Ctrl+N or Esc must not delete
 // a chat or hide the window while you are typing code. (Ctrl+E and F11 still get through.)
+diffHost.addEventListener("keydown", (event) => {
+  const passes = event.key === "F11" || event.key === "F5" || (event.ctrlKey && event.key.toLowerCase() === "e");
+  if (!passes) event.stopPropagation();
+});
 host.addEventListener("keydown", (event) => {
   const passes = event.key === "F11" || event.key === "F5" || (event.ctrlKey && event.key.toLowerCase() === "e");
   if (!passes) event.stopPropagation();

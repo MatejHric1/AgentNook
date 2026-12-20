@@ -2193,3 +2193,68 @@ button.prop-head:hover { color: var(--text); }
 .finder[data-mode="text"] .finder-row span { font-family: var(--mono, Consolas, monospace); font-size: 12px; }
 .finder-row:hover, .finder-row[data-picked] { background: var(--raised); }
 .finder-none { padding: 8px; color: var(--muted); font-size: 12.5px; }
+
+/* --- What the agent changed: the bar above the input box, and the way back on a message --- */
+.changes {
+  margin: 2px 12px 0;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: var(--surface);
+  font-size: 12.5px;
+}
+.changes[hidden] { display: none; }
+.changes-head { display: flex; align-items: center; gap: 4px; padding: 3px 6px 3px 4px; }
+.changes-toggle {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 3px 6px;
+  border: 0;
+  background: transparent;
+  color: var(--text);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+  white-space: nowrap;
+  overflow: hidden;
+}
+.changes-toggle::before { content: "▸"; color: var(--muted); }
+.changes-toggle[aria-expanded="true"]::before { content: "▾"; }
+.change-stat { display: inline-flex; gap: 6px; font-variant-numeric: tabular-nums; }
+.change-stat [data-sign="+"] { color: #2f9e62; }
+.change-stat [data-sign="-"] { color: #e5484d; }
+.changes-list { max-height: 132px; overflow-y: auto; padding: 0 4px 4px; border-top: 1px solid var(--line); scrollbar-width: thin; }
+.change-row { display: flex; align-items: center; gap: 8px; padding: 1px 2px 1px 8px; border-radius: 6px; cursor: pointer; }
+.change-row:hover { background: var(--raised); }
+.change-name { flex: none; max-width: 55%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.change-row[data-status="D"] .change-name { text-decoration: line-through; color: var(--muted); }
+.change-row small { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--muted); }
+.change-row i { font-style: normal; color: var(--muted); font-size: 11.5px; }
+.change-row[data-status="A"] i { color: #2f9e62; }
+.changes .icon:not(:disabled):hover { color: var(--text); background: var(--raised); }
+.changes .icon[data-ask], #diff-bar .icon[data-ask] { color: #e5484d; }
+
+.msg.user { position: relative; }
+.rewind {
+  position: absolute;
+  top: 5px;
+  right: 6px;
+  padding: 1px 7px;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  background: var(--bg);
+  color: var(--muted);
+  font: inherit;
+  font-size: 12px;
+  cursor: pointer;
+  opacity: 0;
+  transition: opacity 120ms;
+}
+.rewind::before { content: "↶"; }
+.rewind[data-ask]::before { content: "↶ " attr(data-ask); }
+.rewind[data-ask] { color: #e5484d; opacity: 1; }
+.msg.user:hover .rewind, .rewind:focus-visible { opacity: 1; }
+.rewind:hover { color: var(--text); }
+.msg.user.queued .rewind { display: none; }

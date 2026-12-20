@@ -77,17 +77,18 @@ panesEl.addEventListener("click", (event) => {
 });
 
 // Restore the tabs from last time. The agent starts only in the active one; the others start on click.
-type SavedTab = { id: string; cwd: string; provider: Provider; resume?: string | null; prefs?: Tab["prefs"] };
+type SavedTab = { id: string; cwd: string; provider: Provider; resume?: string | null; prefs?: Tab["prefs"]; review?: { base: string | null; accepted: Record<string, string> } };
 let saved: SavedTab[] = [];
 try {
   saved = JSON.parse(localStorage.getItem(TABS_KEY) ?? "[]") as SavedTab[];
 } catch {
   // Corrupted entry – start without tabs so the window at least comes up.
 }
-for (const { id, cwd, provider, resume, prefs } of saved) {
+for (const { id, cwd, provider, resume, prefs, review } of saved) {
   const tab = createTab(id, cwd, provider in PROVIDERS ? provider : "claude");
   tab.resume = resume ?? null;
   if (prefs?.options) tab.prefs = prefs;
+  if (review?.base) tab.review = { base: review.base, accepted: review.accepted ?? {}, changes: [] };
 }
 // First check that everything needed is installed. If not, the setup guide is shown instead of tabs.
 void (async () => {

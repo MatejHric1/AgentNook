@@ -4,7 +4,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 // do not depend on the machine running the tests. (Hoisted above the imports below.)
 vi.hoisted(() => vi.stubGlobal("navigator", { language: "en" }));
 
-import { canSleep, dropIndex, elapsed, fuzzyScore, matchesQuery, parseBuildLine, pendingPrefs, pinnedFirst, relativeTo, shortCount } from "./format";
+import { canSleep, dropIndex, elapsed, fuzzyScore, matchesQuery, parseBuildLine, pendingPrefs, pinnedFirst, relativeTo, shortCount, pendingChanges } from "./format";
 import { filterCommands, folderName, mergeSettings, quotaSummary, timeAgo, uniqueMeters } from "./format";
 
 describe("folderName", () => {
@@ -217,5 +217,23 @@ describe("saving a chat", () => {
   it("knows the folder of a chat without a project", () => {
     expect(isChatFolder("C:\\Users\\x\\AppData\\Roaming\\sk.agentbar.app\\Chat")).toBe(true);
     expect(isChatFolder("C:\\WinformsTest")).toBe(false);
+  });
+});
+
+describe("pendingChanges", () => {
+  const change = (path: string, old: string | null, now: string | null) => ({ path, status: old === null ? "A" : now === null ? "D" : "M", old, new: now, added: 2, removed: 1 });
+
+  it("keeps what nobody decided about", () => {
+    expect(pendingChanges([change("a.cs", "1", "2")], {})).toEqual([change("a.cs", "1", "2")]);
+  });
+
+  it("drops an accepted change, also an accepted deletion", () => {
+    expect(pendingChanges([change("a.cs", "1", "2"), change("b.cs", "5", null)], { "a.cs": "2", "b.cs": "-" })).toEqual([]);
+  });
+
+  it("compares a file changed again with the accepted version", () => {
+    expect(pendingChanges([change("a.cs", "1", "3")], { "a.cs": "2" })).toEqual([{ path: "a.cs", status: "M", old: "2", new: "3", added: 0, removed: 0 }]);
+    expect(pendingChanges([change("b.cs", "5", "6")], { "b.cs": "-" })[0]).toMatchObject({ status: "A", old: null });
+    expect(pendingChanges([change("c.cs", "1", null)], { "c.cs": "2" })[0]).toMatchObject({ status: "D", old: "2" });
   });
 });

@@ -174,6 +174,11 @@ export interface Tab {
   usage: { used: number; size: number; cost?: { amount: number; currency: string } | null } | null;
   meters: QuotaMeter[];
   commands: SlashCommand[];
+  /**
+   * What the agent changed and the user has not decided about yet: `base` is the snapshot of
+   * the project the changes are counted from, `accepted` the files already agreed to.
+   */
+  review: { base: string | null; accepted: Record<string, string>; changes: import("./format").FileChange[] };
 }
 
 /** Subscription limit groups, as the agent sends them. */

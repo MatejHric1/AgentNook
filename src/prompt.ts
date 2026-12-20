@@ -3,6 +3,7 @@
 import { invoke } from "@tauri-apps/api/core";
 import { markSeen, setMascot } from "./mascot";
 import { showPictures, takePictures } from "./attachments";
+import { checkpoint, refreshChanges } from "./changes";
 import { autoGrow, petSay, renderChrome, setStatus } from "./chrome";
 import { renderSlash, runLocalCommand } from "./commands";
 import { input } from "./dom";
@@ -73,13 +74,15 @@ async function runPrompt(tab: Tab, text: string, pictures: Picture[], queued?: H
   }
 
   tab.streaming = null;
+  let bubble = queued;
   if (queued) {
     // The waiting bubble becomes a normal message at the end of the transcript.
     queued.className = "msg user";
     queued.removeAttribute("title");
     append(tab, queued);
   } else {
-    showPictures(addMessage(tab, "user", text), pictures);
+    bubble = addMessage(tab, "user", text);
+    showPictures(bubble, pictures);
   }
   tab.pane.scrollTop = tab.pane.scrollHeight;
   tab.busy = true;
@@ -90,6 +93,8 @@ async function runPrompt(tab: Tab, text: string, pictures: Picture[], queued?: H
 
   let delivered = false;
   try {
+    // A snapshot of the project first: so we can show what this turn changed, and take it back.
+    await checkpoint(tab, bubble!);
     const result = await invoke<{ stopReason?: string }>("send_prompt", {
       tab: tab.id,
       text,
@@ -110,6 +115,7 @@ async function runPrompt(tab: Tab, text: string, pictures: Picture[], queued?: H
     hideWorking(tab);
     tab.streaming = null;
     tab.busy = false;
+    void refreshChanges(tab);
     if (!tabs.includes(tab)) return;
     // After a stop or an error the queue is not sent blindly; the texts go back to the input box.
     if (!delivered) returnQueue(tab);

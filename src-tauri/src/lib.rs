@@ -2,6 +2,7 @@
 //! and the commands the window (TypeScript) calls through `invoke(...)`.
 
 mod acp;
+mod checkpoints;
 mod designer;
 mod files;
 mod lsp;
@@ -808,6 +809,7 @@ pub fn run() {
         .manage(AppState::default())
         .manage(run::Runs::default())
         .manage(lsp::Servers::default())
+        .manage(checkpoints::Lock::default())
         .setup(|app| {
             build_tray(app)?;
             place_pet(app.handle())?;
@@ -881,6 +883,10 @@ pub fn run() {
             files::read_picture,
             files::open_outside,
             files::save_text,
+            checkpoints::checkpoint_take,
+            checkpoints::checkpoint_changes,
+            checkpoints::checkpoint_text,
+            checkpoints::checkpoint_restore,
             lsp::lsp_status,
             lsp::lsp_install,
             lsp::lsp_start,

@@ -2,6 +2,7 @@
 
 import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
+import { refreshChangesSoon } from "./changes";
 import { petSay, renderChrome, setStatus } from "./chrome";
 import { t } from "./i18n";
 import { addChunk, addMessage, append, createToolRow, nearBottom, renderToolBody, setToolTitle, setWorking, showError } from "./messages";
@@ -72,6 +73,8 @@ export function onSessionUpdate(tab: Tab, update: SessionUpdate) {
         setWorking(tab, say);
       }
       if (update.status) row.dataset.status = update.status;
+      // A finished tool may have changed files: the list of changes follows the work as it goes.
+      if ((update.status === "completed" || update.status === "failed") && !tab.replaying) refreshChangesSoon(tab);
       if (Array.isArray(update.content)) {
         const stick = nearBottom(tab.pane);
         renderToolBody(row, update.content);

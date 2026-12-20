@@ -76,7 +76,15 @@
             <button id="lsp-yes" class="icon" type="button"></button>
             <button id="lsp-no" class="icon" type="button" data-i18n>Not now</button>
           </div>
+          <!-- Looking at what the agent changed in a file (changes.ts). -->
+          <div id="diff-bar" class="file-conflict lsp-bar" hidden>
+            <span id="diff-text"></span>
+            <button id="diff-revert" class="icon" type="button"></button>
+            <button id="diff-accept" class="icon" type="button" data-i18n>Accept</button>
+            <button id="diff-close" class="icon" type="button" title="Back to the file" data-i18n-attrs="title">✕</button>
+          </div>
           <div id="code-host" class="code-host"></div>
+          <div id="diff-host" class="code-host" hidden></div>
           <div id="design-host" class="design-host" hidden></div>
           <!-- What the build and the started program print (the Run button). -->
           <div id="run-out" class="run-out" hidden>
@@ -100,6 +108,9 @@
       <div id="chat-edge" hidden></div>
       <div id="panes" class="panes" aria-live="polite"></div>
       </div>
+
+      <!-- Files the agent changed and you have not decided about yet (changes.ts). -->
+      <div id="changes" class="changes" hidden></div>
 
       <form id="composer" class="composer">
         <div id="settings-panel" class="settings" hidden></div>

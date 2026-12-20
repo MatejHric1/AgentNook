@@ -44,4 +44,9 @@ export const core: Record<string, string> = {
   "The C# language server is not installed.": "Jazykový server C# nie je nainštalovaný.",
   "The C# language server does not answer.": "Jazykový server C# neodpovedá.",
   "The C# language server ended right away.": "Jazykový server C# hneď skončil.",
+  // Checkpoints (src-tauri/src/checkpoints.rs)
+  "This folder is too large to keep track of changes.": "Tento priečinok je príliš veľký na sledovanie zmien.",
+  "Keeping track of changes took too long.": "Sledovanie zmien trvalo príliš dlho.",
+  "Unknown checkpoint.": "Neznámy uložený stav.",
+  "This file cannot be shown as text.": "Tento súbor sa nedá ukázať ako text.",
 };

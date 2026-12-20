@@ -199,3 +199,32 @@ export function fuzzyScore(path: string, query: string): number {
   }
   return 1000 - skipped * 5 - name.length;
 }
+
+/** A file the agent changed: `old` / `new` name its content before and now (null = no such file). */
+export interface FileChange {
+  path: string;
+  /** "A" added, "M" modified, "D" deleted. */
+  status: string;
+  old: string | null;
+  new: string | null;
+  added: number;
+  removed: number;
+}
+
+/**
+ * Leaves out the changes the user already accepted (`accepted`: path → the content that was
+ * accepted, "-" for an accepted deletion). A file changed again after that is compared with the
+ * accepted version, not with the very first one; its line counts are then unknown (0).
+ */
+export function pendingChanges(changes: FileChange[], accepted: Record<string, string>): FileChange[] {
+  const pending: FileChange[] = [];
+  for (const change of changes) {
+    const mark = accepted[change.path];
+    if (mark === undefined) pending.push(change);
+    else if (mark !== (change.new ?? "-")) {
+      const old = mark === "-" ? null : mark;
+      pending.push({ ...change, old, status: old === null ? "A" : change.new === null ? "D" : "M", added: 0, removed: 0 });
+    }
+  }
+  return pending;
+}
