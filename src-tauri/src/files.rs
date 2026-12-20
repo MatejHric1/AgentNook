@@ -170,6 +170,13 @@ pub fn read_picture(path: String) -> Result<tauri::ipc::Response, String> {
     std::fs::read(&path).map(tauri::ipc::Response::new).map_err(|e| e.to_string())
 }
 
+/// Writes a text file where the user chose in the "Save as" dialog (a saved conversation).
+/// Unlike `write_text_file` this is not tied to a project: the place is the user's own pick.
+#[tauri::command]
+pub fn save_text(path: String, text: String) -> Result<(), String> {
+    std::fs::write(path, text).map_err(|e| e.to_string())
+}
+
 /// Opens a file of the project in the program Windows uses for it, or (with `reveal`) shows it
 /// selected in File Explorer. `explorer.exe` does both.
 #[tauri::command]

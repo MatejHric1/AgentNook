@@ -14,6 +14,7 @@ import { active } from "./state";
 import { SlashCommand, Tab } from "./types";
 import { checkUpdate } from "./update";
 import { showUsage } from "./usage";
+import { saveChat } from "./export";
 
 // --- Slash commands ---
 // Agent Nook handles these itself, so they work the same for Claude and Codex.
@@ -23,6 +24,7 @@ export const LOCAL_COMMANDS: SlashCommand[] = [
   { name: "usage", description: t("Usage: chat context and subscription limits") },
   { name: "model", description: t("Pick the model, effort and permissions (or directly: /model sonnet)") },
   { name: "new", description: t("Start a new chat in this project (Ctrl+N)") },
+  { name: "save", description: t("Save this chat as a file (Ctrl+Shift+S)") },
   { name: "delete", description: t("Delete this chat – asks first (Ctrl+D)") },
   { name: "update", description: t("Check whether a newer version of Agent Nook is out") },
   { name: "setup", description: t("Check and install what Agent Nook needs") },
@@ -38,6 +40,9 @@ export function runLocalCommand(tab: Tab, text: string): boolean {
       return true;
     case "delete":
       askDeleteChat(tab);
+      return true;
+    case "save":
+      void saveChat(tab);
       return true;
     case "setup":
       openPopup(t("Setup")).append(setupCard());

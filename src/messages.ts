@@ -100,6 +100,9 @@ export function addThought(tab: Tab): HTMLElement {
   return el;
 }
 
+/** The agent's answers as it wrote them (Markdown) – the page keeps only the drawn form. For saving the chat. */
+export const rawText = new WeakMap<HTMLElement, string>();
+
 export function addChunk(tab: Tab, kind: string, text: string) {
   if (tab.streaming?.kind !== kind) {
     const el = kind === "thought" ? addThought(tab) : addMessage(tab, kind, "");
@@ -111,6 +114,7 @@ export function addChunk(tab: Tab, kind: string, text: string) {
   // The reply arrives in chunks, so we re-render all of it every time.
   if (kind === "agent") {
     el.innerHTML = renderMarkdown(tab.streaming.text);
+    rawText.set(el, tab.streaming.text);
   } else if (kind === "thought") {
     const seconds = Math.round((Date.now() - started) / 1000);
     // When replaying an old chat we don't know how long the thought took.

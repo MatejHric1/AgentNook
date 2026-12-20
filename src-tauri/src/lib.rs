@@ -880,6 +880,7 @@ pub fn run() {
             files::import_files,
             files::read_picture,
             files::open_outside,
+            files::save_text,
             lsp::lsp_status,
             lsp::lsp_install,
             lsp::lsp_start,

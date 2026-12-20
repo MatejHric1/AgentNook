@@ -16,13 +16,12 @@ import { open } from "@tauri-apps/plugin-dialog";
 import { addPictures } from "./attachments";
 import { appEl, input } from "./dom";
 import { refreshFiles } from "./files";
-import { isPicturePath, mentionPath } from "./format";
+import { isChatFolder, isPicturePath, mentionPath } from "./format";
 import { t } from "./i18n";
 import { active } from "./state";
 import { Tab } from "./types";
 
-/** A chat without a project lives in the app's own "Chat" folder (also the one of the old AgentBar). */
-const isChat = (tab: Tab) => /[\\/]sk\.agent(nook|bar)\.app[\\/]Chat$/i.test(tab.cwd);
+const isChat = (tab: Tab) => isChatFolder(tab.cwd);
 
 const MIME: Record<string, string> = { jpg: "image/jpeg", jpeg: "image/jpeg", png: "image/png", gif: "image/gif", webp: "image/webp", bmp: "image/bmp" };
 

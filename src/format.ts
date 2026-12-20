@@ -144,6 +144,31 @@ export function relativeTo(root: string, path: string): string | null {
   return full.slice(base.length + 1);
 }
 
+export type TranscriptEntry = { kind: "user" | "agent" | "tool"; text: string };
+/** A conversation as a Markdown document: headings for who speaks, tools as short quoted lines. */
+export function transcriptMarkdown(title: string, agent: string, entries: TranscriptEntry[]): string {
+  const parts = [`# ${title}`];
+  let last = "";
+  for (const entry of entries) {
+    const text = entry.text.trim();
+    if (!text) continue;
+    if (entry.kind === "tool") {
+      // Tools used in a row make one block of quoted lines.
+      if (last === "tool") parts[parts.length - 1] += `\n> ${text.replace(/\s+/g, " ")}`;
+      else parts.push(`> ${text.replace(/\s+/g, " ")}`);
+    } else if (entry.kind === last) {
+      parts.push(text); // the same speaker goes on (after a tool the heading is repeated)
+    } else {
+      parts.push(`## ${entry.kind === "user" ? "You" : agent}`, text);
+    }
+    last = entry.kind;
+  }
+  return parts.join("\n\n") + "\n";
+}
+
+/** A chat without a project lives in the app's own "Chat" folder (also the one of the old AgentBar). */
+export const isChatFolder = (cwd: string) => /[\\/]sk\.agent(nook|bar)\.app[\\/]Chat$/i.test(cwd);
+
 /** Is this a picture the agents can look at (by the file's ending)? */
 export const isPicturePath = (path: string) => /\.(png|jpe?g|gif|webp|bmp)$/i.test(path);
 

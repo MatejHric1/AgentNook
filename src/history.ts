@@ -3,6 +3,7 @@
 import { invoke } from "@tauri-apps/api/core";
 import { setStatus } from "./chrome";
 import { menuEl } from "./dom";
+import { saveChat } from "./export";
 import { matchesQuery, pinnedFirst, timeAgo } from "./format";
 import { t } from "./i18n";
 import { closeMenu, menuItem, menuItemWithTrash, menuSearch } from "./menu";
@@ -49,6 +50,7 @@ export async function openHistory(refresh = false) {
   menuEl.replaceChildren();
   menuEl.hidden = false;
   menuItem(t("＋ New chat"), "Ctrl+N", () => void newChat(tab));
+  menuItem(t("Save this chat as a file…"), "Ctrl+Shift+S", () => void saveChat(tab));
   if (tab.resume) menuItem(t("Delete this chat…"), "Ctrl+D", () => askDeleteChat(tab));
   try {
     const result = await invoke<{ sessions?: SessionInfo[] }>("list_sessions", { tab: tab.id });
@@ -185,3 +187,11 @@ export async function loadChat(tab: Tab, info: SessionInfo, quiet = false) {
     tab.pane.scrollTop = tab.pane.scrollHeight;
   }
 }
+
+// Ctrl+Shift+S saves the conversation as a file.
+document.addEventListener("keydown", (event) => {
+  if (event.ctrlKey && event.shiftKey && !event.altKey && event.key.toLowerCase() === "s" && active) {
+    event.preventDefault();
+    void saveChat(active);
+  }
+});

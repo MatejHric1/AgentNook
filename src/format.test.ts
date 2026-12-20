@@ -201,3 +201,21 @@ describe("files brought into a message", () => {
     expect(mentionPath("my notes.pdf")).toBe('"my notes.pdf"');
   });
 });
+
+import { isChatFolder, transcriptMarkdown } from "./format";
+describe("saving a chat", () => {
+  it("writes who said what, with tools as quoted lines", () => {
+    const text = transcriptMarkdown("Chat – today", "claude", [
+      { kind: "user", text: "Hi" },
+      { kind: "tool", text: "Read  notes.txt" },
+      { kind: "tool", text: "Edit a.cs" },
+      { kind: "agent", text: "Done.\n\n- one" },
+      { kind: "agent", text: "" },
+    ]);
+    expect(text).toBe("# Chat – today\n\n## You\n\nHi\n\n> Read notes.txt\n> Edit a.cs\n\n## claude\n\nDone.\n\n- one\n");
+  });
+  it("knows the folder of a chat without a project", () => {
+    expect(isChatFolder("C:\\Users\\x\\AppData\\Roaming\\sk.agentbar.app\\Chat")).toBe(true);
+    expect(isChatFolder("C:\\WinformsTest")).toBe(false);
+  });
+});

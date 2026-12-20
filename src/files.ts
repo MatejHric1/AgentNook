@@ -5,7 +5,7 @@ import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
 import { mountDesigner } from "./designer";
 import { findHandler, formTemplate, handlerMethod, namespaceOf, renamed } from "./designer-model";
-import { parseBuildLine, relativeTo } from "./format";
+import { isChatFolder, parseBuildLine, relativeTo } from "./format";
 import { registerCSharp } from "./csharp";
 import { iconKind, iconUrl } from "./file-icons";
 import { installLsp, lspState, setupLsp, startLsp } from "./lsp";
@@ -764,6 +764,7 @@ export function refreshFiles() {
     runOut.hidden = !runs.get(root)?.running;
     renderRun();
   }
+  runBtn.hidden = isChatFolder(root); // a chat without a project has nothing to build and start
   void fillFolder(tree, "", 0);
   const last = shown.get(root);
   if (last) void openFile(last);
