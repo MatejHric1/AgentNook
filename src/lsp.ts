@@ -171,6 +171,33 @@ const doc = (content: unknown) => {
   return text ? { value: text } : undefined;
 };
 
+// --- colours: the server says what every word is (a class, a method, a parameter…) ---
+
+// The kinds of words the protocol knows; the theme (monaco.ts) has a colour for the important ones.
+const TOKEN_TYPES = [
+  "namespace", "type", "class", "enum", "interface", "struct", "typeParameter", "parameter", "variable", "property", "enumMember",
+  "event", "function", "method", "macro", "keyword", "modifier", "comment", "string", "number", "regexp", "operator",
+];
+const TOKEN_MODIFIERS = ["declaration", "definition", "readonly", "static", "deprecated", "abstract", "async", "modification", "documentation", "defaultLibrary"];
+let recolour: Monaco.Emitter<void> | null = null;
+/** Registers the colouring once, with the server's own list of word kinds (its answers are numbers into that list). */
+function colourBy(legend?: { tokenTypes: string[]; tokenModifiers: string[] }) {
+  if (recolour || !legend) return;
+  recolour = new monaco.Emitter<void>();
+  monaco.languages.registerDocumentSemanticTokensProvider("csharp", {
+    onDidChange: recolour.event,
+    getLegend: () => legend,
+    async provideDocumentSemanticTokens(model) {
+      const client = clientOf(model);
+      const uri = addressOf(model);
+      if (!client?.ready || !client.opened.has(uri)) return null;
+      const tokens = await request<Json>(client, "textDocument/semanticTokens/full", { textDocument: { uri } }, 20000);
+      return tokens?.data ? { data: new Uint32Array(tokens.data) } : null;
+    },
+    releaseDocumentSemanticTokens() {},
+  });
+}
+
 // --- start and stop ---
 
 async function start(root: string) {
@@ -195,6 +222,7 @@ async function start(root: string) {
           references: {},
           publishDiagnostics: { tagSupport: { valueSet: [1, 2] } },
           diagnostic: {},
+          semanticTokens: { requests: { full: true }, formats: ["relative"], tokenTypes: TOKEN_TYPES, tokenModifiers: TOKEN_MODIFIERS },
           signatureHelp: { signatureInformation: { documentationFormat: ["markdown", "plaintext"], parameterInformation: { labelOffsetSupport: true } } },
           completion: {
             completionItem: { documentationFormat: ["markdown", "plaintext"], snippetSupport: false, resolveSupport: { properties: ["documentation", "detail"] } },
@@ -205,10 +233,12 @@ async function start(root: string) {
     if (!hello) throw new Error("The C# language server does not answer.");
     if (clients.get(root) !== client) return; // stopped meanwhile
     client.pulls = !!hello.capabilities?.diagnosticProvider;
+    colourBy(hello.capabilities?.semanticTokensProvider?.legend);
     notify(client, "initialized", {});
     client.ready = true;
     for (const model of monaco.editor.getModels()) if (clientOf(model) === client) tell(client, model);
     setState(root, "ready");
+    recolour?.fire(); // the open file gets its colours now
   } catch (error) {
     if (clients.get(root) === client) clients.delete(root);
     setState(root, "failed", String(error instanceof Error ? error.message : error));

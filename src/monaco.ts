@@ -37,7 +37,16 @@ export function applyEditorTheme() {
   monaco.editor.defineTheme("nook", {
     base: dark ? "vs-dark" : "vs",
     inherit: true,
-    rules: [],
+    // Colours for what the C# language server tells us about each word (lsp.ts) – the ones
+    // Visual Studio users know: types green-blue, methods sand, variables light blue.
+    rules: (dark
+      ? [["class", "4EC9B0"], ["struct", "86C691"], ["interface", "B8D7A3"], ["enum", "B8D7A3"], ["type", "4EC9B0"], ["typeParameter", "B8D7A3"],
+         ["method", "DCDCAA"], ["function", "DCDCAA"], ["parameter", "9CDCFE"], ["variable", "9CDCFE"], ["enumMember", "D4D4D4"],
+         ["property", "D4D4D4"], ["event", "D4D4D4"], ["namespace", "D4D4D4"]]
+      : [["class", "2B91AF"], ["struct", "2B91AF"], ["interface", "2B91AF"], ["enum", "2B91AF"], ["type", "2B91AF"], ["typeParameter", "2B91AF"],
+         ["method", "74531F"], ["function", "74531F"], ["parameter", "1F377F"], ["variable", "1F377F"], ["enumMember", "000000"],
+         ["property", "000000"], ["event", "000000"], ["namespace", "000000"]]
+    ).map(([token, foreground]) => ({ token, foreground })),
     colors: {
       "editor.background": color("--bg"),
       "editorGutter.background": color("--bg"),
@@ -61,6 +70,7 @@ export function createEditor(host: HTMLElement): monaco.editor.IStandaloneCodeEd
     scrollBeyondLastLine: false,
     renderWhitespace: "selection",
     tabSize: 2,
+    "semanticHighlighting.enabled": true, // colours from the language server, where there is one
   });
 }
 
