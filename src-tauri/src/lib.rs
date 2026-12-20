@@ -895,6 +895,7 @@ pub fn run() {
             checkpoints::git_status,
             checkpoints::git_install,
             preview::preview_serve,
+            preview::preview_probe,
             terminal::term_open,
             terminal::term_write,
             terminal::term_resize,

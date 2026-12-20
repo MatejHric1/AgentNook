@@ -6,8 +6,11 @@
 //! lives until the app ends. It is deliberately simple: one request per connection, GET only.
 
 use std::collections::HashMap;
-use std::io::{BufRead, BufReader, Write};
-use std::net::{TcpListener, TcpStream};
+use std::io::{BufRead, BufReader, Read, Write};
+use std::net::{TcpListener, TcpStream, ToSocketAddrs};
+use std::time::Duration;
+
+use serde::Serialize;
 use std::sync::Mutex;
 
 use tauri::State;
@@ -123,9 +126,94 @@ pub fn preview_serve(servers: State<'_, Servers>, root: String) -> Result<u16, S
     Ok(port)
 }
 
+/// What an address on this computer answers: the status code, and whether any content came.
+#[derive(Serialize, Debug, PartialEq)]
+pub struct Answer {
+    status: u16,
+    empty: bool,
+}
+
+/// Splits "http://localhost:5080/x" into the host with its port and the path. Only plain http
+/// on this very computer is accepted – the probe is for dev servers, not for the internet.
+fn local_address(url: &str) -> Option<(String, String)> {
+    let rest = url.strip_prefix("http://")?;
+    let (host, path) = match rest.find('/') {
+        Some(at) => (&rest[..at], &rest[at..]),
+        None => (rest, "/"),
+    };
+    let name = host.rsplit_once(':').map_or(host, |(name, _)| name);
+    let local = matches!(name, "localhost" | "127.0.0.1" | "[::1]");
+    let with_port = if host.contains(':') && !host.ends_with(']') { host.to_string() } else { format!("{host}:80") };
+    local.then(|| (with_port, path.to_string()))
+}
+
+/// Reads an HTTP answer: its status code and whether a body follows the headers.
+fn read_answer(text: &[u8]) -> Option<Answer> {
+    let head_end = text.windows(4).position(|w| w == b"\r\n\r\n")?;
+    let head = String::from_utf8_lossy(&text[..head_end]).to_lowercase();
+    let status = head.split_whitespace().nth(1)?.parse().ok()?;
+    let body = &text[head_end + 4..];
+    // "content-length: 0", nothing after the headers, or an empty chunked body ("0\r\n\r\n").
+    let empty = head.contains("content-length: 0") || body.is_empty() || body.starts_with(b"0\r\n");
+    Some(Answer { status, empty })
+}
+
+fn probe(url: &str) -> Result<Answer, String> {
+    let (host, path) = local_address(url).ok_or("Not an address on this computer.")?;
+    let wait = Duration::from_secs(3);
+    // "localhost" can mean two addresses (IPv4 and IPv6); the server listens on one of them.
+    let mut stream = host
+        .to_socket_addrs()
+        .map_err(|e| e.to_string())?
+        // A short wait per address: on this computer a server answers at once or not at all.
+        .find_map(|address| TcpStream::connect_timeout(&address, Duration::from_millis(600)).ok())
+        .ok_or("Nothing answers at this address.")?;
+    let _ = stream.set_read_timeout(Some(wait));
+    let request = format!("GET {path} HTTP/1.1\r\nHost: {host}\r\nAccept: text/html,*/*\r\nConnection: close\r\n\r\n");
+    stream.write_all(request.as_bytes()).map_err(|e| e.to_string())?;
+    // The first few kilobytes are enough to see the status and whether a body comes at all.
+    let mut text = Vec::new();
+    let mut buffer = [0u8; 4096];
+    while text.len() < 16 * 1024 {
+        match stream.read(&mut buffer) {
+            Ok(0) | Err(_) => break,
+            Ok(count) => text.extend_from_slice(&buffer[..count]),
+        }
+        if read_answer(&text).is_some_and(|answer| !answer.empty) {
+            break;
+        }
+    }
+    read_answer(&text).ok_or_else(|| "The address did not answer like a web server.".to_string())
+}
+
+/// Asks an address on this computer what it answers – so the preview can explain a blank page
+/// (an API has no page at "/") instead of just showing white.
+#[tauri::command]
+pub async fn preview_probe(url: String) -> Result<Answer, String> {
+    // The probe waits on the network; `spawn_blocking` gives it a thread where waiting is fine.
+    tauri::async_runtime::spawn_blocking(move || probe(&url)).await.map_err(|e| e.to_string())?
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn only_addresses_on_this_computer_are_probed() {
+        assert_eq!(local_address("http://localhost:5080"), Some(("localhost:5080".into(), "/".into())));
+        assert_eq!(local_address("http://127.0.0.1:3000/a?b=1"), Some(("127.0.0.1:3000".into(), "/a?b=1".into())));
+        assert_eq!(local_address("http://localhost/x"), Some(("localhost:80".into(), "/x".into())));
+        assert_eq!(local_address("http://example.com/"), None);
+        assert_eq!(local_address("https://localhost:5080"), None);
+    }
+
+    #[test]
+    fn an_answer_without_a_page_is_recognised() {
+        assert_eq!(read_answer(b"HTTP/1.1 404 Not Found\r\nContent-Length: 0\r\n\r\n"), Some(Answer { status: 404, empty: true }));
+        assert_eq!(read_answer(b"HTTP/1.1 200 OK\r\nTransfer-Encoding: chunked\r\n\r\n0\r\n\r\n"), Some(Answer { status: 200, empty: true }));
+        assert_eq!(read_answer(b"HTTP/1.1 200 OK\r\nContent-Type: text/html\r\n\r\n<h1>hi</h1>"), Some(Answer { status: 200, empty: false }));
+        assert_eq!(read_answer(b"HTTP/1.1 200"), None);
+    }
 
     #[test]
     fn the_request_line_names_a_file() {

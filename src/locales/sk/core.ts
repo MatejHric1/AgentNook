@@ -52,4 +52,7 @@ export const core: Record<string, string> = {
   "Git could not be installed – get it from git-scm.com.": "Git sa nepodarilo nainštalovať – stiahni ho z git-scm.com.",
   "The terminal is closed.": "Terminál je zavretý.",
   "Nothing to run was found in this folder.": "V tomto priečinku sa nenašlo nič na spustenie (.NET, npm, Cargo, Go, Python).",
+  "Nothing answers at this address.": "Na tejto adrese nič neodpovedá – server asi nebeží.",
+  "The address did not answer like a web server.": "Adresa neodpovedala ako webový server.",
+  "Not an address on this computer.": "Toto nie je adresa na tomto počítači.",
 };

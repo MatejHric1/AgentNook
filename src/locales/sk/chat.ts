@@ -267,6 +267,10 @@ export const chat: Record<string, string> = {
   "Run": "Spustenie",
   "Nothing to show yet. Start the project with Run – a web app appears here by itself – or open an HTML file and press Preview, or type an address above.": "Zatiaľ tu nič nie je. Spusti projekt cez Spustiť – webová aplikácia sa tu ukáže sama – alebo otvor HTML súbor a stlač Náhľad, alebo napíš adresu hore.",
 
+  "This address answers {0} with no page – it looks like an API, not a website. The pages come from the front end: start it with the arrow beside Run.": "Táto adresa odpovedá {0} bez stránky – vyzerá to na API, nie na web. Stránky dáva frontend: spusti ho šípkou pri tlačidle Spustiť.",
+  "This address answers with an error ({0}).": "Táto adresa odpovedá chybou ({0}).",
+  "This address answers, but with an empty page.": "Táto adresa odpovedá, ale prázdnou stránkou.",
+
   // Sending a prompt (src/prompt.ts)
   "Working…": "Pracuje…",
   "Stopped": "Zastavené",

@@ -17,11 +17,37 @@ const address = document.querySelector<HTMLInputElement>("#web-address")!;
 const railBtn = document.querySelector<HTMLButtonElement>("#rail-web")!;
 const pageBtn = document.querySelector<HTMLButtonElement>("#preview-btn")!;
 const hint = document.querySelector<HTMLElement>("#web-hint")!;
+const note = document.querySelector<HTMLElement>("#web-note")!;
+let asked = 0; // the latest question about what an address answers
 /** Empties the panel: instead of a white rectangle it says how to get a page here. */
 function blank() {
   frame.src = "about:blank";
   frame.hidden = true;
   hint.hidden = false;
+  note.hidden = true;
+  asked++;
+}
+
+/**
+ * The page itself cannot be looked into (it is another site), so a blank one would stay a
+ * riddle. For addresses on this computer Rust asks the server directly and we explain the answer.
+ */
+async function explain(url: string) {
+  const mine = ++asked;
+  note.hidden = true;
+  if (!/^http:\/\/(localhost|127\.0\.0\.1|\[::1\])[:/]/i.test(`${url}/`) || (own && url.startsWith(own))) return;
+  let text = "";
+  try {
+    const answer = await invoke<{ status: number; empty: boolean }>("preview_probe", { url });
+    if (answer.status >= 400 && answer.empty) text = t("This address answers {0} with no page – it looks like an API, not a website. The pages come from the front end: start it with the arrow beside Run.", String(answer.status));
+    else if (answer.status >= 400) text = t("This address answers with an error ({0}).", String(answer.status));
+    else if (answer.empty) text = t("This address answers, but with an empty page.");
+  } catch (error) {
+    text = t(String(error));
+  }
+  if (mine !== asked) return;
+  note.textContent = text;
+  note.hidden = !text;
 }
 const OPEN_KEY = "agentnook.web.open";
 const LAST_KEY = "agentnook.web.last"; // the address each project showed last (JSON by folder)
@@ -41,6 +67,7 @@ function go(url: string) {
   address.value = url;
   frame.hidden = false;
   hint.hidden = true;
+  void explain(url);
   // Setting \`src\` again loads the page again, also when the address did not change.
   frame.src = url;
   const root = currentRoot();
