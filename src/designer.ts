@@ -35,6 +35,7 @@ import {
   sizeExpr,
   stringValue,
   trayOf,
+  alignOf,
 } from "./designer-model";
 import { CATEGORIES, HIDDEN, SIDES, type Spec, anchorExpr, colorExpr, enumExpr, enumOption, eventsFor, fontExpr, paddingExpr, pairExpr, parseAnchor, parseFont, shownNumbers, specsFor } from "./designer-props";
 import { t } from "./i18n";
@@ -149,7 +150,27 @@ export function mountDesigner(host: HTMLElement, doc: Doc, rails: Rails) {
     const size = formSize(form);
     const win = el("div", "wf-window");
     win.style.width = `${size.w}px`;
-    const title = el("div", "wf-title", stringValue(prop(form.props, "Text")?.value ?? "") ?? "");
+    // The window's frame as Windows draws it: icon, title, and the buttons the form really has.
+    const flag = (name: string) => prop(form!.props, name)?.value !== "false";
+    const border = /FormBorderStyle\.(\w+)/.exec(prop(form.props, "FormBorderStyle")?.value ?? "")?.[1] ?? "Sizable";
+    const toolWindow = /ToolWindow/.test(border);
+    const title = el("div", "wf-title");
+    title.hidden = border === "None";
+    if (flag("ShowIcon") && flag("ControlBox") && !toolWindow) title.append(el("i", "wf-title-icon"));
+    title.append(el("span", "wf-title-text", stringValue(prop(form.props, "Text")?.value ?? "") ?? ""));
+    if (flag("ControlBox")) {
+      const buttons = el("span", "wf-title-buttons");
+      // Minimise and maximise are shown while at least one of them is allowed; the other one is greyed.
+      if (!toolWindow && (flag("MinimizeBox") || flag("MaximizeBox"))) {
+        for (const [name, sign] of [["MinimizeBox", "wf-min"], ["MaximizeBox", "wf-max"]]) {
+          const button = el("i", sign);
+          button.toggleAttribute("data-off", !flag(name));
+          buttons.append(button);
+        }
+      }
+      buttons.append(el("i", "wf-close"));
+      title.append(buttons);
+    }
     const client = el("div", "wf-client");
     client.style.height = `${size.h}px`;
     client.style.background = cssColor(prop(form.props, "BackColor")?.value) ?? "";
@@ -159,10 +180,10 @@ export function mountDesigner(host: HTMLElement, doc: Doc, rails: Rails) {
 
     // The form itself: a click on its empty area selects it, the corner resizes it.
     win.addEventListener("pointerdown", (event) => {
-      if (event.target === client || event.target === title) select("");
+      if (event.target === client || title.contains(event.target as Node)) select("");
     });
     win.addEventListener("contextmenu", (event) => {
-      if (event.target === client || event.target === title) openMenu(event, "");
+      if (event.target === client || title.contains(event.target as Node)) openMenu(event, "");
     });
     const corner = el("i", "wf-corner");
     corner.addEventListener("pointerdown", (event) =>
@@ -273,6 +294,17 @@ export function mountDesigner(host: HTMLElement, doc: Doc, rails: Rails) {
       if (/FontStyle\.Italic/.test(font)) node.style.fontStyle = "italic";
     }
     if (prop(control.props, "Visible")?.value === "false") node.style.opacity = "0.4";
+    // Where the text sits (TextAlign); each kind of control has its own default.
+    const ALIGNED: Record<string, string> = { Label: "TopLeft", LinkLabel: "TopLeft", Button: "MiddleCenter", CheckBox: "MiddleLeft", RadioButton: "MiddleLeft", TextBox: "MiddleLeft" };
+    if (ALIGNED[control.kind]) {
+      const align = alignOf(prop(control.props, "TextAlign")?.value, ALIGNED[control.kind]);
+      node.style.display = "flex";
+      node.style.justifyContent = { left: "flex-start", center: "center", right: "flex-end" }[align.h];
+      if (control.kind !== "TextBox") node.style.alignItems = { top: "flex-start", middle: "center", bottom: "flex-end" }[align.v];
+      node.style.textAlign = align.h;
+      // A label with a fixed size wraps its text; an AutoSize one grows instead.
+      if (/Label$/.test(control.kind) && prop(control.props, "AutoSize")?.value !== "true") node.style.whiteSpace = "normal";
+    }
 
     const kind = control.kind;
     if (kind === "TabControl") {

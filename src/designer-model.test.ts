@@ -293,3 +293,20 @@ describe("a new form", () => {
     expect(namespaceOf(designer)).toBe("Demo");
   });
 });
+
+import { alignOf, fixedHeight, ownRect as realRect } from "./designer-model";
+describe("how Windows really sizes and aligns", () => {
+  const control = (kind: string, props: Record<string, string>) =>
+    ({ name: "x", kind, parent: "", props: Object.entries(props).map(([name, value]) => ({ name, value, line: 0, end: 0 })), items: [] }) as never;
+  it("keeps one-line inputs at the height of their font", () => {
+    expect(realRect(control("TextBox", { Size: "new Size(230, 37)" })).h).toBe(23);
+    expect(realRect(control("TextBox", { Size: "new Size(230, 37)", Multiline: "true" })).h).toBe(37);
+    expect(fixedHeight(control("ComboBox", { Font: 'new Font("Segoe UI", 12F)' }))).toBe(28);
+    expect(fixedHeight(control("Button", {}))).toBeNull();
+  });
+  it("reads TextAlign", () => {
+    expect(alignOf("ContentAlignment.MiddleCenter", "TopLeft")).toEqual({ h: "center", v: "middle" });
+    expect(alignOf(undefined, "TopLeft")).toEqual({ h: "left", v: "top" });
+    expect(alignOf("HorizontalAlignment.Right", "MiddleLeft")).toEqual({ h: "right", v: "top" });
+  });
+});

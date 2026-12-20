@@ -104,12 +104,36 @@ export function dockOf(control: Control): string {
   return !side || side === "None" ? "" : side;
 }
 
-/** The control's own position and size as written in the file (before docking). */
+const ONE_LINE = new Set(["TextBox", "MaskedTextBox", "ComboBox", "NumericUpDown", "DateTimePicker", "DomainUpDown"]);
+/**
+ * One-line inputs do not obey the height written in the file: Windows makes them as tall as
+ * their font needs (23 points for the usual 9pt Segoe UI), whatever `Size` says. Null = the
+ * control is as tall as written (a multi-line text box, any other control).
+ */
+export function fixedHeight(control: Control): number | null {
+  if (!ONE_LINE.has(control.kind)) return null;
+  const value = (name: string) => prop(control.props, name)?.value ?? "";
+  if (value("Multiline") === "true" || value("AutoSize") === "false") return null;
+  if (control.kind === "ComboBox" && /Simple/.test(value("DropDownStyle"))) return null;
+  const points = numbers(value("Font").replace(/"[^"]*"/, ""))[0] ?? 9;
+  return Math.round(((points * 96) / 72) * 1.25) + 8;
+}
+
+/** Where the text sits in a control: `ContentAlignment.MiddleCenter`, `HorizontalAlignment.Right`… */
+export function alignOf(value: string | undefined, fallback: string): { h: "left" | "center" | "right"; v: "top" | "middle" | "bottom" } {
+  const name = /Alignment\.(\w+)/.exec(value ?? "")?.[1] ?? fallback;
+  return {
+    h: /Center$/.test(name) ? "center" : /Right$/.test(name) ? "right" : "left",
+    v: /^Middle/.test(name) ? "middle" : /^Bottom/.test(name) ? "bottom" : "top",
+  };
+}
+
+/** The control's own position and size (before docking), as Windows will really make it. */
 export function ownRect(control: Control): Rect {
   const at = numbers(prop(control.props, "Location")?.value ?? "");
   const size = numbers(prop(control.props, "Size")?.value ?? "");
   const [dw, dh] = DEFAULT_SIZE[control.kind] ?? [100, STRIP_HEIGHT[control.kind] ?? 30];
-  return { x: at[0] ?? 0, y: at[1] ?? 0, w: size[0] ?? dw, h: size[1] ?? dh };
+  return { x: at[0] ?? 0, y: at[1] ?? 0, w: size[0] ?? dw, h: fixedHeight(control) ?? size[1] ?? dh };
 }
 
 /** The form's inner size (`ClientSize`), or a default. */
