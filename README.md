@@ -32,6 +32,29 @@ whatever else you use: the agent edits files, your editor reloads them.
 - **English and Slovak**, light and dark mode.
 - Starts with Windows if you want, and updates itself from GitHub Releases.
 
+### A built-in editor (new in 0.3)
+
+`Ctrl+E` switches the chat to a **Files** view, so small jobs no longer need a second program:
+
+- **Editor** (Monaco) with a file tree, tabs, search across the project (`Ctrl+P`,
+  `Ctrl+Shift+F`), autosave and protection of unsaved work.
+- **What the agent changed**: every message starts from a snapshot; changed files are listed
+  above the input box with a diff and *Accept* / *Undo*, and a message can rewind the files
+  to the state before it.
+- **Talk about code**: `Ctrl+L` quotes the selection into the message, `Ctrl+K` asks for an
+  edit in place, `@` mentions a file, *Fix* sends compiler errors to the agent.
+- **Run and debug**: `F5` runs .NET, npm, Cargo, Go and Python projects (several at once),
+  build errors are clickable; .NET programs can be debugged with breakpoints, stepping and
+  variables. A real terminal (PowerShell or cmd) sits under the editor.
+- **Language servers** for C# and TypeScript (optional downloads): completion, errors while
+  typing, go to definition, rename across files.
+- **Git panel**: changes, commit, branches, pull and push, history, merge conflicts.
+- **Page preview** next to the code, with a console for script errors.
+- **A WinForms designer** that reads `*.Designer.cs` and edits it visually.
+
+The language servers, the debugger and Git are not bundled; the app offers to download each
+one the first time it is needed.
+
 Press `F1` in the app for the list of keyboard shortcuts.
 
 ## Install
