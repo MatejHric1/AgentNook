@@ -144,6 +144,12 @@ export function relativeTo(root: string, path: string): string | null {
   return full.slice(base.length + 1);
 }
 
+/** Is this a picture the agents can look at (by the file's ending)? */
+export const isPicturePath = (path: string) => /\.(png|jpe?g|gif|webp|bmp)$/i.test(path);
+
+/** A file's path as written into a message: in quotes when it has spaces, so it reads as one thing. */
+export const mentionPath = (path: string) => (/\s/.test(path) ? `"${path}"` : path);
+
 /**
  * How well a file matches what was typed in "go to file": the higher the better, -1 = not at all.
  * A hit in the file's name beats one in its folders; the letters may also be spread out ("fdc" finds Form1.Designer.cs).

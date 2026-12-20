@@ -1,5 +1,5 @@
-// Pictures attached to the next message: paste one with Ctrl+V or pick a file with the
-// paperclip. They wait as thumbnails above the input box until the message is sent.
+// Pictures attached to the next message: paste one with Ctrl+V, pick it with the paperclip
+// or drop it onto the window (drop.ts). They wait as thumbnails above the input box until the message is sent.
 
 import { invoke } from "@tauri-apps/api/core";
 import { getCurrentWindow } from "@tauri-apps/api/window";
@@ -117,18 +117,7 @@ input.addEventListener("paste", (event) => {
   void addPictures(active, files).then(() => input.dispatchEvent(new Event("input")));
 });
 
-// The paperclip opens a file picker.
-const picker = document.createElement("input");
-picker.type = "file";
-picker.accept = "image/*";
-picker.multiple = true;
-picker.hidden = true;
-composer.append(picker);
-document.querySelector("#attach")!.addEventListener("click", () => picker.click());
-picker.addEventListener("change", () => {
-  if (active && picker.files) void addPictures(active, [...picker.files]).then(() => input.dispatchEvent(new Event("input")));
-  picker.value = "";
-});
+// (The paperclip and files dropped onto the window are in drop.ts.)
 
 // The snip button starts the Windows screen snip (like Win+Shift+S). Windows puts the
 // cut-out into the clipboard, so we wait until the clipboard changes and attach what is there.

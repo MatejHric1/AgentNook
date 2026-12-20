@@ -3,6 +3,10 @@
 export const chat: Record<string, string> = {
   "Attach an image (or paste one with Ctrl+V)": "Priložiť obrázok (alebo ho vlož cez Ctrl+V)",
   "Attach an image": "Priložiť obrázok",
+  "Attach files or images (or drop them onto the window; Ctrl+V pastes an image)": "Priložiť súbory alebo obrázky (alebo ich pretiahni do okna; Ctrl+V vloží obrázok)",
+  "Attach files": "Priložiť súbory",
+  "Open in its program": "Otvoriť v jeho programe",
+  "Show in File Explorer": "Ukázať v Prieskumníkovi",
   "Sleeping": "Spí",
   "Design": "Návrh",
   "▶ Run": "▶ Spustiť",

@@ -739,6 +739,10 @@ tree.addEventListener("contextmenu", (event) => {
     [t("New folder"), () => createIn(into, "dir", anchor)],
     [t("New form (WinForms)"), () => createIn(into, "form", anchor)],
   ];
+  // Anything can be handed to Windows: a PDF opens in its reader, a folder in File Explorer.
+  const outside = (reveal: boolean) => void invoke("open_outside", { root, path: path ?? "", reveal }).catch((error) => showNote(t(String(error))));
+  if (file) entries.push([t("Open in its program"), () => outside(false)]);
+  entries.push([t("Show in File Explorer"), () => outside(!!path)]);
   if (path && row) {
     entries.push([t("Rename"), () => renameEntry(path, row)]);
     // Deleting asks once more: the menu is replaced by a single question.

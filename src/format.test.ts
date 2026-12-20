@@ -191,3 +191,13 @@ describe("iconKind", () => {
     expect(iconKind("notes.unknown", false)).toBe("file");
   });
 });
+
+import { isPicturePath, mentionPath } from "./format";
+describe("files brought into a message", () => {
+  it("tells pictures and quotes paths with spaces", () => {
+    expect(isPicturePath("C:/a/Photo.JPG")).toBe(true);
+    expect(isPicturePath("notes.pdf")).toBe(false);
+    expect(mentionPath("notes.pdf")).toBe("notes.pdf");
+    expect(mentionPath("my notes.pdf")).toBe('"my notes.pdf"');
+  });
+});

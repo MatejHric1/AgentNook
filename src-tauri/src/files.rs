@@ -102,6 +102,92 @@ pub fn create_dir(root: String, path: String) -> Result<(), String> {
     std::fs::create_dir(inside_new(&root, &path)?).map_err(|e| e.to_string())
 }
 
+/// A free name in `folder` for a file called `name`: "notes.txt", then "notes (2).txt"…
+fn free_name(folder: &Path, name: &str) -> PathBuf {
+    let path = Path::new(name);
+    let stem = path.file_stem().map(|s| s.to_string_lossy().into_owned()).unwrap_or_default();
+    let ending = path.extension().map(|e| format!(".{}", e.to_string_lossy())).unwrap_or_default();
+    let mut target = folder.join(name);
+    let mut number = 2;
+    while target.exists() {
+        target = folder.join(format!("{stem} ({number}){ending}"));
+        number += 1;
+    }
+    target
+}
+
+/// Copies a folder with everything in it.
+fn copy_dir(from: &Path, to: &Path) -> std::io::Result<()> {
+    std::fs::create_dir_all(to)?;
+    for entry in std::fs::read_dir(from)? {
+        let entry = entry?;
+        let target = to.join(entry.file_name());
+        if entry.path().is_dir() {
+            copy_dir(&entry.path(), &target)?;
+        } else {
+            std::fs::copy(entry.path(), target)?;
+        }
+    }
+    Ok(())
+}
+
+/// Brings files from anywhere on the computer into the project (dropped onto the window or
+/// picked with the paperclip): each is copied into `folder`, under a free name. A file that
+/// already lives in the project is left where it is. Returns their paths inside the project.
+#[tauri::command(async)]
+pub fn import_files(root: String, folder: String, sources: Vec<String>) -> Result<Vec<String>, String> {
+    let base = inside(&root, "")?;
+    let into = inside(&root, &folder)?;
+    let relative = |full: &Path| full.strip_prefix(&base).map(|p| p.to_string_lossy().replace('\\', "/")).unwrap_or_default();
+    let mut imported = Vec::new();
+    for source in sources {
+        let Ok(source) = Path::new(&source).canonicalize() else { continue };
+        if source.starts_with(&base) {
+            imported.push(relative(&source));
+            continue;
+        }
+        let Some(name) = source.file_name() else { continue };
+        let target = free_name(&into, &name.to_string_lossy());
+        if source.is_dir() {
+            copy_dir(&source, &target).map_err(|e| e.to_string())?;
+        } else {
+            std::fs::copy(&source, &target).map_err(|e| e.to_string())?;
+        }
+        imported.push(relative(&target));
+    }
+    Ok(imported)
+}
+
+/// The bytes of a picture anywhere on the computer (one the user dropped or picked), so the
+/// window can attach it to a message. `Response` hands the bytes over as they are, without
+/// turning them into JSON numbers.
+#[tauri::command(async)]
+pub fn read_picture(path: String) -> Result<tauri::ipc::Response, String> {
+    let size = std::fs::metadata(&path).map_err(|e| e.to_string())?.len();
+    if size > 30 * 1024 * 1024 {
+        return Err("The picture is too large.".into());
+    }
+    std::fs::read(&path).map(tauri::ipc::Response::new).map_err(|e| e.to_string())
+}
+
+/// Opens a file of the project in the program Windows uses for it, or (with `reveal`) shows it
+/// selected in File Explorer. `explorer.exe` does both.
+#[tauri::command]
+pub fn open_outside(root: String, path: String, reveal: bool) -> Result<(), String> {
+    let full = inside(&root, &path)?;
+    // `inside` returns the long form of the path (`\\?\C:\…`), which Explorer does not take.
+    let shown = full.display().to_string();
+    let plain = shown.trim_start_matches(r"\\?\");
+    let mut command = std::process::Command::new("explorer.exe");
+    if reveal {
+        // "/select,path" must reach Explorer as one piece, exactly like this.
+        command.arg(format!("/select,{}", plain));
+    } else {
+        command.arg(plain);
+    }
+    command.spawn().map(|_| ()).map_err(|e| e.to_string())
+}
+
 /// Renames (or moves) a file or a folder inside the project.
 #[tauri::command]
 pub fn rename_path(root: String, from: String, to: String) -> Result<(), String> {
@@ -304,6 +390,22 @@ mod tests {
         // Whole words only: "hell" is inside "hello" and does not count; only .cs files when asked.
         assert_eq!(search_text(root.clone(), "hell".into(), false, Some(true), None, None).unwrap().len(), 0);
         assert_eq!(search_text(root, "hello".into(), false, Some(true), Some("cs".into()), Some(true)).unwrap().len(), 1);
+    }
+
+    #[test]
+    fn imported_files_get_free_names_and_own_files_stay() {
+        let dir = scratch("import");
+        let project = dir.join("project");
+        std::fs::write(dir.join("notes.txt"), "outside").unwrap();
+        std::fs::write(project.join("notes.txt"), "mine").unwrap();
+        let root = project.to_string_lossy().into_owned();
+        let outside = dir.join("notes.txt").to_string_lossy().into_owned();
+        let own = project.join("notes.txt").to_string_lossy().into_owned();
+
+        let got = import_files(root.clone(), String::new(), vec![outside.clone(), own, "Z:/nothing/here".into()]).unwrap();
+        assert_eq!(got, ["notes (2).txt", "notes.txt"]);
+        assert_eq!(std::fs::read_to_string(project.join("notes (2).txt")).unwrap(), "outside");
+        assert_eq!(import_files(root, "src".into(), vec![outside]).unwrap(), ["src/notes.txt"]);
     }
 
     #[test]
