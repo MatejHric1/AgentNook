@@ -33,6 +33,7 @@ import "./mention";
 import "./web";
 import "./git";
 import "./inline";
+import "./debug";
 import { fixWithAgent } from "./problems";
 import type { Trouble } from "./format";
 

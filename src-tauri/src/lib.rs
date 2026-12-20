@@ -2,7 +2,9 @@
 //! and the commands the window (TypeScript) calls through `invoke(...)`.
 
 mod acp;
+mod check;
 mod checkpoints;
+mod dap;
 mod designer;
 mod files;
 mod git;
@@ -818,6 +820,7 @@ pub fn run() {
         .manage(checkpoints::Lock::default())
         .manage(terminal::Terminals::default())
         .manage(preview::Servers::default())
+        .manage(dap::Sessions::default())
         .setup(|app| {
             build_tray(app)?;
             place_pet(app.handle())?;
@@ -911,6 +914,18 @@ pub fn run() {
             git::git_discard,
             git::git_sync,
             git::git_init,
+            git::git_log,
+            git::git_commit_files,
+            git::git_text,
+            git::git_resolve,
+            git::git_abort,
+            check::check_project,
+            dap::dap_status,
+            dap::dap_install,
+            dap::debug_prepare,
+            dap::dap_start,
+            dap::dap_send,
+            dap::dap_stop,
             preview::preview_serve,
             preview::preview_probe,
             terminal::term_open,
@@ -923,6 +938,13 @@ pub fn run() {
             lsp::lsp_send,
             lsp::lsp_stop
         ])
-        .run(tauri::generate_context!())
-        .expect("Agent Nook failed to start");
+        .build(tauri::generate_context!())
+        .expect("Agent Nook failed to start")
+        // `run` with a closure lets us see the app's own events: on the way out
+        // we stop the debuggers, so no paused program stays behind.
+        .run(|app, event| {
+            if let tauri::RunEvent::Exit = event {
+                dap::stop_all(&app.state::<dap::Sessions>());
+            }
+        });
 }

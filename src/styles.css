@@ -2421,3 +2421,39 @@ body.resizing iframe { pointer-events: none; }
   text-align: center;
 }
 #rail-problems[data-errors]::after { background: #e5484d; }
+
+/* Git: the history under the changed files. */
+.git-history-toggle { flex: none; padding: 4px 10px; border: 0; border-top: 1px solid var(--line); background: transparent; color: var(--muted); font: inherit; font-size: 12px; text-align: left; cursor: pointer; }
+.git-history-toggle[hidden], .git-history[hidden] { display: none; }
+.git-history { flex: 1 1 40%; border-top: 0; }
+.git-commit-row .change-name { flex: 1; max-width: none; }
+.git-commit-row small { flex: none; }
+.git-commit-files { padding-left: 12px; }
+.git-commit-files[hidden] { display: none; }
+.git-list .fix-btn { flex: none; }
+
+/* The debugger: breakpoints in the editor and the panel with the call stack and variables. */
+.debug-dot { background: radial-gradient(circle, #e5484d 0 5px, transparent 5.5px); cursor: pointer; }
+.debug-arrow { background: radial-gradient(circle, #d9a514 0 5px, transparent 5.5px); }
+.debug-line { background: color-mix(in srgb, #d9a514 22%, transparent); }
+.debug[hidden] { display: none; }
+.debug .run-head > span:first-child { flex: none; display: flex; gap: 2px; }
+.debug .run-head .icon:not(:disabled):hover { background: var(--raised); color: var(--text); }
+.debug-status { flex: 1; min-width: 0; padding: 0 10px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.debug-body { flex: 1; min-height: 0; display: flex; }
+.debug-side { flex: 0 0 46%; min-width: 0; display: flex; flex-direction: column; border-right: 1px solid var(--line); font-size: 12px; }
+.debug-stack { flex: 0 1 auto; max-height: 40%; overflow: auto; border-bottom: 1px solid var(--line); scrollbar-width: thin; }
+.debug-vars { flex: 1; min-height: 0; overflow: auto; font-family: Cascadia Mono, Consolas, monospace; scrollbar-width: thin; user-select: text; }
+.debug-frame { display: flex; gap: 8px; padding: 1px 8px; cursor: pointer; white-space: nowrap; }
+.debug-frame span { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.debug-frame small { color: var(--muted); }
+.debug-frame:hover, .debug-var[data-folded]:hover { background: var(--raised); }
+.debug-frame[data-current] { color: var(--accent); }
+.debug-frame[data-foreign] { color: var(--muted); }
+.debug-var { display: flex; gap: 8px; padding: 0 8px; white-space: nowrap; }
+.debug-var b { flex: none; font-weight: 500; color: var(--accent); }
+.debug-var span { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.debug-var[data-folded] { cursor: pointer; }
+.debug-var[data-folded] b::before { content: "▸ "; color: var(--muted); }
+.debug-var[data-folded][data-open] b::before { content: "▾ "; }
+#debug-btn[data-running] { color: var(--accent); }

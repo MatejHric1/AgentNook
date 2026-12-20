@@ -91,7 +91,7 @@ export const currentRoot = () => root;
 /** The path of the file shown in the editor (inside the project), or null. */
 export const currentFile = () => (current && current.root === root ? current.path : null);
 // Other panels (the page preview) follow what happens here: another project, another file, a save.
-type FilesEvent = "project" | "file" | "saved";
+type FilesEvent = "project" | "file" | "saved" | "targets";
 const watchers: ((what: FilesEvent) => void)[] = [];
 export const onFilesChange = (watcher: (what: FilesEvent) => void) => void watchers.push(watcher);
 const tell = (what: FilesEvent) => watchers.forEach((watcher) => watcher(what));
@@ -597,7 +597,7 @@ export function closeDiff() {
  * side is the real file: it can be edited and saved, and single changes taken back by the arrows
  * between the two sides. A deleted file shows only what was lost.
  */
-export async function showDiff(ask: { path: string; original: string; deleted: boolean; note?: string }) {
+export async function showDiff(ask: { path: string; original: string; deleted: boolean; note?: string; text?: string }) {
   if (!active || !isEditorOn()) return;
   if (!isOpen()) {
     opensItself = true;
@@ -606,7 +606,9 @@ export async function showDiff(ask: { path: string; original: string; deleted: b
   }
   await ensureEditor();
   const here = root;
-  if (!ask.deleted) {
+  // With `text` both sides are given (a commit from the history): nothing of it is the live file.
+  const fixed = ask.deleted || ask.text !== undefined;
+  if (!fixed) {
     await openFile(ask.path);
     if (root !== here || current?.path !== ask.path) return;
   }
@@ -632,8 +634,8 @@ export async function showDiff(ask: { path: string; original: string; deleted: b
     spare.push(model);
     return model;
   };
-  differ.setModel({ original: temporary(ask.original, "before"), modified: ask.deleted ? temporary("", "after") : current!.model });
-  differ.updateOptions({ readOnly: ask.deleted });
+  differ.setModel({ original: temporary(ask.original, "before"), modified: fixed ? temporary(ask.text ?? "", "after") : current!.model });
+  differ.updateOptions({ readOnly: fixed });
   diffPath = ask.path;
   // With a `note` the bar only says what is compared; otherwise changes.ts fills it in.
   diffPlain = ask.note !== undefined;
@@ -792,6 +794,9 @@ function keepRunSet(where: string) {
   remember(SET_KEY, JSON.stringify({ ...all, [where]: together }));
 }
 
+/** What Run would start in a project (the debugger offers itself for .NET programs). */
+export const runTargetOf = (where: string): Target | undefined => targetOf(where);
+
 /** Asks what the project offers; with more than one thing the small arrow beside Run lets you choose. */
 async function loadTargets(where: string) {
   targets.set(where, await invoke<Target[]>("run_targets", { root: where }).catch(() => []));
@@ -800,6 +805,7 @@ async function loadTargets(where: string) {
   runPick.hidden = list.length < 2 || isChatFolder(where);
   const first = targetOf(where);
   runBtn.title = first ? `${first.label} (F5)` : t("Build and start the project (F5)");
+  tell("targets");
   renderRun(false);
 }
 // The arrow beside Run: everything the project can start. A click starts that one (others keep

@@ -33,7 +33,7 @@ const PROJECT_KINDS: [&str; 3] = ["csproj", "vbproj", "fsproj"];
 const SKIPPED: [&str; 9] = ["bin", "obj", "node_modules", ".git", ".vs", "packages", "target", "dist", "__pycache__"];
 
 /// All project files in `dir` and up to `depth` folders below it.
-fn collect_projects(dir: &Path, depth: u32, found: &mut Vec<PathBuf>) {
+pub(crate) fn collect_projects(dir: &Path, depth: u32, found: &mut Vec<PathBuf>) {
     let Ok(entries) = std::fs::read_dir(dir) else { return };
     for entry in entries.flatten() {
         let path = entry.path();
@@ -49,7 +49,7 @@ fn collect_projects(dir: &Path, depth: u32, found: &mut Vec<PathBuf>) {
 }
 
 /// How deep below the project folder .NET projects are looked for ("backend/src/App/App.csproj").
-const DEPTH: u32 = 4;
+pub(crate) const DEPTH: u32 = 4;
 
 /// Does this project file build something that can be started? A program says so with
 /// `<OutputType>Exe`; a web app or a background service by the SDK it uses.
@@ -72,7 +72,7 @@ pub fn find_project(root: &Path) -> Option<PathBuf> {
 #[derive(Serialize, Clone, Debug, PartialEq)]
 pub struct Target {
     /// Stable name of the choice (the window remembers which one was picked last).
-    id: String,
+    pub(crate) id: String,
     /// What the user sees: "npm run dev — frontend".
     label: String,
     #[serde(skip)]
@@ -81,6 +81,13 @@ pub struct Target {
     program: String,
     #[serde(skip)]
     args: Vec<String>,
+}
+
+impl Target {
+    /// The project file of a .NET target (`dotnet run --project <file>`), for the debugger.
+    pub(crate) fn project(&self) -> Option<String> {
+        (self.program == "dotnet" && self.args.first().is_some_and(|arg| arg == "run")).then(|| self.args.last().cloned()).flatten()
+    }
 }
 
 fn target(root: &Path, dir: &Path, program: &str, args: &[&str], shown: &str) -> Target {

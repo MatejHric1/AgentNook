@@ -6,13 +6,14 @@
 // what the agent did.
 
 import { invoke } from "@tauri-apps/api/core";
-import { closeDiff, currentRoot, filesOpen, onFilesChange, saveProject, showDiff, showMenu, syncWithDisk } from "./files";
-import { t } from "./i18n";
+import { closeDiff, currentRoot, filesOpen, onFilesChange, saveProject, showDiff, showFile, showMenu, syncWithDisk } from "./files";
+import { lang, t } from "./i18n";
 import { splitter } from "./splitter";
 import { remember } from "./store";
 
 type GitFile = { path: string; status: string };
-type State = { repo: boolean; outer: boolean; branch: string; branches: string[]; upstream: boolean; ahead: number; behind: number; files: GitFile[] };
+type State = { repo: boolean; outer: boolean; branch: string; branches: string[]; upstream: boolean; ahead: number; behind: number; merging: boolean; files: GitFile[] };
+type Commit = { hash: string; short: string; subject: string; author: string; when: string };
 
 const panel = document.querySelector<HTMLElement>("#git")!;
 const edge = document.querySelector<HTMLElement>("#git-edge")!;
@@ -55,7 +56,85 @@ async function refresh() {
     states.delete(root);
   }
   if (root === currentRoot()) render();
+  if (root === currentRoot() && !historyEl.hidden) void renderHistory();
 }
+
+// --- history: the last commits, the files of each, and what a commit changed in a file ---
+
+const historyEl = document.querySelector<HTMLElement>("#git-history")!;
+const historyToggle = document.querySelector<HTMLButtonElement>("#git-history-toggle")!;
+const HISTORY_KEY = "agentnook.git.history";
+let unfolded = ""; // the commit whose files are listed
+
+async function renderHistory() {
+  const root = currentRoot();
+  const commits = await invoke<Commit[]>("git_log", { root }).catch(() => [] as Commit[]);
+  if (root !== currentRoot()) return;
+  historyEl.replaceChildren();
+  if (!commits.length) {
+    const text = document.createElement("div");
+    text.className = "git-empty";
+    text.textContent = t("No commits yet.");
+    return void historyEl.append(text);
+  }
+  for (const commit of commits) {
+    const row = document.createElement("div");
+    row.className = "change-row git-commit-row";
+    const date = new Date(commit.when);
+    row.title = `${commit.subject}\n${commit.author} · ${date.toLocaleString(lang)} · ${commit.short}`;
+    const name = document.createElement("span");
+    name.className = "change-name";
+    name.textContent = commit.subject;
+    const when = document.createElement("small");
+    when.textContent = date.toLocaleDateString(lang, { day: "numeric", month: "numeric", year: date.getFullYear() === new Date().getFullYear() ? undefined : "numeric" });
+    row.append(name, when);
+    const files = document.createElement("div");
+    files.className = "git-commit-files";
+    files.hidden = unfolded !== commit.hash;
+    row.addEventListener("click", () => {
+      unfolded = unfolded === commit.hash ? "" : commit.hash;
+      void renderHistory();
+    });
+    historyEl.append(row, files);
+    if (!files.hidden) void fillCommit(root, commit, files);
+  }
+}
+
+async function fillCommit(root: string, commit: Commit, box: HTMLElement) {
+  const files = await invoke<GitFile[]>("git_commit_files", { root, hash: commit.hash }).catch(() => [] as GitFile[]);
+  for (const file of files) {
+    const row = document.createElement("div");
+    row.className = "change-row";
+    row.dataset.status = file.status;
+    const slash = file.path.lastIndexOf("/");
+    const name = document.createElement("span");
+    name.className = "change-name";
+    name.textContent = file.path.slice(slash + 1);
+    const folder = document.createElement("small");
+    folder.textContent = file.path.slice(0, Math.max(slash, 0));
+    const kind = document.createElement("i");
+    kind.textContent = STATUS[file.status] ?? file.status;
+    row.append(name, folder, kind);
+    row.addEventListener("click", async () => {
+      try {
+        const [before, after] = await Promise.all([true, false].map((early) => invoke<string | null>("git_text", { root, hash: commit.hash, path: file.path, before: early })));
+        if (root !== currentRoot()) return;
+        await showDiff({ path: file.path, original: before ?? "", text: after ?? "", deleted: false, note: t("{0} in the commit “{1}” ({2}) – before on the left, after on the right.", file.path, commit.subject, commit.short) });
+      } catch (error) {
+        note = String(error);
+        render();
+      }
+    });
+    box.append(row);
+  }
+}
+historyToggle.addEventListener("click", () => {
+  const open = historyEl.hidden;
+  historyEl.hidden = !open;
+  historyToggle.setAttribute("aria-expanded", String(open));
+  remember(HISTORY_KEY, open ? "1" : "0");
+  if (open) void renderHistory();
+});
 let timer = 0;
 const refreshSoon = () => {
   clearTimeout(timer);
@@ -66,7 +145,13 @@ function render() {
   const root = currentRoot();
   const state = states.get(root);
   const repo = !!state?.repo;
-  branchBtn.hidden = pullBtn.hidden = pushBtn.hidden = body.hidden = !repo;
+  branchBtn.hidden = pullBtn.hidden = pushBtn.hidden = body.hidden = historyToggle.hidden = !repo;
+  const history = repo && localStorage.getItem(HISTORY_KEY) === "1";
+  if (historyEl.hidden === history) {
+    historyEl.hidden = !history;
+    historyToggle.setAttribute("aria-expanded", String(history));
+    if (history) void renderHistory();
+  }
   list.replaceChildren();
   noteEl.textContent = note ? t(note) : "";
   noteEl.hidden = !note;
@@ -96,9 +181,37 @@ function render() {
   pushBtn.disabled = working || (state.upstream && !state.ahead);
   if (message.value !== (drafts.get(root) ?? "")) message.value = drafts.get(root) ?? "";
   const skip = skippedIn(root);
-  const chosen = state.files.filter((file) => !skip.has(file.path));
+  // While a merge waits, the commit takes everything – but only once no conflict is left.
+  const conflicts = state.files.some((file) => file.status === "U");
+  if (state.merging) skip.clear();
+  const chosen = conflicts ? [] : state.files.filter((file) => !skip.has(file.path));
   commitBtn.textContent = chosen.length === state.files.length ? t("Commit ({0})", String(chosen.length)) : t("Commit {0} of {1}", String(chosen.length), String(state.files.length));
   commitBtn.disabled = working || !chosen.length || !message.value.trim();
+  if (state.merging) {
+    // The merge can be finished without a message (Git has one ready) and without changed files.
+    commitBtn.textContent = t("Finish the merge");
+    commitBtn.disabled = working || conflicts;
+    // A merge stopped on conflicts: say what to do, and offer the way out.
+    const text = document.createElement("div");
+    text.className = "git-empty";
+    text.textContent = t("A merge is waiting. For each file in conflict choose “Mine” or “Theirs” (or edit it by hand), then commit.");
+    const abort = document.createElement("button");
+    abort.type = "button";
+    abort.className = "icon git-commit";
+    abort.textContent = t("Give up the merge");
+    let sure = 0;
+    abort.addEventListener("click", () => {
+      if (!abort.hasAttribute("data-ask")) {
+        abort.setAttribute("data-ask", "");
+        abort.textContent = t("Really?");
+        sure = window.setTimeout(() => (abort.removeAttribute("data-ask"), (abort.textContent = t("Give up the merge"))), 3000);
+        return;
+      }
+      clearTimeout(sure);
+      void act(() => invoke("git_abort", { root }));
+    });
+    list.append(text, abort);
+  }
   if (!state.files.length) {
     const text = document.createElement("div");
     text.className = "git-empty";
@@ -151,7 +264,30 @@ function render() {
       clearTimeout(asked);
       void act(() => (file.status === "?" ? invoke("delete_path", { root, path: file.path }) : invoke("git_discard", { root, path: file.path })));
     });
-    row.append(tick, name, folder, kind, back);
+    if (file.status === "U") {
+      // A conflict: take one whole side with a click, or open the file and settle it by hand.
+      const side = (label: string, which: string, title: string) => {
+        const button = document.createElement("button");
+        button.type = "button";
+        button.className = "icon fix-btn";
+        button.textContent = label;
+        button.title = title;
+        button.disabled = working;
+        button.addEventListener("click", (event) => {
+          event.stopPropagation();
+          void act(() => invoke("git_resolve", { root, path: file.path, side: which }));
+        });
+        return button;
+      };
+      row.title = t("In conflict – click to open the file");
+      row.append(name, folder, kind, side(t("Mine"), "ours", t("Keep the version of this branch")), side(t("Theirs"), "theirs", t("Take the version being merged in")));
+      row.addEventListener("click", () => void showFile(file.path));
+      list.append(row);
+      continue;
+    }
+    // While a merge waits there is nothing to choose: its commit takes every file.
+    if (state.merging) row.append(name, folder, kind);
+    else row.append(tick, name, folder, kind, back);
     row.addEventListener("click", () => void look(root, file));
     list.append(row);
   }
@@ -178,7 +314,7 @@ async function act(work: () => Promise<unknown>, done = "") {
   try {
     await saveProject(); // Git reads the disk, not the editor
     const said = await work();
-    note = done || (typeof said === "string" ? said.split("\n").pop() ?? "" : "");
+    note = done || (typeof said === "string" ? t(said.split("\n").pop() ?? "") : "");
   } catch (error) {
     note = String(error);
   }
@@ -192,9 +328,9 @@ function commit() {
   const root = currentRoot();
   const state = states.get(root);
   const text = message.value.trim();
-  if (!state || !text) return;
+  if (!state || (!text && !state.merging)) return;
   const paths = state.files.filter((file) => !skippedIn(root).has(file.path)).map((file) => file.path);
-  if (!paths.length) return;
+  if (!paths.length && !state.merging) return;
   void act(async () => {
     await invoke("git_commit", { root, message: text, paths });
     drafts.delete(root);
@@ -206,6 +342,7 @@ function commit() {
 message.addEventListener("input", () => {
   drafts.set(currentRoot(), message.value);
   const state = states.get(currentRoot());
+  if (state?.merging) return;
   commitBtn.disabled = working || !message.value.trim() || !state?.files.some((file) => !skippedIn(currentRoot()).has(file.path));
 });
 // Typing here must not trigger the window's own shortcuts (Esc hides the window, Ctrl+D…).

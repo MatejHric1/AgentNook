@@ -40,7 +40,25 @@ pub struct State {
     /// Commits we have and the server does not / the other way round.
     ahead: u32,
     behind: u32,
+    /// A merge is under way (it stopped on conflicts and waits for them to be resolved).
+    merging: bool,
     files: Vec<File>,
+}
+
+/// One commit in the history.
+#[derive(Serialize, Debug)]
+pub struct Commit {
+    hash: String,
+    short: String,
+    subject: String,
+    author: String,
+    /// "3 days ago" – Git words it itself.
+    when: String,
+}
+
+/// Is this a full commit name (only hex digits)? Anything else must never reach the command line.
+fn is_hash(text: &str) -> bool {
+    (text.len() == 40 || text.len() == 64) && text.bytes().all(|b| b.is_ascii_hexdigit())
 }
 
 /// Runs Git in the project folder. Returns what it printed, or what it complained about.
@@ -134,6 +152,7 @@ async fn state(root: &str) -> Result<State, String> {
     }
     let out = run(root, &["status", "--porcelain=v2", "--branch", "-z", "--untracked-files=all"], QUICK).await?;
     let mut state = parse_status(&out);
+    state.merging = run(root, &["rev-parse", "-q", "--verify", "MERGE_HEAD"], QUICK).await.is_ok();
     let names = run(root, &["branch", "--format=%(refname:short)"], QUICK).await.unwrap_or_default();
     state.branches = String::from_utf8_lossy(&names)
         .lines()
@@ -150,6 +169,13 @@ async fn original(root: &str, path: &str) -> Option<Vec<u8>> {
 }
 
 async fn commit(root: &str, message: &str, paths: &[String]) -> Result<(), String> {
+    // The commit that ends a merge takes everything (Git refuses to commit only some files
+    // then), may have nothing to add, and has a message prepared by Git itself.
+    if run(root, &["rev-parse", "-q", "--verify", "MERGE_HEAD"], QUICK).await.is_ok() {
+        run(root, &["add", "-A"], SLOW).await?;
+        let save: &[&str] = if message.trim().is_empty() { &["commit", "-q", "--no-edit"] } else { &["commit", "-q", "-m", message] };
+        return run(root, save, SLOW).await.map(|_| ());
+    }
     if message.trim().is_empty() {
         return Err("Write what the commit is about first.".into());
     }
@@ -210,13 +236,15 @@ pub async fn git_discard(root: String, path: String) -> Result<(), String> {
     run(&root, &["restore", "--source=HEAD", "--staged", "--worktree", "--", plain(&path)?], QUICK).await.map(|_| ())
 }
 
-/// Pull (only when it needs no merging), push, or just a look at the server (fetch).
+/// Pull (merging when both sides have new commits), push, or just a look at the server (fetch).
 /// Returns what Git said.
 #[tauri::command]
 pub async fn git_sync(root: String, what: String) -> Result<String, String> {
     let has_upstream = run(&root, &["rev-parse", "--abbrev-ref", "@{upstream}"], QUICK).await.is_ok();
+    if what == "pull" {
+        return pull(&root).await;
+    }
     let args: &[&str] = match (what.as_str(), has_upstream) {
-        ("pull", _) => &["pull", "--ff-only"],
         ("push", true) => &["push"],
         // The first push of a new branch also tells Git where the branch lives on the server.
         ("push", false) => &["push", "-u", "origin", "HEAD"],
@@ -225,6 +253,93 @@ pub async fn git_sync(root: String, what: String) -> Result<String, String> {
     };
     let out = run(&root, args, SLOW).await?;
     Ok(String::from_utf8_lossy(&out).trim().to_string())
+}
+
+/// Pull, the careful way: first only "fast-forward" (the server is simply ahead of us).
+/// When both sides have new commits, the two are merged; a merge that stops on a
+/// conflict is not an error here – the panel then offers "Mine" / "Theirs" for each file.
+async fn pull(root: &str) -> Result<String, String> {
+    let first = match run(root, &["pull", "--ff-only"], SLOW).await {
+        Ok(out) => return Ok(String::from_utf8_lossy(&out).trim().to_string()),
+        Err(error) => error,
+    };
+    // "3\t1" = three commits only we have, one only the server has.
+    let counts = run(root, &["rev-list", "--left-right", "--count", "HEAD...@{upstream}"], QUICK).await.unwrap_or_default();
+    let counts = String::from_utf8_lossy(&counts);
+    let apart = counts.split_whitespace().filter(|n| *n != "0").count() == 2;
+    if !apart {
+        return Err(first);
+    }
+    match run(root, &["merge", "--no-edit", "@{upstream}"], SLOW).await {
+        Ok(_) => Ok("Merged the server's commits with yours.".into()),
+        Err(_) if run(root, &["rev-parse", "-q", "--verify", "MERGE_HEAD"], QUICK).await.is_ok() => {
+            Ok("You and the server changed the same places.".into())
+        }
+        Err(error) => Err(error),
+    }
+}
+
+/// The last commits of the current branch, newest first.
+#[tauri::command]
+pub async fn git_log(root: String) -> Result<Vec<Commit>, String> {
+    // Fields are separated by the "unit separator" character and commits by the "record
+    // separator" – two characters that never occur in a commit message.
+    let out = run(&root, &["log", "-n", "60", "--format=%H%x1f%h%x1f%s%x1f%an%x1f%aI%x1e"], QUICK).await.unwrap_or_default();
+    let text = String::from_utf8_lossy(&out);
+    Ok(text
+        .split('\u{1e}')
+        .filter_map(|record| {
+            let fields: Vec<&str> = record.trim().split('\u{1f}').collect();
+            let [hash, short, subject, author, when] = fields[..] else { return None };
+            Some(Commit { hash: hash.into(), short: short.into(), subject: subject.into(), author: author.into(), when: when.into() })
+        })
+        .collect())
+}
+
+/// The files one commit changed.
+#[tauri::command]
+pub async fn git_commit_files(root: String, hash: String) -> Result<Vec<File>, String> {
+    if !is_hash(&hash) {
+        return Err("Unknown commit.".into());
+    }
+    let out = run(&root, &["diff-tree", "--no-commit-id", "--name-status", "-r", "--root", "--no-renames", "-z", &hash], QUICK).await?;
+    // Zero-separated pairs: the status letter, then the path.
+    let parts: Vec<String> = out.split(|byte| *byte == 0).map(|part| String::from_utf8_lossy(part).into_owned()).collect();
+    Ok(parts.chunks(2).filter(|pair| pair.len() == 2 && !pair[1].is_empty()).map(|pair| File { path: pair[1].clone(), status: pair[0].chars().take(1).collect() }).collect())
+}
+
+/// The text a file had in a commit, or (`before`) just before it. `None` = it did not exist then.
+#[tauri::command]
+pub async fn git_text(root: String, hash: String, path: String, before: bool) -> Result<Option<String>, String> {
+    if !is_hash(&hash) {
+        return Err("Unknown commit.".into());
+    }
+    let spec = format!("{hash}{}:{}", if before { "^" } else { "" }, plain(&path)?.replace('\\', "/"));
+    let Ok(bytes) = run(&root, &["show", &spec], QUICK).await else { return Ok(None) };
+    if bytes.len() > 2 * 1024 * 1024 || bytes.iter().take(8000).any(|byte| *byte == 0) {
+        return Err("This file cannot be shown as text.".into());
+    }
+    Ok(Some(String::from_utf8_lossy(&bytes).into_owned()))
+}
+
+/// Settles a conflict in one file by taking one whole side: "ours" (the branch we are on)
+/// or "theirs" (what is being merged in). The file is then marked as resolved.
+#[tauri::command]
+pub async fn git_resolve(root: String, path: String, side: String) -> Result<(), String> {
+    let flag = match side.as_str() {
+        "ours" => "--ours",
+        "theirs" => "--theirs",
+        _ => return Err("Unknown action.".into()),
+    };
+    let path = plain(&path)?;
+    run(&root, &["checkout", flag, "--", path], QUICK).await?;
+    run(&root, &["add", "--", path], QUICK).await.map(|_| ())
+}
+
+/// Gives up a merge that stopped on conflicts: everything is as before it.
+#[tauri::command]
+pub async fn git_abort(root: String) -> Result<(), String> {
+    run(&root, &["merge", "--abort"], QUICK).await.map(|_| ())
 }
 
 /// Makes the project folder a repository.
@@ -305,6 +420,29 @@ mod tests {
             assert_eq!(found.branches, ["feature/x", "main"]);
             assert!(git_switch(root.clone(), "--orphan".into(), true).await.is_err());
             assert!(commit(&root, "  ", &["b.txt".to_string()]).await.is_err());
+
+            // History: the commit, its files and the text before and in it.
+            let log = git_log(root.clone()).await.unwrap();
+            assert_eq!((log.len(), log[0].subject.as_str()), (1, "first"));
+            let files = git_commit_files(root.clone(), log[0].hash.clone()).await.unwrap();
+            assert_eq!(files, [File { path: "a.txt".into(), status: "A".into() }]);
+            assert_eq!(git_text(root.clone(), log[0].hash.clone(), "a.txt".into(), false).await.unwrap().as_deref(), Some("one\n"));
+            assert_eq!(git_text(root.clone(), log[0].hash.clone(), "a.txt".into(), true).await.unwrap(), None);
+
+            // A conflict: both branches change the same line; "theirs" settles it.
+            std::fs::write(dir.join("a.txt"), "feature\n").unwrap();
+            commit(&root, "on feature", &["a.txt".to_string()]).await.unwrap();
+            git_switch(root.clone(), "main".into(), false).await.unwrap();
+            std::fs::write(dir.join("a.txt"), "main\n").unwrap();
+            commit(&root, "on main", &["a.txt".to_string()]).await.unwrap();
+            assert!(run(&root, &["merge", "feature/x"], QUICK).await.is_err());
+            let found = state(&root).await.unwrap();
+            assert!(found.merging);
+            assert!(found.files.contains(&File { path: "a.txt".into(), status: "U".into() }));
+            git_resolve(root.clone(), "a.txt".into(), "theirs".into()).await.unwrap();
+            assert_eq!(std::fs::read(dir.join("a.txt")).unwrap(), b"feature\n");
+            commit(&root, "merged", &["a.txt".to_string()]).await.unwrap();
+            assert!(!state(&root).await.unwrap().merging);
             let _ = std::fs::remove_dir_all(&dir);
         });
     }

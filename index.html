@@ -73,6 +73,8 @@
           </div>
           <div id="git-note" class="git-note" hidden></div>
           <div id="git-list" class="git-list"></div>
+          <button id="git-history-toggle" class="changes-toggle git-history-toggle" type="button" aria-expanded="false" data-i18n>History</button>
+          <div id="git-history" class="git-list git-history" hidden></div>
         </div>
         <div id="git-edge" hidden></div>
         <div id="tree" class="tree"></div>
@@ -83,6 +85,7 @@
             <span id="file-name" class="file-name"></span>
             <button id="design-btn" class="icon" type="button" aria-pressed="false" title="Switch between the form designer and its code" data-i18n data-i18n-attrs="title" hidden>Design</button>
             <button id="preview-btn" class="icon" type="button" title="Show this page in the preview" data-i18n data-i18n-attrs="title" hidden>Preview</button>
+            <button id="debug-btn" class="icon" type="button" title="Start the program under the debugger: it stops at breakpoints (click beside a line number, or F9)" data-i18n data-i18n-attrs="title" hidden>Debug</button>
             <button id="run-btn" class="icon" type="button" title="Build and start the project (F5)" data-i18n data-i18n-attrs="title">▶ Run</button>
             <button id="run-pick" class="icon" type="button" title="Choose what Run starts" data-i18n-attrs="title" hidden>▾</button>
             <button id="file-save" class="icon" type="button" title="Save the file (Ctrl+S)" data-i18n data-i18n-attrs="title" disabled>Save</button>
@@ -126,12 +129,39 @@
             </div>
             <pre id="run-log" class="run-log"></pre>
           </div>
+          <!-- The debugger: where the program stopped, its variables and what it printed (debug.ts). -->
+          <div id="debug" class="run-out debug" hidden>
+            <div id="debug-edge"></div>
+            <div class="run-head">
+              <span>
+                <button id="debug-continue" class="icon" type="button" title="Continue (F5)" data-i18n-attrs="title" disabled>▶</button>
+                <button id="debug-next" class="icon" type="button" title="Step over the line (F10)" data-i18n-attrs="title" disabled>⤼</button>
+                <button id="debug-stepIn" class="icon" type="button" title="Step into the called method" data-i18n-attrs="title" disabled>↓</button>
+                <button id="debug-stepOut" class="icon" type="button" title="Step out of this method" data-i18n-attrs="title" disabled>↑</button>
+                <button id="debug-stop" class="icon" type="button" title="Stop debugging" data-i18n-attrs="title" disabled>■</button>
+              </span>
+              <span id="debug-status" class="debug-status"></span>
+              <button id="debug-close" class="icon" type="button" title="Close" data-i18n-attrs="title">✕</button>
+            </div>
+            <div id="debug-offer" class="file-conflict lsp-bar" hidden>
+              <span data-i18n>Debugging .NET programs needs a debugger (netcoredbg, open source). It is downloaded once, about 4 MB.</span>
+              <button id="debug-install" class="icon" type="button" data-i18n>Download</button>
+            </div>
+            <div class="debug-body">
+              <div class="debug-side">
+                <div id="debug-stack" class="debug-stack"></div>
+                <div id="debug-vars" class="debug-vars"></div>
+              </div>
+              <pre id="debug-out" class="run-log"></pre>
+            </div>
+          </div>
           <!-- Errors and warnings of the open files (problems.ts). -->
           <div id="problems" class="run-out problems" hidden>
             <div id="problems-edge"></div>
             <div class="run-head">
               <span id="problems-count"></span>
               <span>
+                <button id="problems-check" class="icon" type="button" title="Compile everything in the background and list the problems of all files, not only the open ones" data-i18n data-i18n-attrs="title">Check the project</button>
                 <button id="problems-fix" class="icon fix-btn" type="button" title="Ask the agent to fix all of them" data-i18n data-i18n-attrs="title" hidden>Fix all</button>
                 <button id="problems-close" class="icon" type="button" title="Close" data-i18n-attrs="title">✕</button>
               </span>

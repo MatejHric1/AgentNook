@@ -50,7 +50,7 @@ fn server_path(app: &AppHandle) -> Result<PathBuf, String> {
 }
 
 /// The TypeScript server is a script for Node.js, installed into `tools\ts`.
-fn ts_dir(app: &AppHandle) -> Result<PathBuf, String> {
+pub(crate) fn ts_dir(app: &AppHandle) -> Result<PathBuf, String> {
     Ok(tools_dir(app)?.join("ts"))
 }
 fn ts_script(app: &AppHandle) -> Result<PathBuf, String> {
@@ -182,7 +182,7 @@ pub async fn lsp_install(app: AppHandle, kind: Option<String>) -> Result<(), Str
 
 /// Reads one message from the server: the header lines, then the body of the announced length.
 /// `None` = the server closed its output (it ended).
-async fn read_message<R: tokio::io::AsyncBufRead + Unpin>(reader: &mut R) -> Option<Value> {
+pub(crate) async fn read_message<R: tokio::io::AsyncBufRead + Unpin>(reader: &mut R) -> Option<Value> {
     let mut length = 0usize;
     loop {
         let mut line = String::new();
@@ -205,7 +205,7 @@ async fn read_message<R: tokio::io::AsyncBufRead + Unpin>(reader: &mut R) -> Opt
     Some(serde_json::from_slice(&body).unwrap_or(Value::Null))
 }
 
-fn kill(pid: u32) {
+pub(crate) fn kill(pid: u32) {
     // `std::process::Command` (not tokio's): fire and forget, nobody waits for taskkill.
     use std::os::windows::process::CommandExt;
     let _ = std::process::Command::new("taskkill")

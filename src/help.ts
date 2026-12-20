@@ -14,6 +14,7 @@ const SHORTCUTS: [keys: string, what: string][] = [
   ["Ctrl+Shift+S", t("save the chat as a file")],
   ["Ctrl+J", t("terminal in the project folder")],
   ["Ctrl+L", t("send the selected code to the agent")],
+  ["F9 / F10", t("F9 – breakpoint, F10 – step over, F5 – continue (while debugging)")],
   ["F2", t("in the editor: rename in all files (needs the language server)")],
   ["Ctrl+.", t("in the editor, on a problem: hand it to the agent")],
   ["Ctrl+K", t("in the editor: tell the agent what to change right there")],
