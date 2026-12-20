@@ -9,6 +9,7 @@ mod lsp;
 mod run;
 mod settings;
 mod setup;
+mod terminal;
 
 use std::collections::HashMap;
 use std::path::Path;
@@ -810,6 +811,7 @@ pub fn run() {
         .manage(run::Runs::default())
         .manage(lsp::Servers::default())
         .manage(checkpoints::Lock::default())
+        .manage(terminal::Terminals::default())
         .setup(|app| {
             build_tray(app)?;
             place_pet(app.handle())?;
@@ -887,6 +889,12 @@ pub fn run() {
             checkpoints::checkpoint_changes,
             checkpoints::checkpoint_text,
             checkpoints::checkpoint_restore,
+            checkpoints::git_status,
+            checkpoints::git_install,
+            terminal::term_open,
+            terminal::term_write,
+            terminal::term_resize,
+            terminal::term_close,
             lsp::lsp_status,
             lsp::lsp_install,
             lsp::lsp_start,

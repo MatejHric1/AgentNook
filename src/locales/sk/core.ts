@@ -49,4 +49,6 @@ export const core: Record<string, string> = {
   "Keeping track of changes took too long.": "Sledovanie zmien trvalo príliš dlho.",
   "Unknown checkpoint.": "Neznámy uložený stav.",
   "This file cannot be shown as text.": "Tento súbor sa nedá ukázať ako text.",
+  "Git could not be installed – get it from git-scm.com.": "Git sa nepodarilo nainštalovať – stiahni ho z git-scm.com.",
+  "The terminal is closed.": "Terminál je zavretý.",
 };

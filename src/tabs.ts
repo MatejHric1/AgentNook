@@ -19,6 +19,7 @@ import { ACTIVE_KEY, TABS_KEY, active, setActive, tabs } from "./state";
 import { AuthMethod, OpenResult, PROVIDERS, Provider, Session, Tab } from "./types";
 import { refreshQuota } from "./usage";
 import { unsaved } from "./unsaved";
+import { closeTerminal } from "./terminal";
 
 // --- Tabs ---
 
@@ -224,7 +225,10 @@ export async function closeTab(tab: Tab) {
   const index = tabs.indexOf(tab);
   tabs.splice(index, 1);
   // The project's C# language server (started by the editor) has nobody to serve any more.
-  if (!tabs.some((other) => other.cwd === tab.cwd)) void invoke("lsp_stop", { root: tab.cwd }).catch(() => {});
+  if (!tabs.some((other) => other.cwd === tab.cwd)) {
+    void invoke("lsp_stop", { root: tab.cwd }).catch(() => {});
+    closeTerminal(tab.cwd);
+  }
   tab.pane.remove();
   tab.button.remove();
   if (tab.busy && !tabs.some((x) => x.busy)) setMascot("idle");

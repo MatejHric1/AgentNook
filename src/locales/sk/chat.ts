@@ -234,6 +234,17 @@ export const chat: Record<string, string> = {
   "1 file was put back: {0}": "Vrátený 1 súbor: {0}",
   "{0} files were put back.": "Vrátené súbory: {0}.",
 
+  "Installing Git… Windows may ask for permission.": "Inštalujem Git… Windows si môže vypýtať povolenie.",
+  "To show what the agent changed and to take changes back, Agent Nook needs Git. It is not installed.": "Aby Agent Nook vedel ukázať, čo agent zmenil, a vrátiť zmeny späť, potrebuje Git. Nie je nainštalovaný.",
+  "Install Git": "Nainštalovať Git",
+
+  // The terminal (src/terminal.ts)
+  "Terminal": "Terminál",
+  "Terminal (Ctrl+J)": "Terminál (Ctrl+J)",
+  "Start a fresh terminal": "Spustiť terminál nanovo",
+  "The terminal has ended – press Enter to start it again.": "Terminál skončil – Enter ho spustí znova.",
+  "terminal in the project folder": "terminál v priečinku projektu",
+
   // Sending a prompt (src/prompt.ts)
   "Working…": "Pracuje…",
   "Stopped": "Zastavené",

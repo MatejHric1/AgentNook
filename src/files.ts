@@ -12,6 +12,7 @@ import { saveChat } from "./export";
 import { installLsp, lspState, setupLsp, startLsp } from "./lsp";
 import { setUnsavedCounter } from "./unsaved";
 import { splitter } from "./splitter";
+import { syncTerminal } from "./terminal";
 import { appEl } from "./dom";
 import { t } from "./i18n";
 import { active } from "./state";
@@ -874,6 +875,7 @@ export function refreshFiles() {
     renderRun();
   }
   runBtn.hidden = isChatFolder(root); // a chat without a project has nothing to build and start
+  syncTerminal();
   void fillFolder(tree, "", 0);
   const last = shown.get(root);
   if (opensItself) renderHead();

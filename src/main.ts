@@ -27,6 +27,7 @@ import "./themes";
 import "./files";
 import "./finder";
 import "./drop";
+import "./terminal";
 
 // Translate the static HTML and label the tray menu before anything else is rendered.
 initLang(true);

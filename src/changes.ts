@@ -22,6 +22,8 @@ const diffAccept = document.querySelector<HTMLButtonElement>("#diff-accept")!;
 
 const OPEN_KEY = "agentnook.changes.open"; // "1" = the list of files is unfolded
 let noGit = false;
+const GIT_OFFER = "agentnook.git.offer"; // "0" = the user does not want to be asked
+let gitNote: "" | "installing" | string = ""; // what the installation is doing, or why it failed
 const off = new Set<string>(); // projects too large to keep track of
 
 /** Takes a snapshot of the project; null when that is not possible here. */
@@ -31,7 +33,10 @@ async function take(root: string): Promise<string | null> {
     return await invoke<string>("checkpoint_take", { root });
   } catch (error) {
     const said = String(error);
-    if (said.includes("Git was not found")) noGit = true;
+    if (said.includes("Git was not found")) {
+      noGit = true;
+      renderChanges(); // offers to install it
+    }
     else if (said.includes("too large") || said.includes("too long")) off.add(root);
     return null;
   }
@@ -204,9 +209,11 @@ export function renderChanges() {
   const changes = tab?.review.changes ?? [];
   const open = localStorage.getItem(OPEN_KEY) === "1";
   diffRevert.disabled = diffAccept.disabled = !!tab?.busy;
-  const now = JSON.stringify([tab?.id, tab?.busy, open, changes]);
+  const offer = !!tab && noGit && localStorage.getItem(GIT_OFFER) !== "0";
+  const now = JSON.stringify([tab?.id, tab?.busy, open, changes, offer, gitNote]);
   if (now === drawn) return;
   drawn = now;
+  if (offer) return void renderGitOffer();
   bar.hidden = !tab || !changes.length;
   bar.replaceChildren();
   if (!tab || !changes.length) return;
@@ -262,6 +269,48 @@ export function renderChanges() {
     list.append(row);
   }
   bar.append(list);
+}
+
+/** Without Git nothing above works: say so once, and offer to install it right here. */
+function renderGitOffer() {
+  bar.hidden = false;
+  bar.replaceChildren();
+  const note = document.createElement("div");
+  note.className = "changes-note";
+  const text = document.createElement("span");
+  const installing = gitNote === "installing";
+  text.textContent = installing
+    ? t("Installing Git… Windows may ask for permission.")
+    : gitNote
+      ? t(gitNote)
+      : t("To show what the agent changed and to take changes back, Agent Nook needs Git. It is not installed.");
+  note.append(text);
+  if (!installing) {
+    const install = button(gitNote ? t("Try again") : t("Install Git"));
+    install.classList.add("primary-text");
+    install.addEventListener("click", () => void installGit());
+    const later = button(t("Not now"));
+    later.addEventListener("click", () => {
+      remember(GIT_OFFER, "0");
+      renderChanges();
+    });
+    note.append(install, later);
+  }
+  bar.append(note);
+}
+
+async function installGit() {
+  gitNote = "installing";
+  renderChanges();
+  try {
+    await invoke("git_install");
+    gitNote = "";
+    noGit = false;
+    for (const tab of tabs) if (tab.sessionId) wakeChanges(tab);
+  } catch (error) {
+    gitNote = String(error);
+  }
+  renderChanges();
 }
 
 // --- back to the moment before a message ---

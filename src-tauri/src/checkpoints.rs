@@ -15,7 +15,7 @@ use std::time::Duration;
 use serde::{Deserialize, Serialize};
 use tauri::{AppHandle, Manager, State};
 use tokio::process::Command;
-use tokio::sync::{Mutex, OnceCell};
+use tokio::sync::Mutex;
 
 /// Windows flag: do not open a black console window for the started program.
 const CREATE_NO_WINDOW: u32 = 0x0800_0000;
@@ -58,25 +58,45 @@ pub struct Restore {
 
 /// `git` from PATH, or from the place where its installer puts it. Looked up once.
 async fn program() -> Option<&'static str> {
-    static FOUND: OnceCell<Option<String>> = OnceCell::const_new();
-    let found = FOUND
-        .get_or_init(|| async {
-            let fallback = PathBuf::from(std::env::var("ProgramFiles").unwrap_or_default()).join("Git").join("cmd").join("git.exe");
-            for candidate in ["git".to_string(), fallback.to_string_lossy().into_owned()] {
-                let works = Command::new(&candidate)
-                    .arg("--version")
-                    .creation_flags(CREATE_NO_WINDOW)
-                    .output()
-                    .await
-                    .is_ok_and(|out| out.status.success());
-                if works {
-                    return Some(candidate);
-                }
-            }
-            None
-        })
-        .await;
-    found.as_deref()
+    // Remembered only once it is found: Git may get installed while the app is running.
+    static FOUND: std::sync::OnceLock<String> = std::sync::OnceLock::new();
+    if let Some(found) = FOUND.get() {
+        return Some(found);
+    }
+    let fallback = PathBuf::from(std::env::var("ProgramFiles").unwrap_or_default()).join("Git").join("cmd").join("git.exe");
+    for candidate in ["git".to_string(), fallback.to_string_lossy().into_owned()] {
+        let works = Command::new(&candidate)
+            .arg("--version")
+            .creation_flags(CREATE_NO_WINDOW)
+            .output()
+            .await
+            .is_ok_and(|out| out.status.success());
+        if works {
+            return Some(FOUND.get_or_init(|| candidate));
+        }
+    }
+    None
+}
+
+/// Is Git on this computer? Without it the changes of the agent cannot be tracked.
+#[tauri::command]
+pub async fn git_status() -> bool {
+    program().await.is_some()
+}
+
+/// Installs Git through `winget` (the package installer that is part of Windows 11).
+/// Windows asks for permission while doing so.
+#[tauri::command]
+pub async fn git_install() -> Result<(), String> {
+    let manual = "Git could not be installed – get it from git-scm.com.";
+    Command::new("winget")
+        .args(["install", "--id", "Git.Git", "--exact", "--source", "winget", "--silent", "--accept-package-agreements", "--accept-source-agreements"])
+        .creation_flags(CREATE_NO_WINDOW)
+        .output()
+        .await
+        .map_err(|_| manual.to_string())?;
+    // Our own process still has the old PATH; `program` also looks where the installer puts Git.
+    if program().await.is_some() { Ok(()) } else { Err(manual.into()) }
 }
 
 /// A short, stable name for a project folder (FNV-1a hash of its path), used as the store's name.
