@@ -323,6 +323,14 @@ export function previewAddress(typed: string): string | null {
  * An address on this computer mentioned in a line of output ("Local: http://localhost:3000") –
  * where a started dev server can be looked at. "0.0.0.0" means "every address", so localhost.
  */
+/** 1234567 → "1.2M": how many times a package was downloaded, short. */
+export function downloadCount(n: number): string {
+  if (n >= 1e9) return `${(n / 1e9).toFixed(1)}B`;
+  if (n >= 1e6) return `${(n / 1e6).toFixed(1)}M`;
+  if (n >= 1e3) return `${Math.round(n / 1e3)}k`;
+  return String(n);
+}
+
 export function localUrl(line: string): string | null {
   const match = /https?:\/\/(localhost|127\.0\.0\.1|0\.0\.0\.0|\[::1?\])(:\d+)?(\/[^\s"'<>)\]]*)?/i.exec(line);
   if (!match) return null;

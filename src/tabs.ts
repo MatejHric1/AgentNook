@@ -12,6 +12,7 @@ import { loadChat } from "./history";
 import { t } from "./i18n";
 import { closeMenu, menuItem } from "./menu";
 import { showEmpty, showError } from "./messages";
+import { closePopup, openPopup } from "./popup";
 import { applySession, reapplyPrefs, renderOptions } from "./settings-panel";
 import { setupCard, setupReady } from "./setup";
 import { remember } from "./store";
@@ -261,6 +262,63 @@ export async function addChat() {
   await addTab(await invoke<string>("chat_folder"), false, true);
 }
 
+const HOME_KEY = "agentnook.projects.home";
+
+/** A new project from nothing: asks for a name and a place, creates the folder and opens it as a tab. */
+export async function newProject() {
+  closeMenu();
+  let place = localStorage.getItem(HOME_KEY) || (await invoke<string>("projects_home").catch(() => ""));
+  const body = openPopup(t("New project"));
+  const name = document.createElement("input");
+  name.className = "design-search";
+  name.spellcheck = false;
+  name.placeholder = t("Name of the project (its folder)");
+  const where = document.createElement("div");
+  where.className = "new-where";
+  const path = document.createElement("small");
+  const change = document.createElement("button");
+  change.type = "button";
+  change.className = "icon fix-btn";
+  change.textContent = t("Change…");
+  where.append(path, change);
+  const note = document.createElement("div");
+  note.className = "git-note";
+  note.hidden = true;
+  const create = document.createElement("button");
+  create.type = "button";
+  create.className = "primary";
+  create.textContent = t("Create and open");
+  body.append(name, where, note, create);
+  const show = () => {
+    path.textContent = t("In: {0}", place || "?");
+    path.title = place;
+    create.disabled = !name.value.trim() || !place;
+  };
+  change.addEventListener("click", async () => {
+    const picked = await open({ directory: true, defaultPath: place || undefined, title: t("Where the new project's folder should be") });
+    if (typeof picked === "string") place = picked;
+    show();
+    name.focus();
+  });
+  const go = async () => {
+    if (create.disabled) return;
+    try {
+      const folder = await invoke<string>("create_project", { parent: place, name: name.value });
+      remember(HOME_KEY, place);
+      closePopup();
+      await addTab(folder);
+    } catch (error) {
+      note.textContent = t(String(error));
+      note.hidden = false;
+    }
+  };
+  name.addEventListener("input", show);
+  name.addEventListener("keydown", (event) => event.key === "Enter" && void go());
+  create.addEventListener("click", () => void go());
+  show();
+  name.focus();
+}
+
 /** The menu under "+": recent projects and the option to pick another folder. */
 export function openProjects() {
   if (!menuEl.hidden) return closeMenu();
@@ -271,6 +329,7 @@ export function openProjects() {
     menuItem(folderName(cwd), opened ? t("open") : cwd, () => void addTab(cwd));
   }
   menuItem(t("Another folder…"), "Ctrl+O", () => void addTab());
+  menuItem(t("New project…"), "Ctrl+Shift+N", () => void newProject());
   menuItem(t("Just chat (no project)"), "", () => void addChat());
 }
 
@@ -294,6 +353,7 @@ export function renderEmpty() {
     [
       ...recent.map((cwd) => ({ label: folderName(cwd), action: () => void addTab(cwd), plain: true })),
       { label: recent.length ? t("Another folder…") : t("Open project"), action: () => void addTab() },
+      { label: t("New project…"), action: () => void newProject(), plain: true },
       { label: t("Just chat (no project)"), action: () => void addChat(), plain: true },
     ],
   );

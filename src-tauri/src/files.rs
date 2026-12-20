@@ -102,6 +102,36 @@ pub fn create_dir(root: String, path: String) -> Result<(), String> {
     std::fs::create_dir(inside_new(&root, &path)?).map_err(|e| e.to_string())
 }
 
+/// Where new projects usually go: the folder Visual Studio uses, or the user's own folder.
+#[tauri::command]
+pub fn projects_home() -> String {
+    let home = PathBuf::from(std::env::var("USERPROFILE").unwrap_or_default());
+    let repos = home.join("source").join("repos");
+    let place = if repos.is_dir() { repos } else { home };
+    place.to_string_lossy().into_owned()
+}
+
+/// Creates the folder of a new project inside `parent` and returns its path. The name is
+/// one folder name, nothing more – no slashes, no "..", none of the characters Windows forbids.
+#[tauri::command]
+pub fn create_project(parent: String, name: String) -> Result<String, String> {
+    let name = name.trim().trim_end_matches('.');
+    let bad = name.is_empty() || name == ".." || name.len() > 100 || name.chars().any(|c| c.is_control() || "\\/:*?\"<>|".contains(c));
+    if bad {
+        return Err("This name cannot be used for a folder.".into());
+    }
+    let parent = Path::new(&parent);
+    if !parent.is_absolute() || !parent.is_dir() {
+        return Err("The place for the project does not exist.".into());
+    }
+    let folder = parent.join(name);
+    if folder.exists() {
+        return Err("A folder with this name is already there.".into());
+    }
+    std::fs::create_dir(&folder).map_err(|e| e.to_string())?;
+    Ok(folder.to_string_lossy().into_owned())
+}
+
 /// A free name in `folder` for a file called `name`: "notes.txt", then "notes (2).txt"…
 fn free_name(folder: &Path, name: &str) -> PathBuf {
     let path = Path::new(name);

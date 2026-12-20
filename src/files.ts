@@ -1170,6 +1170,7 @@ tree.addEventListener("contextmenu", (event) => {
   }
   // Anything can be handed to Windows: a PDF opens in its reader, a folder in File Explorer.
   const outside = (reveal: boolean) => void invoke("open_outside", { root, path: path ?? "", reveal }).catch((error) => showNote(t(String(error))));
+  if (file && /\.(cs|vb|fs)proj$/i.test(path ?? "")) entries.push([t("NuGet packages…"), () => window.dispatchEvent(new CustomEvent("nook-nuget", { detail: path }))]);
   if (file) entries.push([t("Open in its program"), () => outside(false)]);
   entries.push([t("Show in File Explorer"), () => outside(!!path)]);
   if (path && row) {

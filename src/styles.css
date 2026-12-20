@@ -2411,6 +2411,42 @@ body.resizing iframe { pointer-events: none; }
 .problem-row:hover { background: var(--raised); }
 .problem-row span { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .problem-row small { flex: none; color: var(--muted); max-width: 45%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+/* NuGet: a wider pop-up with a search, the results and what the project already uses. */
+.popup.nuget { width: min(620px, 100%); max-height: calc(100vh - 70px); }
+.nuget-pick, .nuget-search { width: 100%; }
+.nuget-pick { padding: 5px 8px; border: 1px solid var(--line); border-radius: 8px; background: var(--bg); color: var(--text); font: inherit; }
+.nuget-list { display: flex; flex-direction: column; gap: 1px; }
+.nuget-list:empty { display: none; }
+.nuget-head { font-size: 11.5px; letter-spacing: 0.06em; text-transform: uppercase; color: var(--muted); }
+.nuget-row { display: flex; align-items: center; gap: 12px; padding: 8px 8px; border-radius: 8px; }
+.nuget-row:hover { background: var(--raised); }
+.nuget-icon {
+  flex: none;
+  width: 36px;
+  height: 36px;
+  display: grid;
+  place-items: center;
+  border-radius: 8px;
+  overflow: hidden;
+  font-weight: 700;
+  font-size: 16px;
+  color: #fff;
+  background: hsl(var(--hue, 220) 45% 48%);
+}
+.nuget-icon:has(img) { background: transparent; }
+.nuget-icon img { width: 100%; height: 100%; object-fit: contain; }
+.nuget-text { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
+.nuget-name { display: flex; align-items: baseline; gap: 8px; min-width: 0; }
+.nuget-name b { font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.nuget-name small, .nuget-detail { flex: none; color: var(--muted); font-size: 11.5px; }
+.nuget-about { color: var(--muted); font-size: 12.5px; line-height: 1.35; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+.nuget-side { flex: none; display: flex; align-items: center; gap: 6px; }
+.nuget-side i { font-style: normal; color: var(--muted); font-size: 11.5px; }
+.nuget-side .fix-btn { padding: 3px 10px; border: 1px solid var(--line); border-radius: 6px; }
+.nuget-side .fix-btn:not(:disabled):hover { background: var(--bg); }
+.nuget-row .icon[data-ask] { color: #e5484d; border-color: #e5484d; }
+.new-where { display: flex; align-items: center; gap: 8px; }
+.new-where small { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--muted); }
 .fix-btn { color: var(--accent); }
 .fix-btn[hidden] { display: none; }
 .problems .icon:hover, .problem-row .icon:hover, .run-head .fix-btn:hover { background: var(--raised); }

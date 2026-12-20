@@ -14,7 +14,7 @@ import { toggleSettings } from "./settings-panel";
 import { loadSetup, setupReady } from "./setup";
 import { ACTIVE_KEY, TABS_KEY, active, tabs } from "./state";
 import { restoreSettings } from "./store";
-import { activate, addTab, createTab, openProjects, recentProjects, renderEmpty } from "./tabs";
+import { activate, addTab, createTab, newProject, openProjects, recentProjects, renderEmpty } from "./tabs";
 import { PROVIDERS, Provider, Tab } from "./types";
 import { listen } from "@tauri-apps/api/event";
 import { resendToRoom } from "./mascot";
@@ -34,6 +34,7 @@ import "./web";
 import "./git";
 import "./inline";
 import "./debug";
+import "./nuget";
 import { fixWithAgent } from "./problems";
 import type { Trouble } from "./format";
 
@@ -56,8 +57,14 @@ input.addEventListener("input", renderChrome); // the button switches between st
 addBtn.addEventListener("click", () => (recentProjects().length ? openProjects() : void addTab()));
 // Shortcuts: Ctrl+O picks a folder for a new project, Ctrl+T shows recent projects.
 window.addEventListener("keydown", (event) => {
-  if (!event.ctrlKey || event.altKey || event.shiftKey) return;
+  if (!event.ctrlKey || event.altKey) return;
   const key = event.key.toLowerCase();
+  if (event.shiftKey) {
+    // Ctrl+Shift+N: a new project in a new folder.
+    if (key !== "n") return;
+    event.preventDefault();
+    return void newProject();
+  }
   if (key !== "o" && key !== "t") return;
   event.preventDefault(); // otherwise Ctrl+O would open a file in the browser
   if (key === "o" || !recentProjects().length) void addTab();

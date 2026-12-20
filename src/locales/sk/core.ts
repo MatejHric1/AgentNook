@@ -79,4 +79,12 @@ export const core: Record<string, string> = {
   "Not an address on this computer.": "Toto nie je adresa na tomto počítači.",
   "Merged the server's commits with yours.": "Commity zo servera sa spojili s tvojimi.",
   "You and the server changed the same places.": "Ty aj server ste zmenili tie isté miesta – vyber pri každom súbore verziu.",
+  "This is not a valid package name.": "Toto nie je platné meno balíka.",
+  "This is not a .NET project file.": "Toto nie je súbor .NET projektu.",
+  "NuGet took too long.": "NuGet trval príliš dlho.",
+  "NuGet failed.": "NuGet zlyhal.",
+  "NuGet gave an answer we could not read.": "NuGet vrátil odpoveď, ktorú sa nepodarilo prečítať.",
+  "This name cannot be used for a folder.": "Toto meno sa pre priečinok nedá použiť.",
+  "The place for the project does not exist.": "Miesto pre projekt neexistuje.",
+  "A folder with this name is already there.": "Priečinok s týmto menom tam už je.",
 };

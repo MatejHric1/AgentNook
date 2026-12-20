@@ -50,7 +50,9 @@ whatever else you use: the agent edits files, your editor reloads them.
   typing, go to definition, rename across files.
 - **Git panel**: changes, commit, branches, pull and push, history, merge conflicts.
 - **Page preview** next to the code, with a console for script errors.
-- **A WinForms designer** that reads `*.Designer.cs` and edits it visually.
+- **A WinForms designer** that reads `*.Designer.cs` and edits it visually; controls of
+  libraries (Guna, Syncfusion, DevExpress, Telerik…) are drawn as the standard ones they resemble.
+- **NuGet packages**: search nuget.org, add, update and remove.
 
 The language servers, the debugger and Git are not bundled; the app offers to download each
 one the first time it is needed.

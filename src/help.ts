@@ -8,6 +8,7 @@ import { closeMenu } from "./menu";
 const SHORTCUTS: [keys: string, what: string][] = [
   ["Ctrl+Alt+A", t("show / hide the window (from anywhere)")],
   ["Ctrl+O", t("open a folder as a new project")],
+  ["Ctrl+Shift+N", t("create a new project (a new folder)")],
   ["Ctrl+T", t("recent projects")],
   ["Ctrl+N", t("new chat")],
   ["Ctrl+D", t("delete the chat (asks first)")],

@@ -3,6 +3,7 @@
 
 mod acp;
 mod check;
+mod nuget;
 mod checkpoints;
 mod dap;
 mod designer;
@@ -888,6 +889,8 @@ pub fn run() {
             files::write_text_file,
             files::create_file,
             files::create_dir,
+            files::projects_home,
+            files::create_project,
             files::rename_path,
             files::delete_path,
             files::list_files,
@@ -920,6 +923,10 @@ pub fn run() {
             git::git_resolve,
             git::git_abort,
             check::check_project,
+            nuget::nuget_list,
+            nuget::nuget_search,
+            nuget::nuget_add,
+            nuget::nuget_remove,
             dap::dap_status,
             dap::dap_install,
             dap::debug_prepare,
