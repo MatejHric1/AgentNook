@@ -866,6 +866,12 @@ pub fn run() {
             files::list_dir,
             files::read_text_file,
             files::write_text_file,
+            files::create_file,
+            files::create_dir,
+            files::rename_path,
+            files::delete_path,
+            files::list_files,
+            files::search_text,
             designer::parse_designer,
             run::run_project,
             run::stop_project

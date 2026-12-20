@@ -4,7 +4,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 // do not depend on the machine running the tests. (Hoisted above the imports below.)
 vi.hoisted(() => vi.stubGlobal("navigator", { language: "en" }));
 
-import { canSleep, dropIndex, elapsed, matchesQuery, pendingPrefs, pinnedFirst, shortCount } from "./format";
+import { canSleep, dropIndex, elapsed, fuzzyScore, matchesQuery, parseBuildLine, pendingPrefs, pinnedFirst, relativeTo, shortCount } from "./format";
 import { filterCommands, folderName, mergeSettings, quotaSummary, timeAgo, uniqueMeters } from "./format";
 
 describe("folderName", () => {
@@ -157,5 +157,27 @@ describe("canSleep", () => {
   it("waits for the time limit and ignores tabs that never started", () => {
     expect(canSleep({ ...quiet, idleMs: 60_000 }, limit)).toBe(false);
     expect(canSleep({ ...quiet, started: false }, limit)).toBe(false);
+  });
+});
+
+describe("files view helpers", () => {
+  it("reads errors and warnings out of the build output", () => {
+    expect(parseBuildLine("C:\\app\\Form1.cs(14,5): error CS1002: ; expected [C:\\app\\app.csproj]")).toEqual({ path: "C:\\app\\Form1.cs", line: 14, column: 5, kind: "error" });
+    expect(parseBuildLine("  src/a.cs(3,9,3,12): warning CS0168: unused")).toEqual({ path: "src/a.cs", line: 3, column: 9, kind: "warning" });
+    expect(parseBuildLine("Build FAILED.")).toBeNull();
+    expect(parseBuildLine("    1 Error(s)")).toBeNull();
+  });
+  it("turns a full path into one inside the project", () => {
+    expect(relativeTo("C:\\App", "c:\\app\\src\\Form1.cs")).toBe("src/Form1.cs");
+    expect(relativeTo("C:/App/", "C:/App/a.cs")).toBe("a.cs");
+    expect(relativeTo("C:\\App", "C:\\Apple\\a.cs")).toBeNull();
+  });
+  it("ranks files for go-to-file", () => {
+    const score = (path: string) => fuzzyScore(path, "form");
+    expect(score("src/Form1.cs")).toBeGreaterThan(score("src/MainForm.cs"));
+    expect(score("src/MainForm.cs")).toBeGreaterThan(score("forms/Program.cs"));
+    expect(fuzzyScore("src/Form1.Designer.cs", "fdc")).toBeGreaterThan(0);
+    expect(fuzzyScore("src/Program.cs", "xyz")).toBe(-1);
+    expect(fuzzyScore("anything", "")).toBe(0);
   });
 });

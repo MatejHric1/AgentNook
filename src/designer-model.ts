@@ -475,3 +475,68 @@ export function handlerMethod(code: string, handler: string, args: string): { li
 export function findHandler(code: string, handler: string): number {
   return code.split(/\r?\n/).findIndex((line) => new RegExp(`\\bvoid\\s+${handler}\\s*\\(`).test(line));
 }
+
+// --- A new form ---
+
+/** The namespace a C# file declares (`namespace Demo.Forms;` or `namespace Demo.Forms {`), or null. */
+export const namespaceOf = (code: string): string | null => /^\s*namespace\s+([\w.]+)/m.exec(code)?.[1] ?? null;
+
+/** The two files of a new, empty form: its code (Name.cs) and its designer part (Name.Designer.cs). */
+export function formTemplate(namespace: string, name: string): { code: string; designer: string } {
+  const code = `using System;
+using System.Windows.Forms;
+
+namespace ${namespace}
+{
+    public partial class ${name} : Form
+    {
+        public ${name}()
+        {
+            InitializeComponent();
+        }
+    }
+}
+`;
+  const designer = `namespace ${namespace}
+{
+    partial class ${name}
+    {
+        /// <summary>
+        ///  Required designer variable.
+        /// </summary>
+        private System.ComponentModel.IContainer components = null;
+
+        /// <summary>
+        ///  Clean up any resources being used.
+        /// </summary>
+        protected override void Dispose(bool disposing)
+        {
+            if (disposing && (components != null))
+            {
+                components.Dispose();
+            }
+            base.Dispose(disposing);
+        }
+
+        #region Windows Form Designer generated code
+
+        private void InitializeComponent()
+        {
+            SuspendLayout();
+            // 
+            // ${name}
+            // 
+            AutoScaleDimensions = new System.Drawing.SizeF(8F, 20F);
+            AutoScaleMode = System.Windows.Forms.AutoScaleMode.Font;
+            ClientSize = new System.Drawing.Size(800, 450);
+            Name = "${name}";
+            Text = "${name}";
+            ResumeLayout(false);
+        }
+
+        #endregion
+    }
+}
+`;
+  return { code, designer };
+}

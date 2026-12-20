@@ -11,6 +11,7 @@ import { toggleSettings } from "./settings-panel";
 import { remember } from "./store";
 import { active } from "./state";
 import { clearUnread } from "./tabs";
+import { unsaved } from "./unsaved";
 
 // --- Text size: the A− / A+ buttons at the top, or Ctrl with plus/minus ---
 
@@ -111,7 +112,7 @@ let quitTimer = 0;
 quitBtn.addEventListener("click", () => {
   if (quitBtn.classList.contains("asking")) return void invoke("quit_app");
   quitBtn.classList.add("asking");
-  quitBtn.textContent = t("Quit?");
+  quitBtn.textContent = unsaved() ? t("Unsaved files – quit?") : t("Quit?");
   clearTimeout(quitTimer);
   quitTimer = window.setTimeout(() => {
     quitBtn.classList.remove("asking");

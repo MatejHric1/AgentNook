@@ -25,6 +25,7 @@ import "./update";
 import "./help";
 import "./themes";
 import "./files";
+import "./finder";
 
 // Translate the static HTML and label the tray menu before anything else is rendered.
 initLang(true);
@@ -102,3 +103,4 @@ void (async () => {
   // The window is otherwise hidden; on first run we show it so it is clear what to do.
   if (!(await getCurrentWindow().isVisible())) void invoke("toggle_main");
 })();
+

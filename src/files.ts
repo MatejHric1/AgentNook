@@ -4,7 +4,9 @@
 import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
 import { mountDesigner } from "./designer";
-import { findHandler, handlerMethod, renamed } from "./designer-model";
+import { findHandler, formTemplate, handlerMethod, namespaceOf, renamed } from "./designer-model";
+import { parseBuildLine, relativeTo } from "./format";
+import { setUnsavedCounter } from "./unsaved";
 import { splitter } from "./splitter";
 import { appEl } from "./dom";
 import { t } from "./i18n";
@@ -15,7 +17,16 @@ type Entry = { name: string; dir: boolean };
 type Monaco = typeof import("./monaco");
 type Model = import("monaco-editor").editor.ITextModel;
 /** An open file: its text in the editor and the version that is on disk (to know about unsaved edits). */
-type OpenFile = { root: string; path: string; model: Model; savedVersion: number };
+type OpenFile = {
+  root: string;
+  path: string;
+  model: Model;
+  savedVersion: number;
+  /** The text as it was on disk when we last read or wrote it – to notice changes made elsewhere. */
+  disk: string;
+  /** Set when the file changed on disk while it has edits here: the text that is on disk now. */
+  conflict?: string;
+};
 
 const view = document.querySelector<HTMLElement>("#files")!;
 const tree = document.querySelector<HTMLElement>("#tree")!;
@@ -54,6 +65,11 @@ const isOpen = () => !view.hidden;
 const isDirty = (file: OpenFile) => file.model.getAlternativeVersionId() !== file.savedVersion;
 /** True when some file of the shown project has edits that are not on disk yet. */
 const anyDirty = () => [...files.values()].some((file) => file.root === root && isDirty(file));
+// Closing a tab or quitting the app asks before unsaved edits are lost (tabs.ts, window.ts).
+setUnsavedCounter((where) => [...files.values()].filter((file) => (!where || file.root === where) && isDirty(file)).length);
+export const currentRoot = () => root;
+export const filesOpen = () => isOpen();
+const under = (path: string, folder: string) => path === folder || path.startsWith(`${folder}/`);
 
 // --- The form designer: a WinForms *.Designer.cs can be shown as a picture of the form ---
 
@@ -138,11 +154,11 @@ function renderTabs() {
   tabsEl.querySelector("[data-current]")?.scrollIntoView({ block: "nearest", inline: "nearest" });
 }
 
-function closeFile(path: string) {
+function closeFile(path: string, force = false) {
   const key = `${root}|${path}`;
   const file = files.get(key);
   if (!file) return;
-  if (isDirty(file) && askingClose !== key) {
+  if (!force && isDirty(file) && askingClose !== key) {
     askingClose = key;
     return renderTabs();
   }
@@ -221,8 +237,27 @@ function showNote(text: string) {
   nameEl.removeAttribute("data-dirty");
 }
 
+const conflictBar = document.querySelector<HTMLElement>("#file-conflict")!;
+document.querySelector("#conflict-theirs")!.addEventListener("click", () => {
+  const file = current;
+  if (file?.conflict === undefined) return;
+  file.model.setValue(file.conflict);
+  file.disk = file.conflict;
+  file.savedVersion = file.model.getAlternativeVersionId();
+  file.conflict = undefined;
+  renderHead();
+});
+document.querySelector("#conflict-mine")!.addEventListener("click", () => {
+  const file = current;
+  if (file?.conflict === undefined) return;
+  file.disk = file.conflict; // from now on the disk version counts as seen: Save will overwrite it
+  file.conflict = undefined;
+  renderHead();
+});
+
 function renderHead() {
   renderTabs();
+  conflictBar.hidden = current?.conflict === undefined;
   designBtn.hidden = !current || !isFormFile(current.path);
   if (!current) return showNote(t("Pick a file on the left."));
   nameEl.textContent = ""; // the tabs say which file is shown; this place is for notes and errors
@@ -256,16 +291,22 @@ async function load(path: string): Promise<OpenFile> {
     // The address tells Monaco the language (by the file's extension).
     const uri = lib!.monaco.Uri.file(`${root}/${path}`);
     const model = lib!.monaco.editor.getModel(uri) ?? lib!.monaco.editor.createModel(text, undefined, uri);
-    file = { root, path, model, savedVersion: model.getAlternativeVersionId() };
+    file = { root, path, model, savedVersion: model.getAlternativeVersionId(), disk: text };
     files.set(key, file);
     // Every file in memory has a tab, also one the designer opened only to edit (so its dot is seen).
     const list = openTabs.get(root) ?? [];
     if (!list.includes(path)) list.push(path);
     openTabs.set(root, list);
-  } else if (!isDirty(file) && file.model.getValue() !== text) {
-    // The agent (or another program) changed the file meanwhile and we have no edits of our own.
-    file.model.setValue(text);
-    file.savedVersion = file.model.getAlternativeVersionId();
+  } else if (text !== file.disk) {
+    if (isDirty(file)) {
+      // Changed on disk and edited here: nobody's work is thrown away without asking.
+      file.conflict = text;
+    } else {
+      // The agent (or another program) changed the file meanwhile and we have no edits of our own.
+      file.model.setValue(text);
+      file.savedVersion = file.model.getAlternativeVersionId();
+      file.disk = text;
+    }
   }
   return file;
 }
@@ -293,9 +334,25 @@ async function openFile(path: string) {
 }
 
 async function saveFile(file: OpenFile) {
-  if (!isDirty(file)) return;
-  await invoke("write_text_file", { root: file.root, path: file.path, text: file.model.getValue() });
+  if (!isDirty(file) || file.conflict !== undefined) return;
+  // Look at the disk first: if someone changed the file since we read it, ask instead of overwriting.
+  const onDisk = await invoke<string>("read_text_file", { root: file.root, path: file.path }).catch(() => file.disk);
+  if (onDisk !== file.disk) {
+    file.conflict = onDisk;
+    return;
+  }
+  const text = file.model.getValue();
+  await invoke("write_text_file", { root: file.root, path: file.path, text });
   file.savedVersion = file.model.getAlternativeVersionId();
+  file.disk = text;
+}
+
+/** Opens a file at a place in its code (line and column counted from 0 and 1) – for errors and search hits. */
+export async function openAt(path: string, line: number, column = 1) {
+  await openFile(path);
+  if (current?.path !== path) return;
+  showDesign(false); // a form opens in the designer; a place in the code needs the code
+  reveal(line, column);
 }
 
 async function save() {
@@ -326,8 +383,23 @@ function renderRun(scroll = true) {
     return;
   }
   runStatus.textContent = run.status;
-  runLog.textContent = run.lines.join("\n");
+  runLog.replaceChildren(...run.lines.map(logLine));
   if (scroll) runLog.scrollTop = runLog.scrollHeight;
+}
+
+/** One line of the output. An error or a warning that names a file can be clicked to go there. */
+function logLine(text: string): HTMLElement {
+  const line = document.createElement("div");
+  line.textContent = text || " ";
+  const problem = parseBuildLine(text);
+  if (!problem) return line;
+  line.className = `run-problem run-${problem.kind}`;
+  line.title = t("Open in the editor");
+  line.addEventListener("click", () => {
+    if (getSelection()?.toString()) return; // selecting text to copy is not a click
+    void openAt(relativeTo(root, problem.path) ?? problem.path.replace(/\\/g, "/"), problem.line - 1, problem.column);
+  });
+  return line;
 }
 
 /** The Run button: starts the project, or stops it when it is running. */
@@ -362,13 +434,20 @@ void listen<{ root: string; line: string }>("run-output", ({ payload }) => {
   if (!run) return;
   run.lines.push(payload.line);
   if (run.lines.length > MAX_LINES) run.lines.splice(0, run.lines.length - MAX_LINES);
-  if (payload.root === root && !runOut.hidden) renderRun();
+  if (payload.root !== root || runOut.hidden) return;
+  // Add just the new line (redrawing everything on each line would be slow during a build).
+  const atEnd = runLog.scrollTop + runLog.clientHeight >= runLog.scrollHeight - 30;
+  runLog.append(logLine(payload.line));
+  while (runLog.childElementCount > MAX_LINES) runLog.firstElementChild!.remove();
+  if (atEnd) runLog.scrollTop = runLog.scrollHeight;
 });
 void listen<{ root: string; code: number | null }>("run-exit", ({ payload }) => {
   const run = runs.get(payload.root);
   if (!run) return;
   run.running = false;
   run.status = run.stopped ? t("Stopped.") : payload.code === 0 ? t("Finished.") : t("Ended with an error (code {0}).", String(payload.code ?? "?"));
+  const errors = run.lines.filter((line) => parseBuildLine(line)?.kind === "error").length;
+  if (errors && !run.stopped) run.status += ` ${t("Click an error to go to it.")}`;
   if (payload.root === root) renderRun();
 });
 runBtn.addEventListener("click", () => void runProject());
@@ -414,16 +493,19 @@ async function fillFolder(list: HTMLElement, path: string, depth: number) {
       row.addEventListener("click", () => void openFile(full));
       continue;
     }
-    row.dataset.dir = "closed";
+    row.dataset.folder = full;
     const children = document.createElement("div");
-    children.hidden = true;
     list.append(children);
-    row.addEventListener("click", () => {
-      const opening = children.hidden;
-      children.hidden = !opening;
-      row.dataset.dir = opening ? "open" : "closed";
-      if (opening) void fillFolder(children, full, depth + 1); // also refreshes on every reopen
-    });
+    // Folders that were open stay open when the tree is drawn again (after a new file, a rename…).
+    const open = (on: boolean) => {
+      children.hidden = !on;
+      row.dataset.dir = on ? "open" : "closed";
+      if (on) expandedIn().add(full);
+      else expandedIn().delete(full);
+      if (on) void fillFolder(children, full, depth + 1); // also refreshes on every reopen
+    };
+    open(expandedIn().has(full));
+    row.addEventListener("click", () => open(!!children.hidden));
   }
   if (!entries.length) {
     const empty = document.createElement("div");
@@ -433,6 +515,167 @@ async function fillFolder(list: HTMLElement, path: string, depth: number) {
     list.append(empty);
   }
 }
+
+// --- Working with files in the tree: the right-click menu ---
+
+const expanded = new Map<string, Set<string>>(); // the open folders of each project
+function expandedIn(): Set<string> {
+  let set = expanded.get(root);
+  if (!set) expanded.set(root, (set = new Set()));
+  return set;
+}
+const refreshTree = () => fillFolder(tree, "", 0);
+let treeMenu: HTMLElement | null = null;
+function closeTreeMenu() {
+  treeMenu?.remove();
+  treeMenu = null;
+}
+
+function showTreeMenu(event: MouseEvent, entries: [string, () => void][]) {
+  closeTreeMenu();
+  const menu = document.createElement("div");
+  menu.className = "design-menu";
+  for (const [label, run] of entries) {
+    const item = document.createElement("button");
+    item.type = "button";
+    item.textContent = label;
+    item.addEventListener("click", () => {
+      closeTreeMenu();
+      run();
+    });
+    menu.append(item);
+  }
+  const frame = view.getBoundingClientRect();
+  Object.assign(menu.style, { left: `${event.clientX - frame.left}px`, top: `${event.clientY - frame.top}px` });
+  view.append(menu);
+  treeMenu = menu;
+}
+window.addEventListener("pointerdown", (event) => treeMenu && !treeMenu.contains(event.target as Node) && closeTreeMenu(), true);
+
+/** A small field in the tree to type a name into; Enter confirms, Esc or a click elsewhere cancels. */
+function askName(before: Element | null, parent: HTMLElement, depth: number, initial: string, done: (name: string) => void) {
+  const input = document.createElement("input");
+  input.className = "tree-input";
+  input.spellcheck = false;
+  input.value = initial;
+  input.style.marginLeft = `${6 + depth * 12}px`;
+  parent.insertBefore(input, before);
+  input.focus();
+  // Select the name without its extension, as file managers do.
+  input.setSelectionRange(0, initial.includes(".") ? initial.lastIndexOf(".") : initial.length);
+  let finished = false;
+  const finish = (confirmed: boolean) => {
+    if (finished) return;
+    finished = true;
+    const name = input.value.trim();
+    input.remove();
+    if (confirmed && name && name !== initial) done(name);
+  };
+  input.addEventListener("keydown", (event) => {
+    event.stopPropagation(); // Esc here cancels the name, it must not hide the window
+    if (event.key === "Enter") finish(true);
+    if (event.key === "Escape") finish(false);
+  });
+  input.addEventListener("blur", () => finish(false));
+}
+
+/** Runs a change to the files, shows what went wrong, and draws the tree again. */
+async function change(work: () => Promise<void>) {
+  try {
+    await work();
+  } catch (error) {
+    nameEl.textContent = t(String(error));
+  }
+  await refreshTree();
+}
+
+/** The namespace new code in `folder` should use: the one its neighbours use, or the project's name. */
+async function guessNamespace(folder: string): Promise<string> {
+  for (const where of folder ? [folder, ""] : [""]) {
+    const entries = await invoke<Entry[]>("list_dir", { root, path: where }).catch(() => []);
+    for (const entry of entries.filter((e) => !e.dir && /\.cs$/i.test(e.name)).slice(0, 5)) {
+      const code = await invoke<string>("read_text_file", { root, path: where ? `${where}/${entry.name}` : entry.name }).catch(() => "");
+      const found = namespaceOf(code);
+      if (found) return found;
+    }
+  }
+  return (root.split(/[\\/]/).filter(Boolean).pop() ?? "App").replace(/\W/g, "_");
+}
+
+function createIn(folder: string, kind: "file" | "dir" | "form", row: HTMLElement | null) {
+  const depth = folder ? folder.split("/").length : 0;
+  if (folder) expandedIn().add(folder);
+  // The field appears right under the folder's row (or at the top, for the project itself).
+  const [parent, before] = row ? [row.parentElement!, row.nextElementSibling] : [tree, tree.firstElementChild];
+  askName(before, parent, depth, kind === "form" ? "Form2" : "", (name) =>
+    void change(async () => {
+      const at = (file: string) => (folder ? `${folder}/${file}` : file);
+      if (kind === "dir") return void (await invoke("create_dir", { root, path: at(name) }));
+      if (kind === "file") {
+        await invoke("create_file", { root, path: at(name), text: "" });
+        return void (await openFile(at(name)));
+      }
+      const form = name.replace(/\.cs$/i, "");
+      if (!/^[A-Za-z_]\w*$/.test(form)) throw "That is not a valid name.";
+      const files = formTemplate(await guessNamespace(folder), form);
+      await invoke("create_file", { root, path: at(`${form}.cs`), text: files.code });
+      await invoke("create_file", { root, path: at(`${form}.Designer.cs`), text: files.designer });
+      await openFile(at(`${form}.Designer.cs`));
+    }),
+  );
+}
+
+/** The files open in the editor that are `path` itself or lie inside it. */
+const openUnder = (path: string) => [...files.values()].filter((file) => file.root === root && under(file.path, path));
+
+function renameEntry(path: string, row: HTMLElement) {
+  const depth = path.split("/").length - 1;
+  const name = path.split("/").pop()!;
+  row.hidden = true;
+  askName(row, row.parentElement!, depth, name, (next) =>
+    void change(async () => {
+      const affected = openUnder(path);
+      if (affected.some(isDirty)) throw "Save the open files first.";
+      const wasShown = current && under(current.path, path) ? current.path : null;
+      const to = [...path.split("/").slice(0, -1), next].join("/");
+      await invoke("rename_path", { root, from: path, to });
+      for (const file of affected) closeFile(file.path, true);
+      for (const folder of [...expandedIn()]) if (under(folder, path)) expandedIn().delete(folder);
+      if (wasShown) await openFile(to + wasShown.slice(path.length));
+    }),
+  );
+  // The row comes back when the name was not changed (the tree is redrawn otherwise).
+  setTimeout(() => new MutationObserver((_, watcher) => { row.hidden = false; watcher.disconnect(); }).observe(row.parentElement!, { childList: true }));
+}
+
+function deleteEntry(path: string) {
+  void change(async () => {
+    await invoke("delete_path", { root, path });
+    for (const file of openUnder(path)) closeFile(file.path, true);
+  });
+}
+
+tree.addEventListener("contextmenu", (event) => {
+  event.preventDefault();
+  const row = (event.target as HTMLElement).closest<HTMLElement>(".tree-row");
+  const folder = row?.dataset.folder;
+  const file = row?.dataset.path;
+  const path = folder ?? file;
+  // New things go into the clicked folder, next to the clicked file, or into the project itself.
+  const into = folder ?? (file?.includes("/") ? file.slice(0, file.lastIndexOf("/")) : "");
+  const anchor = folder ? row! : null;
+  const entries: [string, () => void][] = [
+    [t("New file"), () => createIn(into, "file", anchor)],
+    [t("New folder"), () => createIn(into, "dir", anchor)],
+    [t("New form (WinForms)"), () => createIn(into, "form", anchor)],
+  ];
+  if (path && row) {
+    entries.push([t("Rename"), () => renameEntry(path, row)]);
+    // Deleting asks once more: the menu is replaced by a single question.
+    entries.push([t("Delete"), () => showTreeMenu(event, [[t("Move “{0}” to the Recycle Bin", path.split("/").pop()!), () => deleteEntry(path)], [t("Cancel"), () => {}]])]);
+  }
+  showTreeMenu(event, entries);
+});
 
 /** Shows the active tab's project. Called when the view opens and when the tab changes. */
 export function refreshFiles() {
@@ -500,5 +743,12 @@ host.addEventListener("keydown", (event) => {
 });
 // Coming back to the window: the agent may have changed the open file meanwhile.
 window.addEventListener("focus", () => {
-  if (isOpen() && current && !isDirty(current)) void openFile(current.path);
+  const file = current;
+  if (!isOpen() || !file || file.root !== root || file.conflict !== undefined) return;
+  // `load` takes the new text when we have no edits, and marks a conflict when we do.
+  void load(file.path).then(() => {
+    if (current !== file) return;
+    renderHead();
+    if (designer) void designer.refresh();
+  }, () => {});
 });

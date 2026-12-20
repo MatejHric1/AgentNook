@@ -65,11 +65,152 @@ pub fn read_text_file(root: String, path: String) -> Result<String, String> {
     String::from_utf8(bytes).map_err(|_| "This is not a text file.".to_string())
 }
 
-/// Saves a text file that already exists (the editor does not create files yet).
+/// Saves a text file that already exists.
 #[tauri::command]
 pub fn write_text_file(root: String, path: String, text: String) -> Result<(), String> {
     let file = inside(&root, &path)?;
     std::fs::write(file, text).map_err(|e| e.to_string())
+}
+
+/// Where a file or folder that does not exist yet would be: its parent has to be inside the
+/// project (checked with `inside`), and the name itself must be a plain name – no slashes,
+/// no `..`, none of the characters Windows forbids.
+fn inside_new(root: &str, path: &str) -> Result<PathBuf, String> {
+    let path = path.replace('\\', "/");
+    // `rsplit_once` cuts at the last slash: "src/app/new.cs" → ("src/app", "new.cs").
+    let (parent, name) = path.rsplit_once('/').unwrap_or(("", &path));
+    let name = name.trim();
+    let forbidden = |c: char| matches!(c, '<' | '>' | ':' | '"' | '/' | '\\' | '|' | '?' | '*') || c.is_control();
+    if name.is_empty() || name == "." || name == ".." || name.ends_with('.') || name.contains(forbidden) {
+        return Err("That is not a valid name.".into());
+    }
+    let target = inside(root, parent)?.join(name);
+    if target.exists() {
+        return Err("Something with that name already exists.".into());
+    }
+    Ok(target)
+}
+
+/// Creates a new text file with the given content.
+#[tauri::command]
+pub fn create_file(root: String, path: String, text: String) -> Result<(), String> {
+    std::fs::write(inside_new(&root, &path)?, text).map_err(|e| e.to_string())
+}
+
+#[tauri::command]
+pub fn create_dir(root: String, path: String) -> Result<(), String> {
+    std::fs::create_dir(inside_new(&root, &path)?).map_err(|e| e.to_string())
+}
+
+/// Renames (or moves) a file or a folder inside the project.
+#[tauri::command]
+pub fn rename_path(root: String, from: String, to: String) -> Result<(), String> {
+    if from.trim_matches('/').is_empty() {
+        return Err("The project folder itself cannot be renamed here.".into());
+    }
+    let source = inside(&root, &from)?;
+    std::fs::rename(source, inside_new(&root, &to)?).map_err(|e| e.to_string())
+}
+
+/// Deletes a file or a folder – into the Recycle Bin, so a wrong click can be undone.
+///
+/// Rust's standard library can only delete for good, so we ask Windows through PowerShell.
+/// The path travels in an environment variable, not inside the command text: that way no
+/// name, however strange, can be read as part of the command.
+#[tauri::command(async)]
+pub fn delete_path(root: String, path: String) -> Result<(), String> {
+    if path.trim_matches('/').is_empty() {
+        return Err("The project folder itself cannot be deleted here.".into());
+    }
+    let target = inside(&root, &path)?;
+    const SCRIPT: &str = "Add-Type -AssemblyName Microsoft.VisualBasic; $p = $env:AGENTNOOK_TARGET; \
+        if (Test-Path -LiteralPath $p -PathType Container) { [Microsoft.VisualBasic.FileIO.FileSystem]::DeleteDirectory($p, 'OnlyErrorDialogs', 'SendToRecycleBin') } \
+        else { [Microsoft.VisualBasic.FileIO.FileSystem]::DeleteFile($p, 'OnlyErrorDialogs', 'SendToRecycleBin') }";
+    use std::os::windows::process::CommandExt;
+    let done = std::process::Command::new("powershell")
+        .args(["-NoProfile", "-NonInteractive", "-Command", SCRIPT])
+        // `canonicalize` gives paths as `\\?\C:\…`; the Recycle Bin wants the plain form.
+        .env("AGENTNOOK_TARGET", target.to_string_lossy().trim_start_matches(r"\\?\"))
+        .creation_flags(0x0800_0000) // no console window
+        .output()
+        .map_err(|e| e.to_string())?;
+    if done.status.success() && !target.exists() {
+        Ok(())
+    } else {
+        Err("The file could not be deleted.".into())
+    }
+}
+
+/// Folders that are never searched: build output, packages, git's own files.
+const SKIPPED: [&str; 9] = [".git", ".vs", "bin", "obj", "node_modules", "target", "dist", "packages", ".idea"];
+const MAX_FILES: usize = 20_000;
+const MAX_HITS: usize = 500;
+/// Files larger than this are not searched – they are data, not code.
+const MAX_SEARCHED: u64 = 1024 * 1024;
+
+/// Collects every file below `dir` as a path relative to `root`, with forward slashes.
+fn walk(root: &Path, dir: &Path, found: &mut Vec<String>) {
+    let Ok(entries) = std::fs::read_dir(dir) else { return };
+    for entry in entries.flatten() {
+        if found.len() >= MAX_FILES {
+            return;
+        }
+        let path = entry.path();
+        let name = entry.file_name().to_string_lossy().into_owned();
+        if path.is_dir() {
+            if !SKIPPED.contains(&name.to_lowercase().as_str()) {
+                walk(root, &path, found); // the function calls itself for the folder inside
+            }
+        } else if let Ok(relative) = path.strip_prefix(root) {
+            found.push(relative.to_string_lossy().replace('\\', "/"));
+        }
+    }
+}
+
+/// All files of the project (for "go to file"), without build folders.
+#[tauri::command(async)]
+pub fn list_files(root: String) -> Result<Vec<String>, String> {
+    let root = inside(&root, "")?;
+    let mut found = Vec::new();
+    walk(&root, &root, &mut found);
+    found.sort_by_key(|path| path.to_lowercase());
+    Ok(found)
+}
+
+/// Finds `query` in the text files of the project. Each hit: file, line and column (from 0)
+/// and the line's text. Stops after `MAX_HITS` so a common word cannot flood the window.
+#[tauri::command(async)]
+pub fn search_text(root: String, query: String, match_case: bool) -> Result<Vec<Value>, String> {
+    let root = inside(&root, "")?;
+    let mut files = Vec::new();
+    walk(&root, &root, &mut files);
+    files.sort_by_key(|path| path.to_lowercase());
+    let needle = if match_case { query.clone() } else { query.to_lowercase() };
+    let mut hits = Vec::new();
+    if needle.is_empty() {
+        return Ok(hits);
+    }
+    for file in files {
+        let full = root.join(&file);
+        if std::fs::metadata(&full).map(|m| m.len() > MAX_SEARCHED).unwrap_or(true) {
+            continue;
+        }
+        // Files that are not UTF-8 text (pictures, programs) simply fail to read and are skipped.
+        let Ok(text) = std::fs::read_to_string(&full) else { continue };
+        for (number, line) in text.lines().enumerate() {
+            let found = if match_case { line.find(&needle) } else { line.to_lowercase().find(&needle) };
+            let Some(at) = found else { continue };
+            // `find` counts bytes; the editor counts characters.
+            let column = line.char_indices().take_while(|(i, _)| *i < at).count();
+            // Long lines (minified files) are cut around the hit.
+            let shown: String = line.chars().skip(column.saturating_sub(60)).take(200).collect();
+            hits.push(json!({ "path": file, "line": number, "column": column, "text": shown.trim() }));
+            if hits.len() >= MAX_HITS {
+                return Ok(hits);
+            }
+        }
+    }
+    Ok(hits)
 }
 
 #[cfg(test)]
@@ -91,6 +232,41 @@ mod tests {
         assert!(inside(&root, "src").is_ok());
         assert_eq!(inside(&root, "../secret.txt"), Err("The file is outside the project.".into()));
         assert_eq!(inside(&root, "missing.txt"), Err("The file does not exist.".into()));
+    }
+
+    #[test]
+    fn files_are_created_renamed_and_only_inside_the_project() {
+        let dir = scratch("create");
+        let root = dir.join("project").to_string_lossy().into_owned();
+        create_file(root.clone(), "src/New.cs".into(), "class New {}".into()).unwrap();
+        assert_eq!(create_file(root.clone(), "src/New.cs".into(), String::new()), Err("Something with that name already exists.".into()));
+        assert_eq!(create_file(root.clone(), "../out.txt".into(), String::new()), Err("The file is outside the project.".into()));
+        assert_eq!(create_file(root.clone(), "src/a?b.cs".into(), String::new()), Err("That is not a valid name.".into()));
+        assert_eq!(create_dir(root.clone(), "src/..".into()), Err("That is not a valid name.".into()));
+        create_dir(root.clone(), "src/forms".into()).unwrap();
+        rename_path(root.clone(), "src/New.cs".into(), "src/forms/Main.cs".into()).unwrap();
+        assert_eq!(read_text_file(root.clone(), "src/forms/Main.cs".into()).unwrap(), "class New {}");
+        assert!(rename_path(root.clone(), "".into(), "other".into()).is_err());
+        assert!(delete_path(root, "/".into()).is_err());
+    }
+
+    #[test]
+    fn the_project_is_listed_and_searched_without_build_folders() {
+        let dir = scratch("search");
+        let project = dir.join("project");
+        std::fs::create_dir_all(project.join("bin")).unwrap();
+        std::fs::write(project.join("bin").join("old.cs"), "Hello").unwrap();
+        std::fs::write(project.join("src").join("a.cs"), "first\n  say Hello;\n").unwrap();
+        std::fs::write(project.join("b.txt"), "čau hello").unwrap();
+        std::fs::write(project.join("pic.bin"), [0xff, 0xfe, 0x00]).unwrap();
+        let root = project.to_string_lossy().into_owned();
+
+        assert_eq!(list_files(root.clone()).unwrap(), ["b.txt", "pic.bin", "src/a.cs"]);
+        let hits = search_text(root.clone(), "hello".into(), false).unwrap();
+        assert_eq!(hits.len(), 2);
+        assert_eq!(hits[0], json!({ "path": "b.txt", "line": 0, "column": 4, "text": "čau hello" }));
+        assert_eq!(hits[1], json!({ "path": "src/a.cs", "line": 1, "column": 6, "text": "say Hello;" }));
+        assert_eq!(search_text(root, "hello".into(), true).unwrap().len(), 1);
     }
 
     #[test]

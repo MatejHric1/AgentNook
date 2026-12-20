@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { type Control, type Form, addControl, addEvent, childrenOf, csString, cssColor, defaultEvent, dockOf, findHandler, formSize, handlerMethod, layout, newName, numbers, ownRect, pointExpr, removeControl, removeProp, renamed, reorder, setProp, stringValue, trayOf } from "./designer-model";
+import { type Control, type Form, addControl, addEvent, childrenOf, csString, cssColor, defaultEvent, dockOf, findHandler, formSize, formTemplate, handlerMethod, namespaceOf, layout, newName, numbers, ownRect, pointExpr, removeControl, removeProp, renamed, reorder, setProp, stringValue, trayOf } from "./designer-model";
 
 const control = (name: string, kind: string, props: Record<string, string> = {}, parent: string | null = ""): Control => ({
   name,
@@ -276,5 +276,20 @@ describe("events", () => {
   it("finds an existing handler", () => {
     expect(findHandler("class A\n{\n    private void button1_Click(object sender, EventArgs e)\n", "button1_Click")).toBe(2);
     expect(findHandler("button1_Click();", "button1_Click")).toBe(-1);
+  });
+});
+
+describe("a new form", () => {
+  it("finds the namespace in both styles", () => {
+    expect(namespaceOf("using System;\n\nnamespace Demo.Forms;\n")).toBe("Demo.Forms");
+    expect(namespaceOf("namespace Demo\n{\n}")).toBe("Demo");
+    expect(namespaceOf("class A {}")).toBeNull();
+  });
+  it("writes a form the designer can read", () => {
+    const { code, designer } = formTemplate("Demo", "LoginForm");
+    expect(code).toContain("public partial class LoginForm : Form");
+    expect(designer).toContain("partial class LoginForm");
+    expect(designer).toContain('Text = "LoginForm";');
+    expect(namespaceOf(designer)).toBe("Demo");
   });
 });

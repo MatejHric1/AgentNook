@@ -121,3 +121,50 @@ export function canSleep(
 ): boolean {
   return tab.started && !tab.onScreen && !tab.busy && !tab.waiting && tab.idleMs >= limitMs;
 }
+
+// --- The Files view ---
+
+export type Problem = { path: string; line: number; column: number; kind: "error" | "warning" };
+
+/**
+ * A line of build output that points into a file – `C:\\app\\Form1.cs(14,5): error CS1002: ; expected` –
+ * as the file and the place in it (line and column counted from 1, as the compiler prints them).
+ */
+export function parseBuildLine(line: string): Problem | null {
+  const m = /^\s*(.+?)\((\d+),(\d+)(?:,\d+,\d+)?\)\s*:\s*(error|warning)\b/.exec(line);
+  return m ? { path: m[1].trim(), line: Number(m[2]), column: Number(m[3]), kind: m[4] as Problem["kind"] } : null;
+}
+
+/** A full path as a path inside `root`, with forward slashes; null when it lies elsewhere. */
+export function relativeTo(root: string, path: string): string | null {
+  const clean = (text: string) => text.replace(/\\/g, "/").replace(/\/+$/, "");
+  const [base, full] = [clean(root), clean(path)];
+  // Windows does not care about upper and lower case in paths.
+  if (!full.toLowerCase().startsWith(`${base.toLowerCase()}/`)) return null;
+  return full.slice(base.length + 1);
+}
+
+/**
+ * How well a file matches what was typed in "go to file": the higher the better, -1 = not at all.
+ * A hit in the file's name beats one in its folders; the letters may also be spread out ("fdc" finds Form1.Designer.cs).
+ */
+export function fuzzyScore(path: string, query: string): number {
+  const typed = query.toLowerCase().replace(/\s+/g, "");
+  if (!typed) return 0;
+  const lower = path.toLowerCase();
+  const name = lower.slice(lower.lastIndexOf("/") + 1);
+  const inName = name.indexOf(typed);
+  if (inName >= 0) return 3000 - inName * 20 - name.length;
+  const inPath = lower.indexOf(typed);
+  if (inPath >= 0) return 2000 - lower.length;
+  // Spread out: every typed letter has to appear, in order; the fewer letters skipped, the better.
+  let at = -1;
+  let skipped = 0;
+  for (const letter of typed) {
+    const next = name.indexOf(letter, at + 1);
+    if (next < 0) return -1;
+    skipped += next - at - 1;
+    at = next;
+  }
+  return 1000 - skipped * 5 - name.length;
+}

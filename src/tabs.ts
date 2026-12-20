@@ -17,6 +17,7 @@ import { remember } from "./store";
 import { ACTIVE_KEY, TABS_KEY, active, setActive, tabs } from "./state";
 import { AuthMethod, OpenResult, PROVIDERS, Provider, Session, Tab } from "./types";
 import { refreshQuota } from "./usage";
+import { unsaved } from "./unsaved";
 
 // --- Tabs ---
 
@@ -104,7 +105,20 @@ export function createTab(id: string, cwd: string, provider: Provider): Tab {
   let dragged = false; // a drag just happened – releasing the mouse must not also "click" the tab
   button.addEventListener("click", (event) => {
     if (dragged) return void (dragged = false);
-    if (event.target === close) void closeTab(tab);
+    if (event.target === close) {
+      // Unsaved files in the editor: the first click only warns, the second (within 3 s) closes.
+      const lastOfProject = !tabs.some((other) => other !== tab && other.cwd === tab.cwd);
+      if (unsaved(tab.cwd) && lastOfProject && close.textContent !== "?") {
+        close.textContent = "?";
+        close.title = t("Unsaved files in the editor – click again to close anyway");
+        window.setTimeout(() => {
+          close.textContent = "×";
+          close.title = t("Close tab");
+        }, 3000);
+        return;
+      }
+      void closeTab(tab);
+    }
     else activate(tab);
   });
   // Dragging moves the tab among the others; the order is remembered.
