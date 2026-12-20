@@ -179,8 +179,18 @@ pub fn list_files(root: String) -> Result<Vec<String>, String> {
 
 /// Finds `query` in the text files of the project. Each hit: file, line and column (from 0)
 /// and the line's text. Stops after `MAX_HITS` so a common word cannot flood the window.
+/// `whole_word` skips hits inside longer names (`Text` in `TextBox`); `ext` looks only into files
+/// with that ending (`cs`); `full` returns whole lines instead of a trimmed piece around the hit
+/// (the code reader needs the column to fit the text). All three are `Option`: the window may leave them out.
 #[tauri::command(async)]
-pub fn search_text(root: String, query: String, match_case: bool) -> Result<Vec<Value>, String> {
+pub fn search_text(
+    root: String,
+    query: String,
+    match_case: bool,
+    whole_word: Option<bool>,
+    ext: Option<String>,
+    full: Option<bool>,
+) -> Result<Vec<Value>, String> {
     let root = inside(&root, "")?;
     let mut files = Vec::new();
     walk(&root, &root, &mut files);
@@ -190,7 +200,15 @@ pub fn search_text(root: String, query: String, match_case: bool) -> Result<Vec<
     if needle.is_empty() {
         return Ok(hits);
     }
+    let whole_word = whole_word.unwrap_or(false);
+    let whole_line = full.unwrap_or(false);
+    let ending = ext.map(|e| format!(".{}", e.to_lowercase()));
     for file in files {
+        if let Some(ending) = &ending {
+            if !file.to_lowercase().ends_with(ending) {
+                continue;
+            }
+        }
         let full = root.join(&file);
         if std::fs::metadata(&full).map(|m| m.len() > MAX_SEARCHED).unwrap_or(true) {
             continue;
@@ -198,13 +216,29 @@ pub fn search_text(root: String, query: String, match_case: bool) -> Result<Vec<
         // Files that are not UTF-8 text (pictures, programs) simply fail to read and are skipped.
         let Ok(text) = std::fs::read_to_string(&full) else { continue };
         for (number, line) in text.lines().enumerate() {
-            let found = if match_case { line.find(&needle) } else { line.to_lowercase().find(&needle) };
+            let lowered; // lives here so that `hay` may borrow it
+            let hay = if match_case {
+                line
+            } else {
+                lowered = line.to_lowercase();
+                &lowered
+            };
+            // The first place where the text stands (and, if asked, stands alone as a word).
+            let found = hay.match_indices(&needle).map(|(at, _)| at).find(|&at| {
+                !whole_word || {
+                    let part = |c: char| c.is_alphanumeric() || c == '_';
+                    let before = hay[..at].chars().next_back().is_some_and(part);
+                    let after = hay[at + needle.len()..].chars().next().is_some_and(part);
+                    !before && !after
+                }
+            });
             let Some(at) = found else { continue };
             // `find` counts bytes; the editor counts characters.
             let column = line.char_indices().take_while(|(i, _)| *i < at).count();
             // Long lines (minified files) are cut around the hit.
             let shown: String = line.chars().skip(column.saturating_sub(60)).take(200).collect();
-            hits.push(json!({ "path": file, "line": number, "column": column, "text": shown.trim() }));
+            let text = if whole_line { line } else { shown.trim() };
+            hits.push(json!({ "path": file, "line": number, "column": column, "text": text }));
             if hits.len() >= MAX_HITS {
                 return Ok(hits);
             }
@@ -262,11 +296,14 @@ mod tests {
         let root = project.to_string_lossy().into_owned();
 
         assert_eq!(list_files(root.clone()).unwrap(), ["b.txt", "pic.bin", "src/a.cs"]);
-        let hits = search_text(root.clone(), "hello".into(), false).unwrap();
+        let hits = search_text(root.clone(), "hello".into(), false, None, None, None).unwrap();
         assert_eq!(hits.len(), 2);
         assert_eq!(hits[0], json!({ "path": "b.txt", "line": 0, "column": 4, "text": "čau hello" }));
         assert_eq!(hits[1], json!({ "path": "src/a.cs", "line": 1, "column": 6, "text": "say Hello;" }));
-        assert_eq!(search_text(root, "hello".into(), true).unwrap().len(), 1);
+        assert_eq!(search_text(root.clone(), "hello".into(), true, None, None, None).unwrap().len(), 1);
+        // Whole words only: "hell" is inside "hello" and does not count; only .cs files when asked.
+        assert_eq!(search_text(root.clone(), "hell".into(), false, Some(true), None, None).unwrap().len(), 0);
+        assert_eq!(search_text(root, "hello".into(), false, Some(true), Some("cs".into()), Some(true)).unwrap().len(), 1);
     }
 
     #[test]

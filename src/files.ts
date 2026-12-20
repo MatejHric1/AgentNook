@@ -6,6 +6,7 @@ import { listen } from "@tauri-apps/api/event";
 import { mountDesigner } from "./designer";
 import { findHandler, formTemplate, handlerMethod, namespaceOf, renamed } from "./designer-model";
 import { parseBuildLine, relativeTo } from "./format";
+import { registerCSharp } from "./csharp";
 import { setUnsavedCounter } from "./unsaved";
 import { splitter } from "./splitter";
 import { appEl } from "./dom";
@@ -270,6 +271,11 @@ async function ensureEditor() {
   if (editor) return;
   lib = await import("./monaco");
   editor = lib.createEditor(host);
+  registerCSharp(lib.monaco, {
+    root: () => root,
+    isOpen: (path) => files.has(`${root}|${path}`),
+    open: (path, line, column) => void openAt(path, line, column),
+  });
   editor.onDidChangeModelContent(() => {
     renderHead();
     // Typing in the code (or an undo) while the designer is open: redraw it shortly after.
@@ -291,6 +297,8 @@ async function load(path: string): Promise<OpenFile> {
     // The address tells Monaco the language (by the file's extension).
     const uri = lib!.monaco.Uri.file(`${root}/${path}`);
     const model = lib!.monaco.editor.getModel(uri) ?? lib!.monaco.editor.createModel(text, undefined, uri);
+    // "Go to definition" may have made the model earlier, to peek into the file; it may be stale by now.
+    if (model.getValue() !== text) model.setValue(text);
     file = { root, path, model, savedVersion: model.getAlternativeVersionId(), disk: text };
     files.set(key, file);
     // Every file in memory has a tab, also one the designer opened only to edit (so its dot is seen).

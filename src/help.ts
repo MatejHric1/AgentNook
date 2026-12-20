@@ -16,6 +16,8 @@ const SHORTCUTS: [keys: string, what: string][] = [
   ["F5", t("build and start the project (in Files)")],
   ["Ctrl+P", t("go to a file of the project by name")],
   ["Ctrl+Shift+F", t("search the text of all files in the project")],
+  ["F12", t("go to the definition of the name under the cursor (C#; also Ctrl+click)")],
+  ["Shift+F12", t("list where the name under the cursor is used (C#)")],
   ["Delete", t("delete the selected control (form designer)")],
   ["Enter", t("send the message")],
   ["Ctrl+V", t("paste a picture from the clipboard into the message")],
