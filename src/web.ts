@@ -19,6 +19,32 @@ const pageBtn = document.querySelector<HTMLButtonElement>("#preview-btn")!;
 const hint = document.querySelector<HTMLElement>("#web-hint")!;
 const note = document.querySelector<HTMLElement>("#web-note")!;
 let asked = 0; // the latest question about what an address answers
+
+// The page's console: errors of its scripts, console.error / warn and files that did not load.
+// Pages from our own server carry a small script that reports them (preview.rs); other sites
+// (a dev server) cannot be looked into.
+const consoleEl = document.querySelector<HTMLElement>("#web-console")!;
+const consoleList = document.querySelector<HTMLElement>("#web-console-list")!;
+const consoleCount = document.querySelector<HTMLElement>("#web-console-count")!;
+let problems = 0;
+function clearConsole() {
+  problems = 0;
+  consoleList.replaceChildren();
+  consoleEl.hidden = true;
+}
+window.addEventListener("message", (event) => {
+  const data = event.data as { nook?: string; kind?: string; text?: string } | null;
+  if (event.source !== frame.contentWindow || data?.nook !== "console" || !own || !own.startsWith(event.origin)) return;
+  const line = document.createElement("div");
+  line.className = data.kind === "warn" ? "web-warn" : "web-error";
+  line.textContent = String(data.text ?? "");
+  consoleList.append(line);
+  while (consoleList.childElementCount > 200) consoleList.firstElementChild!.remove();
+  consoleCount.textContent = t("Console ({0})", String(++problems));
+  consoleEl.hidden = false;
+  consoleList.scrollTop = consoleList.scrollHeight;
+});
+document.querySelector("#web-console-clear")!.addEventListener("click", clearConsole);
 /** Empties the panel: instead of a white rectangle it says how to get a page here. */
 function blank() {
   frame.src = "about:blank";
@@ -26,6 +52,7 @@ function blank() {
   hint.hidden = false;
   note.hidden = true;
   asked++;
+  clearConsole();
 }
 
 /**
@@ -68,6 +95,7 @@ function go(url: string) {
   frame.hidden = false;
   hint.hidden = true;
   void explain(url);
+  clearConsole();
   // Setting \`src\` again loads the page again, also when the address did not change.
   frame.src = url;
   const root = currentRoot();
@@ -133,7 +161,10 @@ onFilesChange((what) => {
     if (on) void restore();
   }
   // A page served from the project's files is stale after a save; a dev server reloads itself.
-  if (what === "saved" && isShown() && own && frame.src.startsWith(own)) frame.src = address.value;
+  if (what === "saved" && isShown() && own && frame.src.startsWith(own)) {
+    clearConsole();
+    frame.src = address.value;
+  }
 });
 
 railBtn.addEventListener("click", () => show(!isShown()));

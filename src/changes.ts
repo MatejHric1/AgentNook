@@ -86,6 +86,7 @@ export async function refreshChanges(tab: Tab) {
       if (!String(error).includes("too long")) forget(tab);
     }
   }
+  window.dispatchEvent(new Event("nook-disk")); // the Git panel looks again too
   if (tab !== active) return;
   renderChanges();
   void syncWithDisk();
@@ -141,6 +142,12 @@ async function look(tab: Tab, change: FileChange) {
     : t("Changes by the agent in {0}. The old text is on the left (or in red).", change.path);
   diffRevert.textContent = change.status === "D" ? t("Bring it back") : change.status === "A" ? t("Remove the file") : t("Put back");
   diffRevert.disabled = diffAccept.disabled = tab.busy;
+}
+
+/** Opens the comparison of one changed file, if the agent changed it (after an edit in place). */
+export function lookAt(tab: Tab, path: string) {
+  const change = tab.review.changes.find((one) => one.path.toLowerCase() === path.toLowerCase());
+  if (change) void look(tab, change);
 }
 
 /**

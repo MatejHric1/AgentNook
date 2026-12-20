@@ -5,6 +5,7 @@ mod acp;
 mod checkpoints;
 mod designer;
 mod files;
+mod git;
 mod lsp;
 mod preview;
 mod run;
@@ -894,6 +895,14 @@ pub fn run() {
             checkpoints::checkpoint_restore,
             checkpoints::git_status,
             checkpoints::git_install,
+            checkpoints::checkpoint_tidy,
+            git::git_state,
+            git::git_original,
+            git::git_commit,
+            git::git_switch,
+            git::git_discard,
+            git::git_sync,
+            git::git_init,
             preview::preview_serve,
             preview::preview_probe,
             terminal::term_open,

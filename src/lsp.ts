@@ -1,17 +1,28 @@
-// The editor's side of the C# language server (csharp-ls, started by src-tauri/src/lsp.rs).
-// The server knows the whole project and .NET itself, so it can explain `Trim()`, complete
-// members after a dot and report errors while typing. We speak the Language Server Protocol
-// with it: requests with an `id` get an answer, notifications do not.
+// The editor's side of the language servers (started by src-tauri/src/lsp.rs): csharp-ls for
+// C# and typescript-language-server for TypeScript and JavaScript. A server knows the whole
+// project and its libraries, so it can explain `Trim()`, complete members after a dot and
+// report errors while typing. We speak the Language Server Protocol with it: requests with an
+// `id` get an answer, notifications do not.
 //
-// One server runs per project folder. It starts when a C# file is first opened there and
-// stops when the project's tab is closed. Without the server (not installed, still loading,
-// no answer) the editor falls back on its own simple reading of the code (csharp.ts).
+// One server of each kind runs per project folder. It starts when a file of its language is
+// first opened there and stops when the project's tab is closed. Without the C# server (not
+// installed, still loading, no answer) the editor falls back on its own simple reading of the
+// code (csharp.ts); without the TypeScript one on what Monaco itself knows about a single file.
 
 import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
 import type * as Monaco from "monaco-editor";
 
 export type LspState = "off" | "missing" | "installing" | "starting" | "ready" | "failed";
+export type LspKind = "csharp" | "typescript";
+/** Monaco's names of the languages each kind of server looks after. */
+const LANGS: Record<LspKind, string[]> = { csharp: ["csharp"], typescript: ["typescript", "javascript"] };
+const NAMES: Record<LspKind, string> = { csharp: "C#", typescript: "TypeScript" };
+/** Which server a file belongs to, by its extension (null = none). */
+export function lspKindOf(path: string): LspKind | null {
+  if (/\.cs$/i.test(path)) return "csharp";
+  return /\.([cm]?[jt]s|[jt]sx)$/i.test(path) ? "typescript" : null;
+}
 /** A place in a file of the project; lines and columns from 0. */
 export type Place = { path: string; line: number; column: number; endLine: number; endColumn: number };
 export type SmartHover = { contents: string[]; range?: Monaco.IRange };
@@ -19,27 +30,33 @@ export type SmartHover = { contents: string[]; range?: Monaco.IRange };
 type Json = Record<string, any>; // eslint-disable-line @typescript-eslint/no-explicit-any
 type Client = {
   root: string;
+  kind: LspKind;
   ready: boolean;
   nextId: number;
   pending: Map<number, (result: any) => void>; // eslint-disable-line @typescript-eslint/no-explicit-any
   opened: Set<string>; // addresses of the files the server was told about
+  refused?: string; // why the server turned the last request down
   pulls: boolean; // the server wants to be asked for errors instead of sending them itself
   timers: Map<string, number>;
 };
 
 let monaco: typeof Monaco;
-let report: (root: string, state: LspState, detail?: string) => void = () => {};
-const clients = new Map<string, Client>();
+let report: (root: string, kind: LspKind, state: LspState, detail?: string) => void = () => {};
+let builtIn: (on: boolean) => void = () => {};
+const clients = new Map<string, Client>(); // by folder and kind (`keyOf`)
 const states = new Map<string, LspState>();
+const keyOf = (root: string, kind: LspKind) => `${root}\n${kind}`;
 
 const ANSWER_WAIT = 4000; // longer than this and the editor falls back on its own reading
-const OWNER = "csharp-ls";
+const ownerOf = (kind: LspKind) => `${kind}-ls`; // whose squiggles are whose
 
-function setState(root: string, state: LspState, detail?: string) {
-  states.set(root, state);
-  report(root, state, detail);
+function setState(root: string, kind: LspKind, state: LspState, detail?: string) {
+  states.set(keyOf(root, kind), state);
+  // Monaco's own (one file at a time) TypeScript help steps aside while a real server is ready.
+  if (kind === "typescript") builtIn(![...clients.values()].some((client) => client.kind === "typescript" && client.ready));
+  report(root, kind, state, detail);
 }
-export const lspState = (root: string): LspState => states.get(root) ?? "off";
+export const lspState = (root: string, kind: LspKind = "csharp"): LspState => states.get(keyOf(root, kind)) ?? "off";
 
 // --- addresses: Monaco writes file:///c%3A/x, the server file:///C:/x; compare them tidied up ---
 
@@ -52,15 +69,25 @@ function inProject(address: string, root: string): string | null {
   return full.toLowerCase().startsWith(base.toLowerCase()) ? full.slice(base.length) : null;
 }
 function clientOf(model: Monaco.editor.ITextModel): Client | null {
-  if (model.getLanguageId() !== "csharp") return null;
-  for (const client of clients.values()) if (inProject(addressOf(model), client.root) !== null) return client;
+  // Only real files: the comparison view and peeks use other address schemes.
+  if (model.uri.scheme !== "file") return null;
+  const language = model.getLanguageId();
+  for (const client of clients.values()) {
+    if (LANGS[client.kind].includes(language) && inProject(addressOf(model), client.root) !== null) return client;
+  }
   return null;
+}
+/** The protocol's name of a file's language (React files have names of their own). */
+function languageOf(model: Monaco.editor.ITextModel): string {
+  if (/\.tsx$/i.test(model.uri.path)) return "typescriptreact";
+  if (/\.jsx$/i.test(model.uri.path)) return "javascriptreact";
+  return model.getLanguageId();
 }
 
 // --- messages ---
 
 function send(client: Client, message: Json) {
-  void invoke("lsp_send", { root: client.root, message: { jsonrpc: "2.0", ...message } }).catch(() => {});
+  void invoke("lsp_send", { root: client.root, kind: client.kind, message: { jsonrpc: "2.0", ...message } }).catch(() => {});
 }
 const notify = (client: Client, method: string, params: Json) => send(client, { method, params });
 /** Asks the server and waits for the answer; `null` when it does not come in time. */
@@ -88,9 +115,10 @@ function received(client: Client, message: Json) {
   } else if (message.id !== undefined) {
     const done = client.pending.get(message.id);
     client.pending.delete(message.id);
+    if (message.error) client.refused = String(message.error.message ?? "");
     done?.(message.error ? null : (message.result ?? null));
   } else if (message.method === "textDocument/publishDiagnostics") {
-    showProblems(message.params.uri, message.params.diagnostics ?? []);
+    showProblems(client, message.params.uri, message.params.diagnostics ?? []);
   }
 }
 
@@ -100,7 +128,7 @@ function tell(client: Client, model: Monaco.editor.ITextModel) {
   const uri = addressOf(model);
   if (!client.ready || client.opened.has(uri) || model.isDisposed()) return;
   client.opened.add(uri);
-  notify(client, "textDocument/didOpen", { textDocument: { uri, languageId: "csharp", version: model.getVersionId(), text: model.getValue() } });
+  notify(client, "textDocument/didOpen", { textDocument: { uri, languageId: languageOf(model), version: model.getVersionId(), text: model.getValue() } });
   pullProblems(client, model);
 }
 function watch(model: Monaco.editor.ITextModel) {
@@ -123,12 +151,12 @@ function watch(model: Monaco.editor.ITextModel) {
 
 // --- errors and warnings (squiggles) ---
 
-function showProblems(address: string, problems: Json[]) {
+function showProblems(client: Client, address: string, problems: Json[]) {
   const wanted = tidy(address).toLowerCase();
   const model = monaco.editor.getModels().find((m) => tidy(addressOf(m)).toLowerCase() === wanted);
   if (!model) return;
   const severity = [0, monaco.MarkerSeverity.Error, monaco.MarkerSeverity.Warning, monaco.MarkerSeverity.Info, monaco.MarkerSeverity.Hint];
-  monaco.editor.setModelMarkers(model, OWNER, problems.map((p) => ({
+  monaco.editor.setModelMarkers(model, ownerOf(client.kind), problems.map((p) => ({
     ...toRange(p.range),
     message: String(p.message ?? ""),
     code: p.code === undefined ? undefined : String(p.code),
@@ -144,7 +172,7 @@ function pullProblems(client: Client, model: Monaco.editor.ITextModel) {
   client.timers.set(uri, window.setTimeout(async () => {
     if (model.isDisposed() || !client.opened.has(uri)) return;
     const report = await request<Json>(client, "textDocument/diagnostic", { textDocument: { uri } }, 20000);
-    if (report?.items) showProblems(uri, report.items);
+    if (report?.items) showProblems(client, uri, report.items);
   }, 500));
 }
 
@@ -179,13 +207,14 @@ const TOKEN_TYPES = [
   "event", "function", "method", "macro", "keyword", "modifier", "comment", "string", "number", "regexp", "operator",
 ];
 const TOKEN_MODIFIERS = ["declaration", "definition", "readonly", "static", "deprecated", "abstract", "async", "modification", "documentation", "defaultLibrary"];
-let recolour: Monaco.Emitter<void> | null = null;
-/** Registers the colouring once, with the server's own list of word kinds (its answers are numbers into that list). */
-function colourBy(legend?: { tokenTypes: string[]; tokenModifiers: string[] }) {
-  if (recolour || !legend) return;
-  recolour = new monaco.Emitter<void>();
-  monaco.languages.registerDocumentSemanticTokensProvider("csharp", {
-    onDidChange: recolour.event,
+const recolour = new Map<LspKind, Monaco.Emitter<void>>();
+/** Registers the colouring once per kind, with the server's own list of word kinds (its answers are numbers into that list). */
+function colourBy(kind: LspKind, legend?: { tokenTypes: string[]; tokenModifiers: string[] }) {
+  if (recolour.has(kind) || !legend) return;
+  const changed = new monaco.Emitter<void>();
+  recolour.set(kind, changed);
+  monaco.languages.registerDocumentSemanticTokensProvider(LANGS[kind], {
+    onDidChange: changed.event,
     getLegend: () => legend,
     async provideDocumentSemanticTokens(model) {
       const client = clientOf(model);
@@ -200,12 +229,13 @@ function colourBy(legend?: { tokenTypes: string[]; tokenModifiers: string[] }) {
 
 // --- start and stop ---
 
-async function start(root: string) {
-  const client: Client = { root, ready: false, nextId: 0, pending: new Map(), opened: new Set(), pulls: false, timers: new Map() };
-  clients.set(root, client);
-  setState(root, "starting");
+async function start(root: string, kind: LspKind) {
+  const key = keyOf(root, kind);
+  const client: Client = { root, kind, ready: false, nextId: 0, pending: new Map(), opened: new Set(), pulls: false, timers: new Map() };
+  clients.set(key, client);
+  setState(root, kind, "starting");
   try {
-    await invoke("lsp_start", { root });
+    await invoke("lsp_start", { root, kind });
     const rootUri = monaco.Uri.file(root).toString(true);
     const hello = await request<Json>(client, "initialize", {
       processId: null,
@@ -230,42 +260,44 @@ async function start(root: string) {
         },
       },
     }, 120000);
-    if (!hello) throw new Error("The C# language server does not answer.");
-    if (clients.get(root) !== client) return; // stopped meanwhile
+    if (!hello) throw new Error(client.refused || `The ${NAMES[kind]} language server does not answer.`);
+    if (clients.get(key) !== client) return; // stopped meanwhile
     client.pulls = !!hello.capabilities?.diagnosticProvider;
-    colourBy(hello.capabilities?.semanticTokensProvider?.legend);
+    colourBy(kind, hello.capabilities?.semanticTokensProvider?.legend);
     notify(client, "initialized", {});
     client.ready = true;
     for (const model of monaco.editor.getModels()) if (clientOf(model) === client) tell(client, model);
-    setState(root, "ready");
-    recolour?.fire(); // the open file gets its colours now
+    setState(root, kind, "ready");
+    recolour.get(kind)?.fire(); // the open file gets its colours now
   } catch (error) {
-    if (clients.get(root) === client) clients.delete(root);
-    setState(root, "failed", String(error instanceof Error ? error.message : error));
+    if (clients.get(key) === client) clients.delete(key);
+    setState(root, kind, "failed", String(error instanceof Error ? error.message : error));
   }
 }
 
 /** Makes sure the project has its server: starts it, or reports that it is not installed yet. */
-export async function startLsp(root: string) {
-  if (clients.has(root) || lspState(root) === "installing") return;
-  if (await invoke<boolean>("lsp_status").catch(() => false)) await start(root);
-  else setState(root, "missing");
+export async function startLsp(root: string, kind: LspKind = "csharp") {
+  if (clients.has(keyOf(root, kind)) || lspState(root, kind) === "installing") return;
+  if (await invoke<boolean>("lsp_status", { kind }).catch(() => false)) await start(root, kind);
+  else setState(root, kind, "missing");
 }
 
 /** Downloads the server (on the user's request) and starts it. */
-export async function installLsp(root: string) {
-  setState(root, "installing");
+export async function installLsp(root: string, kind: LspKind = "csharp") {
+  setState(root, kind, "installing");
   try {
-    await invoke("lsp_install");
+    await invoke("lsp_install", { kind });
   } catch (error) {
-    return setState(root, "failed", String(error));
+    return setState(root, kind, "failed", String(error));
   }
-  await start(root);
+  await start(root, kind);
 }
 
 export function stopLsp(root: string) {
-  clients.delete(root);
-  states.delete(root);
+  for (const kind of Object.keys(LANGS) as LspKind[]) {
+    clients.delete(keyOf(root, kind));
+    states.delete(keyOf(root, kind));
+  }
   void invoke("lsp_stop", { root }).catch(() => {});
 }
 
@@ -316,26 +348,64 @@ const KINDS = [
   "Keyword", "Snippet", "Color", "File", "Reference", "Folder", "EnumMember", "Constant", "Struct", "Event", "Operator", "TypeParameter",
 ] as const;
 
-export function setupLsp(lib: typeof Monaco, onState: typeof report) {
+/** The file as a Monaco model: the one in memory, or fresh from the disk (to show a place in it). */
+async function modelOf(root: string, path: string): Promise<Monaco.editor.ITextModel> {
+  const uri = monaco.Uri.file(`${root}/${path}`);
+  const known = monaco.editor.getModel(uri);
+  if (known) return known;
+  const text = await invoke<string>("read_text_file", { root, path });
+  return monaco.editor.getModel(uri) ?? monaco.editor.createModel(text, undefined, uri);
+}
+async function locations(found: Place[] | null, root: string): Promise<Monaco.languages.Location[] | null> {
+  if (!found) return null;
+  const result: Monaco.languages.Location[] = [];
+  for (const place of found.slice(0, 300)) {
+    try {
+      const { uri } = await modelOf(root, place.path);
+      result.push({ uri, range: new monaco.Range(place.line + 1, place.column + 1, place.endLine + 1, place.endColumn + 1) });
+    } catch {
+      // a file that cannot be read as text (too large) is left out
+    }
+  }
+  return result;
+}
+
+export function setupLsp(lib: typeof Monaco, onState: typeof report, onBuiltIn: typeof builtIn = () => {}) {
   monaco = lib;
   report = onState;
-  void listen<{ root: string; message: Json }>("lsp-message", ({ payload }) => {
-    const client = clients.get(payload.root);
+  builtIn = onBuiltIn;
+  void listen<{ root: string; kind: LspKind; message: Json }>("lsp-message", ({ payload }) => {
+    const client = clients.get(keyOf(payload.root, payload.kind));
     if (client && payload.message) received(client, payload.message);
   });
-  void listen<{ root: string }>("lsp-exit", ({ payload }) => {
-    const client = clients.get(payload.root);
-    if (!client) return;
-    clients.delete(payload.root);
-    for (const model of monaco.editor.getModels()) if (inProject(addressOf(model), payload.root) !== null) monaco.editor.setModelMarkers(model, OWNER, []);
-    setState(payload.root, "off");
+  void listen<{ root: string; kind: LspKind }>("lsp-exit", ({ payload }) => {
+    const key = keyOf(payload.root, payload.kind);
+    if (!clients.has(key)) return;
+    clients.delete(key);
+    for (const model of monaco.editor.getModels()) if (inProject(addressOf(model), payload.root) !== null) monaco.editor.setModelMarkers(model, ownerOf(payload.kind), []);
+    setState(payload.root, payload.kind, "off");
+  });
+
+  // C# has these three in csharp.ts (with its own reading of the code as the fallback);
+  // for TypeScript and JavaScript the server is the only source.
+  monaco.languages.registerHoverProvider(LANGS.typescript, {
+    async provideHover(model, position) {
+      const smart = await smartHover(model, position);
+      return smart ? { contents: smart.contents.map((value) => ({ value })), range: smart.range } : null;
+    },
+  });
+  monaco.languages.registerDefinitionProvider(LANGS.typescript, {
+    provideDefinition: async (model, position) => locations(await smartDefinition(model, position), clientOf(model)?.root ?? ""),
+  });
+  monaco.languages.registerReferenceProvider(LANGS.typescript, {
+    provideReferences: async (model, position) => locations(await smartReferences(model, position), clientOf(model)?.root ?? ""),
   });
   for (const model of monaco.editor.getModels()) watch(model);
   monaco.editor.onDidCreateModel(watch);
 
   const raw = new WeakMap<Monaco.languages.CompletionItem, { client: Client; item: Json }>();
-  monaco.languages.registerCompletionItemProvider("csharp", {
-    triggerCharacters: ["."],
+  const completion = (characters: string[]): Monaco.languages.CompletionItemProvider => ({
+    triggerCharacters: characters,
     async provideCompletionItems(model, position, context) {
       const here = at(model, position);
       if (!here) return null;
@@ -373,12 +443,18 @@ export function setupLsp(lib: typeof Monaco, onState: typeof report) {
       if (full) {
         suggestion.detail = full.detail ?? suggestion.detail;
         suggestion.documentation = doc(full.documentation);
+        // Picking a name from another file also writes its `import` line.
+        if (Array.isArray(full.additionalTextEdits)) {
+          suggestion.additionalTextEdits = full.additionalTextEdits.map((edit: Json) => ({ range: toRange(edit.range), text: String(edit.newText ?? "") }));
+        }
       }
       return suggestion;
     },
   });
+  monaco.languages.registerCompletionItemProvider(LANGS.csharp, completion(["."]));
+  monaco.languages.registerCompletionItemProvider(LANGS.typescript, completion([".", '"', "'", "/", "@", "<"]));
 
-  monaco.languages.registerSignatureHelpProvider("csharp", {
+  monaco.languages.registerSignatureHelpProvider([...LANGS.csharp, ...LANGS.typescript], {
     signatureHelpTriggerCharacters: ["(", ","],
     async provideSignatureHelp(model, position) {
       const here = at(model, position);

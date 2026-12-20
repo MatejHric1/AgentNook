@@ -36,6 +36,24 @@ function groupOf(root: string): Group {
 }
 const isShown = () => !panel.hidden;
 
+// Which terminals each project had (JSON: folder → kinds), so they come back after a restart.
+// Only the terminals come back, as fresh shells – what ran in them ended with the app.
+const KEPT_KEY = "agentnook.term.kept";
+function keptKinds(): Record<string, Kind[]> {
+  try {
+    return JSON.parse(localStorage.getItem(KEPT_KEY) ?? "{}") as Record<string, Kind[]>;
+  } catch {
+    return {};
+  }
+}
+function keepKinds(root: string) {
+  const all = keptKinds();
+  const kinds = groups.get(root)?.shells.map((shell) => shell.kind) ?? [];
+  if (kinds.length) all[root] = kinds;
+  else delete all[root];
+  remember(KEPT_KEY, JSON.stringify(all));
+}
+
 /** The terminal's colours follow the window's theme. */
 function colours() {
   const css = getComputedStyle(document.documentElement);
@@ -99,6 +117,7 @@ async function addShell(root: string, kind: Kind = lastKind()) {
     const shell = await create(root, ++group.count, kind);
     group.shells.push(shell);
     group.shown = shell;
+    keepKinds(root);
   } finally {
     group.opening = false;
   }
@@ -109,7 +128,12 @@ async function showCurrent(focus: boolean) {
   const root = currentRoot();
   if (!isShown() || !root) return;
   const group = groupOf(root);
-  if (!group.shells.length) await addShell(root);
+  if (!group.shells.length) {
+    // The first look at this project: the terminals it had last time, or one of the usual kind.
+    const kinds = (keptKinds()[root] ?? []).filter((kind) => kind in KINDS).slice(0, 6);
+    for (const kind of kinds.length ? kinds : [lastKind()]) await addShell(root, kind);
+    group.shown = group.shells[0] ?? null;
+  }
   if (root !== currentRoot()) return showCurrent(focus); // the tab changed while the shell started
   const shell = group.shown ?? group.shells[0];
   if (!shell) return;
@@ -163,6 +187,7 @@ function endShell(shell: Shell) {
   if (at < 0) return;
   group.shells.splice(at, 1);
   closeShell(shell);
+  keepKinds(shell.root);
   if (group.shown === shell) group.shown = group.shells[Math.min(at, group.shells.length - 1)] ?? null;
   if (shell.root !== currentRoot()) return;
   if (group.shells.length) void showCurrent(true);
@@ -195,6 +220,7 @@ export function closeTerminal(root: string) {
   if (!group) return;
   groups.delete(root);
   for (const shell of group.shells) closeShell(shell);
+  keepKinds(root);
 }
 
 void listen<{ id: string; data: string }>("term-output", ({ payload }) => {

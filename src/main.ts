@@ -31,6 +31,8 @@ import "./terminal";
 import "./links";
 import "./mention";
 import "./web";
+import "./git";
+import "./inline";
 
 // Translate the static HTML and label the tray menu before anything else is rendered.
 initLang(true);
@@ -103,6 +105,8 @@ void (async () => {
   if (setupReady()) {
     activate(tabs.find((t) => t.id === localStorage.getItem(ACTIVE_KEY)) ?? tabs[0] ?? null);
     restoreFilesView(); // the Files view and its open files, as they were left
+    // Tidying up, well after the start: snapshot stores nobody has used for weeks are removed.
+    window.setTimeout(() => void invoke("checkpoint_tidy", { keep: tabs.map((tab) => tab.cwd) }).catch(() => {}), 30000);
     return;
   }
   renderEmpty();

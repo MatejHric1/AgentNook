@@ -77,6 +77,25 @@ fn wanted(request_line: &str) -> Option<String> {
     Some(decode(path).trim_start_matches('/').to_string())
 }
 
+/// A small script put into every page we serve: it passes the page's errors (failed scripts,
+/// `console.error`, files that did not load) to the window, which lists them under the preview.
+/// It is a single line on purpose: the line numbers in the page's own errors stay right.
+const CONSOLE: &str = r#"<script>(function(){function say(kind,text){try{parent.postMessage({nook:"console",kind:kind,text:String(text).slice(0,2000)},"*")}catch(e){}}function show(x){if(x instanceof Error)return x.stack||x.message;if(typeof x==="object"&&x!==null){try{return JSON.stringify(x)}catch(e){}}return String(x)}["error","warn"].forEach(function(kind){var old=console[kind];console[kind]=function(){say(kind,Array.prototype.map.call(arguments,show).join(" "));return old.apply(console,arguments)}});addEventListener("error",function(e){if(e.target&&e.target!==window){say("error","Failed to load "+(e.target.src||e.target.href||e.target.tagName))}else{var at=e.filename?" ("+e.filename.replace(location.origin+"/","")+":"+e.lineno+")":"";say("error",e.message+at)}},true);addEventListener("unhandledrejection",function(e){say("error","Unhandled promise rejection: "+show(e.reason))});})();</script>"#;
+
+/// Puts the console script into an HTML page: right after `<head>` (or after the doctype, or
+/// at the very start) so that it runs before the page's own scripts.
+fn with_console(page: &[u8]) -> Vec<u8> {
+    let lower = String::from_utf8_lossy(page).to_ascii_lowercase();
+    // Byte positions match the original only when lowering did not change lengths – ASCII lowering never does.
+    let after = |tag: &str| lower.find(tag).and_then(|start| lower[start..].find('>').map(|end| start + end + 1));
+    let at = if lower.len() != page.len() { 0 } else { after("<head").or_else(|| after("<!doctype")).unwrap_or(0) };
+    let mut out = Vec::with_capacity(page.len() + CONSOLE.len());
+    out.extend_from_slice(&page[..at]);
+    out.extend_from_slice(CONSOLE.as_bytes());
+    out.extend_from_slice(&page[at..]);
+    out
+}
+
 fn respond(stream: &mut TcpStream, status: &str, kind: &str, body: &[u8]) {
     let head = format!("HTTP/1.1 {status}\r\nContent-Type: {kind}\r\nContent-Length: {}\r\nCache-Control: no-store\r\nConnection: close\r\n\r\n", body.len());
     let _ = stream.write_all(head.as_bytes());
@@ -101,6 +120,7 @@ fn serve(root: &str, mut stream: TcpStream) {
         std::fs::read(full).ok()
     });
     match found {
+        Some(bytes) if content_type(&path).starts_with("text/html") => respond(&mut stream, "200 OK", content_type(&path), &with_console(&bytes)),
         Some(bytes) => respond(&mut stream, "200 OK", content_type(&path), &bytes),
         None => respond(&mut stream, "404 Not Found", "text/plain; charset=utf-8", format!("Not found: {path}").as_bytes()),
     }
@@ -213,6 +233,16 @@ mod tests {
         assert_eq!(read_answer(b"HTTP/1.1 200 OK\r\nTransfer-Encoding: chunked\r\n\r\n0\r\n\r\n"), Some(Answer { status: 200, empty: true }));
         assert_eq!(read_answer(b"HTTP/1.1 200 OK\r\nContent-Type: text/html\r\n\r\n<h1>hi</h1>"), Some(Answer { status: 200, empty: false }));
         assert_eq!(read_answer(b"HTTP/1.1 200"), None);
+    }
+
+    #[test]
+    fn the_console_script_goes_before_the_pages_own_scripts() {
+        let page = with_console(b"<!DOCTYPE html><html><HEAD lang=x><script>boom()</script></head></html>");
+        let text = String::from_utf8(page).unwrap();
+        assert!(text.starts_with("<!DOCTYPE html><html><HEAD lang=x><script>(function"));
+        assert!(text.ends_with("<script>boom()</script></head></html>"));
+        assert!(String::from_utf8(with_console(b"<!doctype html><p>hi")).unwrap().starts_with("<!doctype html><script>"));
+        assert!(String::from_utf8(with_console(b"<p>hi")).unwrap().starts_with("<script>"));
     }
 
     #[test]

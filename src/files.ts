@@ -9,7 +9,7 @@ import { isChatFolder, localUrl, parseBuildLine, quoteCode, relativeTo } from ".
 import { registerCSharp } from "./csharp";
 import { iconKind, iconUrl } from "./file-icons";
 import { saveChat } from "./export";
-import { installLsp, lspState, setupLsp, startLsp } from "./lsp";
+import { installLsp, lspKindOf, lspState, setupLsp, startLsp, type LspKind } from "./lsp";
 import { setUnsavedCounter } from "./unsaved";
 import { splitter } from "./splitter";
 import { syncTerminal } from "./terminal";
@@ -323,34 +323,48 @@ document.querySelector("#conflict-mine")!.addEventListener("click", () => {
 
 // --- the C# language server: offer, progress, failure (the bar under the tabs) ---
 
-const LSP_OFFER = "agentnook.lsp.offer"; // "0" = the user does not want to be asked
+// "0" = the user does not want to be asked (each kind of server has its own answer)
+const LSP_OFFER: Record<LspKind, string> = { csharp: "agentnook.lsp.offer", typescript: "agentnook.lsp.offer.ts" };
+/** The kind of language server the shown file would use. */
+const lspKind = (): LspKind | null => (current ? lspKindOf(current.path) : null);
 const lspBar = document.querySelector<HTMLElement>("#lsp-bar")!;
 const lspText = document.querySelector<HTMLElement>("#lsp-text")!;
 const lspYes = document.querySelector<HTMLButtonElement>("#lsp-yes")!;
 const lspNo = document.querySelector<HTMLButtonElement>("#lsp-no")!;
-const lspDetail = new Map<string, string>(); // why it failed, by project
+const lspDetail = new Map<string, string>(); // why it failed, by project and kind
 const lspHidden = new Set<string>(); // failures the user waved away
 lspYes.addEventListener("click", () => {
-  lspHidden.delete(root);
-  remember(LSP_OFFER, "1");
-  void installLsp(root); // also the way to try again: installing is quick when it is already there
+  const kind = lspKind();
+  if (!kind) return;
+  lspHidden.delete(`${root}|${kind}`);
+  remember(LSP_OFFER[kind], "1");
+  void installLsp(root, kind); // also the way to try again: installing is quick when it is already there
 });
 lspNo.addEventListener("click", () => {
-  if (lspState(root) === "missing") remember(LSP_OFFER, "0");
-  else lspHidden.add(root);
+  const kind = lspKind();
+  if (!kind) return;
+  if (lspState(root, kind) === "missing") remember(LSP_OFFER[kind], "0");
+  else lspHidden.add(`${root}|${kind}`);
   renderLsp();
 });
 function renderLsp() {
-  const state = lspState(root);
-  const csharp = !!current && /\.cs$/i.test(current.path);
-  const texts: Partial<Record<typeof state, string>> = {
+  const kind = lspKind();
+  if (!kind) return void (lspBar.hidden = true);
+  const state = lspState(root, kind);
+  const detail = t(lspDetail.get(`${root}|${kind}`) ?? "");
+  const texts: Partial<Record<typeof state, string>> = kind === "csharp" ? {
     missing: t("Explanations, completion and errors while typing in C# need a language server (csharp-ls). It is downloaded once."),
     installing: t("Downloading the C# language server…"),
     starting: t("C#: loading the project…"),
-    failed: t("The C# language server did not start: {0}", t(lspDetail.get(root) ?? "")),
+    failed: t("The C# language server did not start: {0}", detail),
+  } : {
+    missing: t("Errors across files, completion and go to definition in TypeScript and JavaScript need a language server. It is downloaded once (about 30 MB)."),
+    installing: t("Downloading the TypeScript language server…"),
+    starting: t("TypeScript: loading the project…"),
+    failed: t("The TypeScript language server did not start: {0}", detail),
   };
-  const dismissed = state === "missing" ? localStorage.getItem(LSP_OFFER) === "0" : lspHidden.has(root);
-  lspBar.hidden = !csharp || !texts[state] || dismissed;
+  const dismissed = state === "missing" ? localStorage.getItem(LSP_OFFER[kind]) === "0" : lspHidden.has(`${root}|${kind}`);
+  lspBar.hidden = !texts[state] || dismissed;
   lspText.textContent = texts[state] ?? "";
   const asks = state === "missing" || state === "failed";
   lspYes.hidden = lspNo.hidden = !asks;
@@ -374,10 +388,10 @@ async function ensureEditor() {
   if (editor) return;
   lib = await import("./monaco");
   editor = lib.createEditor(host);
-  setupLsp(lib.monaco, (where, state, detail) => {
-    if (state === "failed") lspDetail.set(where, detail ?? "");
+  setupLsp(lib.monaco, (where, kind, state, detail) => {
+    if (state === "failed") lspDetail.set(`${where}|${kind}`, detail ?? "");
     if (where === root) renderLsp();
-  });
+  }, lib.builtInTs);
   registerCSharp(lib.monaco, {
     root: () => root,
     isOpen: (path) => files.has(`${root}|${path}`),
@@ -408,6 +422,25 @@ async function ensureEditor() {
       input.value += (input.value && !/\s$/.test(input.value) ? "\n" : "") + quote;
       input.dispatchEvent(new Event("input")); // the box grows, the send button wakes up
       input.focus();
+    },
+  });
+  // Ctrl+K (also in the right-click menu): tell the agent what to change right here (inline.ts).
+  editor.addAction({
+    id: "agentnook.inline",
+    label: t("Edit with the agent…"),
+    keybindings: [lib.monaco.KeyMod.CtrlCmd | lib.monaco.KeyCode.KeyK],
+    contextMenuGroupId: "navigation",
+    contextMenuOrder: 0.1,
+    run(ed) {
+      const model = ed.getModel();
+      const picked = ed.getSelection();
+      if (!model || !picked || !current) return;
+      const to = picked.endColumn === 1 && picked.endLineNumber > picked.startLineNumber ? picked.endLineNumber - 1 : picked.endLineNumber;
+      // The box goes just under the selection, so it does not cover the code it is about.
+      const below = ed.getScrolledVisiblePosition({ lineNumber: to + 1, column: 1 });
+      const top = host.offsetTop + Math.max(4, Math.min((below?.top ?? 0) + 4, host.clientHeight - 80));
+      const detail = { path: current.path, from: picked.startLineNumber, to, code: model.getValueInRange(picked), top };
+      window.dispatchEvent(new CustomEvent("nook-inline", { detail }));
     },
   });
   // Ctrl+S saves; without this the key would do nothing inside the editor.
@@ -462,7 +495,8 @@ async function openFile(path: string) {
   current = file;
   shown.set(root, path);
   editor!.setModel(file.model);
-  if (/\.cs$/i.test(path)) void startLsp(root); // the language server starts with the first C# file
+  const server = lspKindOf(path);
+  if (server) void startLsp(root, server); // the language server starts with the first file of its language
   renderHead();
   // A form opens in the designer straight away; "Design" switches to its code and back.
   if (reopened && designer) void designer.refresh();
@@ -505,6 +539,8 @@ export async function openAt(path: string, line: number, column = 1) {
   reveal(line, column);
 }
 
+/** Saves every edited file of the shown project (before Git or the agent reads the disk). */
+export const saveProject = () => save();
 async function save() {
   try {
     for (const file of files.values()) if (file.root === root) await saveFile(file);
@@ -521,6 +557,7 @@ const diffBar = document.querySelector<HTMLElement>("#diff-bar")!;
 let differ: import("monaco-editor").editor.IStandaloneDiffEditor | null = null;
 let diffPath: string | null = null;
 const spare: Model[] = []; // texts made only for the comparison
+let diffPlain = false; // the comparison only shows (Git): nothing to accept or put back
 let opensItself = false; // the view is being opened to show one file: do not reopen the last one
 
 function hideDiff() {
@@ -532,7 +569,7 @@ function hideDiff() {
 }
 
 /** The file whose changes are being looked at, or null. */
-export const shownDiff = () => diffPath;
+export const shownDiff = () => (diffPlain ? null : diffPath);
 
 /** Back from the comparison to the plain file. */
 export function closeDiff() {
@@ -545,7 +582,7 @@ export function closeDiff() {
  * side is the real file: it can be edited and saved, and single changes taken back by the arrows
  * between the two sides. A deleted file shows only what was lost.
  */
-export async function showDiff(ask: { path: string; original: string; deleted: boolean }) {
+export async function showDiff(ask: { path: string; original: string; deleted: boolean; note?: string }) {
   if (!active || !isEditorOn()) return;
   if (!isOpen()) {
     opensItself = true;
@@ -583,6 +620,10 @@ export async function showDiff(ask: { path: string; original: string; deleted: b
   differ.setModel({ original: temporary(ask.original, "before"), modified: ask.deleted ? temporary("", "after") : current!.model });
   differ.updateOptions({ readOnly: ask.deleted });
   diffPath = ask.path;
+  // With a `note` the bar only says what is compared; otherwise changes.ts fills it in.
+  diffPlain = ask.note !== undefined;
+  for (const id of ["#diff-revert", "#diff-accept"]) diffBar.querySelector<HTMLElement>(id)!.hidden = diffPlain;
+  if (diffPlain) diffBar.querySelector("#diff-text")!.textContent = ask.note!;
 }
 
 /**
@@ -710,6 +751,30 @@ function pickedIds(): Record<string, string> {
 /** The target the Run button starts: the one picked last, or the first offered. */
 const targetOf = (where: string) => targets.get(where)?.find((one) => one.id === pickedIds()[where]) ?? targets.get(where)?.[0];
 
+// The things that ran side by side last time (an API and its front end): one click starts them all again.
+const SET_KEY = "agentnook.run.set"; // JSON: project folder → ids of those targets
+function runSet(where: string): Target[] {
+  let ids: string[] = [];
+  try {
+    ids = (JSON.parse(localStorage.getItem(SET_KEY) ?? "{}") as Record<string, string[]>)[where] ?? [];
+  } catch {
+    // a broken note is no note
+  }
+  const list = (targets.get(where) ?? []).filter((one) => ids.includes(one.id));
+  return list.length > 1 ? list : [];
+}
+function keepRunSet(where: string) {
+  const together = runsOf(where).filter((run) => run.running && run.id).map((run) => run.id);
+  if (together.length < 2) return;
+  let all: Record<string, string[]> = {};
+  try {
+    all = JSON.parse(localStorage.getItem(SET_KEY) ?? "{}") as Record<string, string[]>;
+  } catch {
+    // start afresh
+  }
+  remember(SET_KEY, JSON.stringify({ ...all, [where]: together }));
+}
+
 /** Asks what the project offers; with more than one thing the small arrow beside Run lets you choose. */
 async function loadTargets(where: string) {
   targets.set(where, await invoke<Target[]>("run_targets", { root: where }).catch(() => []));
@@ -725,7 +790,17 @@ async function loadTargets(where: string) {
 runPick.addEventListener("click", (event) => {
   const where = root;
   const current = targetOf(where)?.id;
-  showTreeMenu(event, (targets.get(where) ?? []).map((one) => {
+  const entries: [string, () => void][] = [];
+  const together = runSet(where);
+  const short = (label: string) => label.split(" — ")[0];
+  if (together.some((one) => !runs.get(runKey(where, one.id))?.running)) {
+    entries.push([t("▶ Start together: {0}", together.map((one) => short(one.label)).join(" + ")), async () => {
+      for (const one of together) if (root === where) await runProject(false, one);
+    }]);
+  }
+  const going = runsOf(where).filter((run) => run.running);
+  if (going.length > 1) entries.push([t("■ Stop everything ({0})", String(going.length)), () => void Promise.all(going.map(stopRun))]);
+  showTreeMenu(event, entries.concat((targets.get(where) ?? []).map((one): [string, () => void] => {
     const running = runs.get(runKey(where, one.id))?.running;
     return [`${running ? "▶ " : one.id === current ? "● " : ""}${one.label}`, () => {
       remember(TARGET_KEY, JSON.stringify({ ...pickedIds(), [where]: one.id }));
@@ -735,7 +810,7 @@ runPick.addEventListener("click", (event) => {
       runOut.hidden = false;
       renderRun();
     }];
-  }));
+  })));
 });
 
 async function stopRun(run: Run) {
@@ -744,11 +819,11 @@ async function stopRun(run: Run) {
 }
 
 /** The Run button: starts the picked target of the project, or stops it when it is running. */
-async function runProject(toggle = true) {
+async function runProject(toggle = true, wanted?: Target) {
   const where = root;
   if (!where) return;
   if (!targets.has(where)) await loadTargets(where);
-  const target = targetOf(where);
+  const target = wanted ?? targetOf(where);
   const key = runKey(where, target?.id ?? "");
   const running = runs.get(key);
   if (running?.running) return toggle ? stopRun(running) : undefined;
@@ -763,6 +838,7 @@ async function runProject(toggle = true) {
     renderHead();
     const started = await invoke<Target>("run_project", { root: where, target: target?.id ?? null });
     if (run.running) run.status = t("Running {0}", started.label);
+    keepRunSet(where);
   } catch (error) {
     run.running = false;
     run.status = t(String(error));
@@ -907,6 +983,7 @@ function closeTreeMenu() {
   treeMenu = null;
 }
 
+export const showMenu = (event: MouseEvent, entries: [string, () => void][]) => showTreeMenu(event, entries);
 function showTreeMenu(event: MouseEvent, entries: [string, () => void][]) {
   closeTreeMenu();
   const menu = document.createElement("div");

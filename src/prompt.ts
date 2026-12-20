@@ -29,6 +29,14 @@ export async function sendPrompt() {
   if (tab === active) renderChrome();
 }
 
+/** Sends a ready-made message (not from the input box) and waits for the turn to end. False = not possible now. */
+export async function sendText(tab: Tab, text: string): Promise<boolean> {
+  if (!tab.sessionId || tab.busy) return false;
+  await runPrompt(tab, text, []);
+  if (tab === active) renderChrome();
+  return true;
+}
+
 /** Commands that only show something (/usage, /model without a name…) run at once, even mid-turn. */
 function isLookOnly(text: string): boolean {
   return /^\/(usage|model|update|setup)\s*$/i.test(text);

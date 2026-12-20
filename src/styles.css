@@ -2325,3 +2325,72 @@ body.resizing iframe { pointer-events: none; }
 #run-tabs .file-tab[data-running] > span:first-child::before { content: "● "; color: #2f9e62; }
 .web-hint { flex: 1; display: grid; place-items: center; padding: 24px; text-align: center; color: var(--muted); font-size: 12.5px; line-height: 1.5; }
 .web-hint[hidden], .web-frame[hidden] { display: none; }
+
+/* The console under the preview: errors of the shown page's scripts. */
+.web-console { flex: none; max-height: 35%; display: flex; flex-direction: column; border-top: 1px solid var(--line); font-size: 12px; }
+.web-console[hidden] { display: none; }
+.web-console .run-head { padding-left: 10px; color: var(--muted); }
+.web-console-list { overflow: auto; padding: 2px 10px 6px; font-family: Cascadia Mono, Consolas, monospace; white-space: pre-wrap; word-break: break-word; scrollbar-width: thin; user-select: text; }
+.web-error { color: #e5484d; }
+.web-warn { color: #d9a514; }
+
+/* Git beside the tree: branch, commit message, changed files. */
+.git { flex: 0 1 auto; width: 240px; max-width: 45%; min-width: 0; display: flex; flex-direction: column; border-right: 1px solid var(--line); font-size: 12.5px; overflow: hidden; }
+.git[hidden], #git-edge[hidden] { display: none; }
+#git-edge { flex: none; width: 5px; margin: 0 -3px 0 -2px; cursor: col-resize; z-index: 2; }
+.git-head { display: flex; align-items: center; gap: 2px; padding: 4px 6px; border-bottom: 1px solid var(--line); }
+.git-branch { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; text-align: left; color: var(--text); }
+.git .icon:not(:disabled):hover { color: var(--text); background: var(--raised); }
+.git .icon[data-ask] { color: #e5484d; }
+.git-body { display: flex; flex-direction: column; gap: 5px; padding: 6px; }
+.git-body[hidden] { display: none; }
+#git-message, #git-new {
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  background: var(--raised);
+  color: var(--text);
+  font: inherit;
+  font-size: 12.5px;
+  padding: 5px 7px;
+  outline: none;
+  resize: vertical;
+  min-height: 30px;
+}
+#git-new { margin: 6px 6px 0; min-height: 0; height: 26px; }
+#git-new[hidden] { display: none; }
+#git-message:focus, #git-new:focus { border-color: var(--accent); }
+.git-commit { align-self: stretch; height: 26px; border: 1px solid var(--line); color: var(--accent); }
+.git-commit:disabled { color: var(--muted); }
+.git-note { padding: 2px 8px 6px; color: var(--muted); font-size: 12px; white-space: pre-wrap; word-break: break-word; user-select: text; }
+.git-list { flex: 1; min-height: 0; overflow-y: auto; padding: 0 4px 6px; border-top: 1px solid var(--line); scrollbar-width: thin; }
+.git-list .change-row { gap: 6px; padding-left: 4px; }
+.git-list .change-row input { flex: none; margin: 0; accent-color: var(--accent); }
+.git-list .change-row[data-status="M"] i { color: #d9a514; }
+.git-list .change-row[data-status="D"] i, .git-list .change-row[data-status="U"] i { color: #e5484d; }
+.git-empty { padding: 10px 8px; color: var(--muted); line-height: 1.45; }
+.git-list > .git-commit { margin: 0 6px; padding: 0 10px; }
+
+/* Ctrl+K: the small box over the editor where you tell the agent what to change. */
+.inline-edit {
+  position: absolute;
+  z-index: 30;
+  top: 40px;
+  left: 50%;
+  transform: translateX(-50%);
+  width: min(560px, calc(100% - 40px));
+  display: grid;
+  grid-template-columns: auto 1fr;
+  gap: 4px 8px;
+  align-items: center;
+  padding: 8px 10px;
+  border: 1px solid var(--accent);
+  border-radius: 10px;
+  background: var(--surface);
+  box-shadow: 0 10px 30px rgba(0, 0, 0, 0.3);
+  font-size: 12.5px;
+}
+.inline-edit[hidden] { display: none; }
+.inline-edit > span { color: var(--muted); font-family: Cascadia Mono, Consolas, monospace; font-size: 11.5px; }
+.inline-edit input { min-width: 0; height: 26px; border: 0; background: transparent; color: var(--text); font: inherit; font-size: 13px; outline: none; }
+.inline-edit small { grid-column: 1 / -1; color: var(--muted); font-size: 11.5px; }
+.code { position: relative; }

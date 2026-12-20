@@ -57,7 +57,7 @@ pub struct Restore {
 }
 
 /// `git` from PATH, or from the place where its installer puts it. Looked up once.
-async fn program() -> Option<&'static str> {
+pub(crate) async fn program() -> Option<&'static str> {
     // Remembered only once it is found: Git may get installed while the app is running.
     static FOUND: std::sync::OnceLock<String> = std::sync::OnceLock::new();
     if let Some(found) = FOUND.get() {
@@ -356,9 +356,50 @@ pub async fn checkpoint_restore(app: AppHandle, lock: State<'_, Lock>, root: Str
     restore(&store_of(&app, &root)?, Path::new(&root), &items).await
 }
 
+/// How long a store is kept after its last use: a week, or a month for a project that is
+/// still open in a tab (`kept`).
+fn is_stale(days_unused: u64, kept: bool) -> bool {
+    days_unused > if kept { 30 } else { 7 }
+}
+
+/// Tidies up: removes the stores nobody has used for a long time. `keep` are the folders of
+/// the open tabs. Returns how many stores went.
+#[tauri::command]
+pub async fn checkpoint_tidy(app: AppHandle, lock: State<'_, Lock>, keep: Vec<String>) -> Result<u32, String> {
+    let _turn = lock.0.lock().await;
+    let data = app.path().app_local_data_dir().map_err(|e| e.to_string())?;
+    let kept: Vec<String> = keep.iter().map(|root| name_of(root)).collect();
+    let mut removed = 0;
+    let Ok(stores) = std::fs::read_dir(data.join("checkpoints")) else { return Ok(0) };
+    for store in stores.flatten() {
+        let name = store.file_name().to_string_lossy().into_owned();
+        // Only our own stores: 16 hex digits with Git's HEAD file inside.
+        if name.len() != 16 || !name.bytes().all(|b| b.is_ascii_hexdigit()) || !store.path().join("HEAD").is_file() {
+            continue;
+        }
+        // The index file is rewritten whenever the store is used; its age is the store's idle time.
+        let used = [store.path().join("index"), store.path().join("HEAD")]
+            .iter()
+            .find_map(|file| std::fs::metadata(file).and_then(|meta| meta.modified()).ok());
+        let Some(age) = used.and_then(|time| time.elapsed().ok()) else { continue };
+        if is_stale(age.as_secs() / 86_400, kept.contains(&name)) && std::fs::remove_dir_all(store.path()).is_ok() {
+            removed += 1;
+        }
+    }
+    Ok(removed)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn old_stores_are_stale_sooner_without_an_open_tab() {
+        assert!(!is_stale(3, false));
+        assert!(is_stale(8, false));
+        assert!(!is_stale(8, true));
+        assert!(is_stale(31, true));
+    }
 
     #[test]
     fn the_store_name_ignores_case_and_slashes() {

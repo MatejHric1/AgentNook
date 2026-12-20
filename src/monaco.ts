@@ -22,11 +22,29 @@ self.MonacoEnvironment = {
 // The editor sees one file at a time, not the whole project, so "cannot find module" and similar
 // errors would be false alarms. Typos in the syntax are still underlined.
 // (The place of these settings moved between Monaco versions, hence the careful lookup.)
-type TsDefaults = { setDiagnosticsOptions(options: { noSemanticValidation: boolean; noSyntaxValidation: boolean }): void };
+type TsDefaults = {
+  setDiagnosticsOptions(options: { noSemanticValidation: boolean; noSyntaxValidation: boolean }): void;
+  setModeConfiguration(options: Record<string, boolean>): void;
+};
 const anyMonaco = monaco as unknown as Record<string, Record<string, TsDefaults> | undefined>;
 const ts = anyMonaco.typescript ?? (anyMonaco.languages as unknown as Record<string, Record<string, TsDefaults>>)?.typescript;
 for (const defaults of [ts?.typescriptDefaults, ts?.javascriptDefaults]) {
   defaults?.setDiagnosticsOptions({ noSemanticValidation: true, noSyntaxValidation: false });
+}
+
+/**
+ * Monaco's own help for TypeScript and JavaScript (hovers, completion, errors – all from the one
+ * open file) on or off. It is switched off while the real language server is ready (lsp.ts),
+ * otherwise everything would show twice.
+ */
+export function builtInTs(on: boolean) {
+  for (const defaults of [ts?.typescriptDefaults, ts?.javascriptDefaults]) {
+    defaults?.setModeConfiguration({
+      completionItems: on, hovers: on, definitions: on, references: on, diagnostics: on, signatureHelp: on,
+      rename: on, codeActions: on, inlayHints: on,
+      documentSymbols: true, documentHighlights: true, documentRangeFormattingEdits: true, onTypeFormattingEdits: true,
+    });
+  }
 }
 
 /** Takes the editor's colours from the window's theme, so it does not look like a foreign body. */

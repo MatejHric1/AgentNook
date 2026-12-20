@@ -51,11 +51,29 @@
         <div class="rail">
           <button id="rail-tree" class="rail-btn" type="button" aria-pressed="true" title="Project files" data-i18n-attrs="title"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/></svg></button>
           <button id="rail-find" class="rail-btn" type="button" title="Search in the project (Ctrl+Shift+F)" data-i18n-attrs="title"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="11" cy="11" r="6.5"/><path d="M16 16l4.5 4.5"/></svg></button>
+          <button id="rail-git" class="rail-btn" type="button" aria-pressed="false" title="Git: changes, commit, branches" data-i18n-attrs="title"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="7" cy="5.500" r="2.200"/><circle cx="7" cy="18.500" r="2.200"/><circle cx="17" cy="9" r="2.200"/><path d="M7 7.700v8.600M17 11.200c0 3-4 3.300-10 5"/></svg></button>
           <button id="rail-chat" class="rail-btn" type="button" aria-pressed="false" title="Conversation beside the files (Ctrl+Shift+E)" data-i18n-attrs="title"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 6.5A2.5 2.5 0 0 1 6.5 4h11A2.5 2.5 0 0 1 20 6.5v7a2.5 2.5 0 0 1-2.5 2.5H11l-4.5 4v-4A2.5 2.5 0 0 1 4 13.5z"/></svg></button>
           <button id="rail-term" class="rail-btn" type="button" aria-pressed="false" title="Terminal (Ctrl+J)" data-i18n-attrs="title"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="4.5" width="18" height="15" rx="2.5"/><path d="M7.5 9.5l3 2.5-3 2.5M13 15h3.5"/></svg></button>
           <button id="rail-web" class="rail-btn" type="button" aria-pressed="false" title="Page preview beside the code" data-i18n-attrs="title"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="8.5"/><path d="M3.5 12h17M12 3.5c2.6 2.4 3.9 5.2 3.9 8.500s-1.300 6.100-3.900 8.500c-2.600-2.400-3.900-5.200-3.900-8.500s1.300-6.100 3.900-8.500z"/></svg></button>
           <button id="rail-tools" class="rail-btn" type="button" aria-pressed="true" title="Toolbox" data-i18n-attrs="title" hidden><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3.5" y="3.5" width="7" height="7" rx="1.5"/><rect x="13.5" y="3.5" width="7" height="7" rx="1.5"/><rect x="3.5" y="13.5" width="7" height="7" rx="1.5"/><path d="M17 14v6M14 17h6"/></svg></button>
         </div>
+        <!-- Git: changed files, commit, branches (git.ts). -->
+        <div id="git" class="git" hidden>
+          <div class="git-head">
+            <button id="git-branch" class="icon git-branch" type="button" title="Switch to another branch or create a new one" data-i18n-attrs="title"></button>
+            <button id="git-pull" class="icon" type="button" title="Pull: bring the new commits from the server" data-i18n-attrs="title">↓</button>
+            <button id="git-push" class="icon" type="button" title="Push: send your commits to the server" data-i18n-attrs="title">↑</button>
+            <button id="git-refresh" class="icon" type="button" title="Look again (also at the server)" data-i18n-attrs="title">↻</button>
+          </div>
+          <input id="git-new" type="text" spellcheck="false" autocomplete="off" hidden>
+          <div id="git-body" class="git-body">
+            <textarea id="git-message" rows="2" spellcheck="false"></textarea>
+            <button id="git-commit" class="icon git-commit" type="button"></button>
+          </div>
+          <div id="git-note" class="git-note" hidden></div>
+          <div id="git-list" class="git-list"></div>
+        </div>
+        <div id="git-edge" hidden></div>
         <div id="tree" class="tree"></div>
         <div id="tree-edge"></div>
         <div class="code">
@@ -86,6 +104,12 @@
             <button id="diff-revert" class="icon" type="button"></button>
             <button id="diff-accept" class="icon" type="button" data-i18n>Accept</button>
             <button id="diff-close" class="icon" type="button" title="Back to the file" data-i18n-attrs="title">✕</button>
+          </div>
+          <!-- Ctrl+K: what should the agent change at this place (inline.ts). -->
+          <div id="inline" class="inline-edit" hidden>
+            <span id="inline-where"></span>
+            <input id="inline-input" type="text" spellcheck="false" autocomplete="off">
+            <small id="inline-hint"></small>
           </div>
           <div id="code-host" class="code-host"></div>
           <div id="diff-host" class="code-host" hidden></div>
@@ -131,6 +155,14 @@
           <div id="web-note" class="file-conflict" hidden></div>
           <div id="web-hint" class="web-hint" data-i18n>Nothing to show yet. Start the project with Run – a web app appears here by itself – or open an HTML file and press Preview, or type an address above.</div>
           <iframe id="web-frame" class="web-frame" sandbox="allow-scripts allow-forms allow-same-origin allow-popups allow-modals allow-downloads" referrerpolicy="no-referrer"></iframe>
+          <!-- Errors of the shown page's scripts (only for pages of the project itself). -->
+          <div id="web-console" class="web-console" hidden>
+            <div class="run-head">
+              <span id="web-console-count"></span>
+              <button id="web-console-clear" class="icon" type="button" title="Clear" data-i18n-attrs="title">✕</button>
+            </div>
+            <div id="web-console-list" class="web-console-list"></div>
+          </div>
         </div>
         <div id="rail-right" class="rail rail-right" hidden>
           <button id="rail-props" class="rail-btn" type="button" aria-pressed="true" title="Properties and events" data-i18n-attrs="title"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 6h10M18 6h2M4 12h4M12 12h8M4 18h12M20 18h0"/><circle cx="16" cy="6" r="2"/><circle cx="10" cy="12" r="2"/><circle cx="18" cy="18" r="2"/></svg></button>
