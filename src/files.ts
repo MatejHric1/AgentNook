@@ -506,6 +506,21 @@ runBtn.addEventListener("click", () => void runProject());
 splitter(document.querySelector<HTMLElement>("#run-edge")!, runOut, "agentnook.run.height", { edge: "top", min: 60, max: 600, initial: 150 });
 splitter(treeEdge, tree, "agentnook.tree.width", { edge: "right", min: 110, max: 520, initial: 190 });
 
+// --- the conversation beside the files (instead of hidden behind them) ---
+
+const CHAT_SIDE = "agentnook.files.chat";
+const chatEdge = document.querySelector<HTMLElement>("#chat-edge")!;
+const railChat = document.querySelector<HTMLButtonElement>("#rail-chat")!;
+splitter(chatEdge, document.querySelector<HTMLElement>("#panes")!, "agentnook.files.chat.width", { edge: "left", min: 240, max: 1200, initial: 380 });
+function showChatSide(on: boolean, save = true) {
+  appEl.toggleAttribute("data-chat-side", on);
+  railChat.setAttribute("aria-pressed", String(on));
+  chatEdge.hidden = !on || !isOpen();
+  if (save) remember(CHAT_SIDE, on ? "1" : "0");
+}
+railChat.addEventListener("click", () => showChatSide(!appEl.hasAttribute("data-chat-side")));
+showChatSide(localStorage.getItem(CHAT_SIDE) === "1", false);
+
 // The folder icon on the left edge shows or hides the tree of files.
 const TREE_KEY = "agentnook.tree.hidden";
 function showTree(on: boolean) {
@@ -756,6 +771,7 @@ export function toggleFiles(open = !isOpen()) {
   view.hidden = !open;
   appEl.toggleAttribute("data-files", open);
   filesBtn.setAttribute("aria-pressed", String(open));
+  chatEdge.hidden = !open || !appEl.hasAttribute("data-chat-side");
   if (open) refreshFiles();
 }
 
@@ -787,7 +803,10 @@ document.addEventListener("keydown", (event) => {
   }
   if (event.ctrlKey && !event.altKey && event.key.toLowerCase() === "e") {
     event.preventDefault();
-    toggleFiles();
+    // With Shift: the conversation beside the files (opens the files first when needed).
+    if (!event.shiftKey) toggleFiles();
+    else if (!isOpen()) (toggleFiles(true), showChatSide(true));
+    else showChatSide(!appEl.hasAttribute("data-chat-side"));
   }
 });
 // Keys pressed inside the editor belong to the editor: Ctrl+D, Ctrl+N or Esc must not delete

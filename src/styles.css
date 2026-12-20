@@ -1516,6 +1516,11 @@ button.danger:hover {
 }
 .files[hidden] { display: none; }
 .app[data-files] .panes { display: none; }
+.work { flex: 1; min-height: 0; display: flex; }
+/* Chat beside the files: the conversation keeps its own column on the right. */
+.app[data-files][data-chat-side] .panes { display: flex; flex: none; max-width: calc(100% - 320px); border-bottom: 1px solid var(--line); border-left: 1px solid var(--line); }
+.app[data-files] .files { min-width: 0; }
+.app:not([data-files]) .panes { width: auto !important; } /* the remembered width counts only beside the files */
 #files-btn[aria-pressed="true"] { color: var(--accent); }
 .tree {
   width: 190px;

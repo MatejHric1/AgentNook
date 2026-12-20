@@ -56,6 +56,8 @@ export const chat: Record<string, string> = {
   "go to a file of the project by name": "prejsť na súbor projektu podľa mena",
   "search the text of all files in the project": "hľadať text vo všetkých súboroch projektu",
   "Project files": "Súbory projektu",
+  "Conversation beside the files (Ctrl+Shift+E)": "Rozhovor vedľa súborov (Ctrl+Shift+E)",
+  "the conversation beside the files / files alone": "rozhovor vedľa súborov / len súbory",
   "Properties and events": "Vlastnosti a udalosti",
   "Unsaved changes – click again to close without saving": "Neuložené zmeny – klikni znova a zavrie sa bez uloženia",
   "Handler name – Enter creates or renames it": "Meno obsluhy – Enter ju vytvorí alebo premenuje",
