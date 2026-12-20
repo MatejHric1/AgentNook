@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { type Control, type Form, addControl, addEvent, childrenOf, csString, cssColor, defaultEvent, dockOf, findHandler, formSize, handlerMethod, layout, newName, numbers, ownRect, pointExpr, removeControl, removeProp, setProp, stringValue } from "./designer-model";
+import { type Control, type Form, addControl, addEvent, childrenOf, csString, cssColor, defaultEvent, dockOf, findHandler, formSize, handlerMethod, layout, newName, numbers, ownRect, pointExpr, removeControl, removeProp, renamed, reorder, setProp, stringValue, trayOf } from "./designer-model";
 
 const control = (name: string, kind: string, props: Record<string, string> = {}, parent: string | null = ""): Control => ({
   name,
@@ -13,6 +13,7 @@ const control = (name: string, kind: string, props: Record<string, string> = {},
   add_line: null,
   field_line: null,
   z: 0,
+  items_line: null,
   props: Object.entries(props).map(([key, value], i) => ({ name: key, value, line: i, end: i })),
 });
 const form = (controls: Control[], extra: Partial<Form> = {}): Form => ({
@@ -28,6 +29,8 @@ const form = (controls: Control[], extra: Partial<Form> = {}): Form => ({
   create_after: 0,
   field_after: 0,
   end_line: 0,
+  body_line: 0,
+  has_components: false,
   ...extra,
 });
 
@@ -129,9 +132,10 @@ const parsed = (): Form => {
     ...control("button1", "Button", {}, "panel1"),
     props: [{ name: "TabIndex", value: "4", line: 13, end: 13 }],
     events: [{ name: "Click", value: "button1_Click", line: 14, end: 14 }],
-    last_line: 13, lines: [[3, 3], [8, 8], [13, 13], [14, 14]], block_line: 13, field_line: 24,
+    last_line: 13, lines: [[3, 3], [8, 8], [13, 13], [14, 14]], block_line: 13, field_line: 24, z: 8,
   };
-  return form([panel, button], { props: [{ name: "ClientSize", value: "new Size(400, 300)", line: 18, end: 18 }], last_line: 18, block_line: 18, add_line: 19, create_after: 3, field_after: 24, end_line: 21 });
+  panel.z = 19;
+  return form([panel, button], { props: [{ name: "ClientSize", value: "new Size(400, 300)", line: 18, end: 18 }], last_line: 18, block_line: 18, add_line: 19, create_after: 3, field_after: 24, end_line: 21, body_line: 1 });
 };
 /** Applies edits the way the editor does: all of them against the original lines. */
 function applied(edits: ReturnType<typeof removeControl>): string[] {
@@ -140,6 +144,7 @@ function applied(edits: ReturnType<typeof removeControl>): string[] {
     const removal = edits.find((e) => e.removeTo !== undefined && i >= e.line && i <= e.removeTo);
     const replace = edits.find((e) => !e.insert && e.removeTo === undefined && e.line === i);
     if (!removal) out.push(replace ? replace.text : line);
+    else if (removal.text && i === removal.line) out.push(...removal.text.split("\n"));
     for (const e of edits) if (e.insert && e.line === i) out.push(...e.text.split("\n"));
   });
   return out;
@@ -186,6 +191,63 @@ describe("adding and deleting controls", () => {
     const f = parsed();
     expect(removeProp(f, f.controls[1], "TabIndex")).toEqual({ line: 13, text: "", insert: false, removeTo: 13 });
     expect(removeProp(f, f.controls[1], "Text")).toBeNull();
+  });
+});
+
+describe("components, menus and order", () => {
+  it("creates a timer with components, and components itself when missing", () => {
+    const out = applied(addControl(parsed(), "Timer", "", 0, 0, lineAt).edits);
+    expect(out[2]).toBe("    components = new System.ComponentModel.Container();");
+    expect(out).toContain("    timer1 = new System.Windows.Forms.Timer(components);");
+    expect(out).toContain("private System.Windows.Forms.Timer timer1;");
+    expect(out.join("\n")).not.toContain("Controls.Add(timer1)");
+    expect(out.join("\n")).not.toContain("timer1.Location");
+    const has = applied(addControl({ ...parsed(), has_components: true }, "OpenFileDialog", "", 0, 0, lineAt).edits);
+    expect(has).toContain("    openFileDialog1 = new OpenFileDialog();");
+    expect(has.join("\n")).not.toContain("Container()");
+  });
+  it("adds an entry to a menu and a sub-entry to an entry", () => {
+    const f = parsed();
+    f.controls[0].kind = "MenuStrip";
+    const out = applied(addControl(f, "ToolStripMenuItem", "panel1", 0, 0, lineAt).edits);
+    expect(out.indexOf("    panel1.Items.Add(toolStripMenuItem1);")).toBe(out.indexOf('    panel1.Name = "panel1";') + 1);
+    expect(out).toContain('    toolStripMenuItem1.Text = "toolStripMenuItem1";');
+    f.controls[0].kind = "ToolStripMenuItem";
+    expect(applied(addControl(f, "ToolStripMenuItem", "panel1", 0, 0, lineAt).edits)).toContain("    panel1.DropDownItems.Add(toolStripMenuItem1);");
+  });
+  it("takes a deleted entry out of the owner's list and drops lines pointing at it", () => {
+    const f = parsed();
+    const [panel, button] = f.controls;
+    panel.items = ["button1", "other"];
+    panel.items_line = [9, 9];
+    button.parent = null;
+    button.lines = [[3, 3], [13, 13], [14, 14]];
+    FILE[9] = "    panel1.Items.AddRange(new ToolStripItem[] { button1, other });";
+    f.props.push({ name: "AcceptButton", value: "button1", line: 18, end: 18 });
+    const out = applied(removeControl(f, "button1", lineAt));
+    FILE[9] = '    panel1.Name = "panel1";';
+    expect(out).toContain("    panel1.Items.AddRange(new ToolStripItem[] { other });");
+    expect(out.join("\n")).not.toContain("ClientSize"); // line 18 stood in for `AcceptButton = button1`
+  });
+  it("lists what belongs in the tray", () => {
+    const f = parsed();
+    f.controls.push({ ...control("timer1", "Timer", {}, null) }, { ...control("item1", "ToolStripMenuItem", {}, null) });
+    expect(trayOf(f).map((c) => c.name)).toEqual(["timer1"]);
+  });
+  it("moves a control to the front or to the back", () => {
+    const f = parsed();
+    const extra: Control = { ...control("label1", "Label", {}, "panel1"), z: 9 };
+    f.controls.push(extra);
+    expect(reorder(f, extra, true, lineAt)).toEqual([
+      { line: 9, text: "", insert: false, removeTo: 9 },
+      { line: 7, text: FILE[9], insert: true },
+    ]);
+    expect(reorder(f, f.controls[1], true, lineAt)).toEqual([]); // already in front
+    expect(reorder(f, f.controls[1], false, lineAt)[1].line).toBe(9);
+  });
+  it("renames a control with its handlers, leaving look-alikes alone", () => {
+    const code = 'button1.Name = "button1";\nbutton1.Click += button1_Click;\nbutton10.Text = "button1";\nmybutton1 = 2;';
+    expect(renamed(code, "button1", "okButton")).toBe('okButton.Name = "okButton";\nokButton.Click += okButton_Click;\nbutton10.Text = "button1";\nmybutton1 = 2;');
   });
 });
 

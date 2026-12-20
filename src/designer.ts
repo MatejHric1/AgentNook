@@ -1,13 +1,45 @@
-// The form designer: draws a WinForms form from its *.Designer.cs and lets you move and resize
-// the controls with the mouse. Every change is written straight into the code in the editor
-// (so Ctrl+Z works and you see exactly what changed); nothing is compiled or started.
+// The form designer: draws a WinForms form from its *.Designer.cs and lets you build it with
+// the mouse. Every change is written straight into the code in the editor (so Ctrl+Z works and
+// you see exactly what changed); nothing is compiled or started.
 // Around the form: a toolbox of controls to add (left) and the selected control's properties
-// and events (right). A double click on a control takes you to its handler in the code.
+// and events (right); both can be resized and hidden. Below the form is the tray of things
+// without a place on it (timers, dialogs). A double click leads to the handler in the code.
 
 import { invoke } from "@tauri-apps/api/core";
-import { type Control, type Edit, type Form, type Rect, addControl, addEvent, childrenOf, csString, cssColor, defaultEvent, dockOf, eventArgs, formSize, layout, numbers, ownerName, pointExpr, prop, removeControl, removeProp, setProp, sizeExpr, stringValue } from "./designer-model";
-import { HIDDEN, SIDES, type Spec, anchorExpr, colorExpr, enumExpr, enumOption, eventsFor, fontExpr, parseAnchor, parseFont, specsFor } from "./designer-props";
+import {
+  COMPONENTS,
+  type Control,
+  type Edit,
+  type Form,
+  ITEM_KINDS,
+  type Rect,
+  addControl,
+  addEvent,
+  childrenOf,
+  csString,
+  cssColor,
+  defaultEvent,
+  dockOf,
+  eventArgs,
+  formSize,
+  itemOwner,
+  layout,
+  numbers,
+  ownerName,
+  pointExpr,
+  prop,
+  removeControl,
+  removeProp,
+  reorder,
+  setProp,
+  sizeExpr,
+  stringValue,
+  trayOf,
+} from "./designer-model";
+import { CATEGORIES, HIDDEN, SIDES, type Spec, anchorExpr, colorExpr, enumExpr, enumOption, eventsFor, fontExpr, paddingExpr, pairExpr, parseAnchor, parseFont, shownNumbers, specsFor } from "./designer-props";
 import { t } from "./i18n";
+import { splitter } from "./splitter";
+import { remember } from "./store";
 
 /** The text the designer works on – in practice the file open in the code editor. */
 export interface Doc {
@@ -20,39 +52,79 @@ export interface Doc {
   openHandler(handler: string, args: string): void;
   /** Switches to the code of the designer file itself, at the given line. */
   showCode(line: number): void;
+  /** Renames a control in the designer file and in the form's code file. */
+  rename(from: string, to: string): void;
 }
 
-/** What the toolbox offers, in the order people reach for them. */
-const TOOLBOX = ["Button", "Label", "TextBox", "CheckBox", "RadioButton", "ComboBox", "ListBox", "GroupBox", "Panel", "PictureBox", "ProgressBar", "NumericUpDown", "DateTimePicker", "RichTextBox", "LinkLabel", "DataGridView", "TreeView", "ListView"];
+/** What the toolbox offers, grouped; within a group in the order people reach for them. */
+const TOOLBOX: [string, string[]][] = [
+  ["Common controls", ["Button", "Label", "TextBox", "CheckBox", "RadioButton", "ComboBox", "ListBox", "LinkLabel", "PictureBox", "ProgressBar", "NumericUpDown", "DateTimePicker", "RichTextBox", "MaskedTextBox", "CheckedListBox", "DomainUpDown", "MonthCalendar", "TrackBar", "HScrollBar", "VScrollBar"]],
+  ["Containers", ["GroupBox", "Panel", "TabControl", "SplitContainer", "FlowLayoutPanel", "TableLayoutPanel", "Splitter"]],
+  ["Data", ["DataGridView", "ListView", "TreeView", "PropertyGrid", "BindingSource"]],
+  ["Menus & toolbars", ["MenuStrip", "ToolStrip", "StatusStrip", "ContextMenuStrip"]],
+  ["Components", ["Timer", "ToolTip", "ErrorProvider", "NotifyIcon", "ImageList", "HelpProvider", "FileSystemWatcher"]],
+  ["Dialogs", ["OpenFileDialog", "SaveFileDialog", "FolderBrowserDialog", "ColorDialog", "FontDialog", "PrintDialog", "PrintPreviewDialog", "PageSetupDialog", "PrintDocument"]],
+];
 
 const CONTAINERS = new Set(["Panel", "GroupBox", "FlowLayoutPanel", "TableLayoutPanel", "TabPage", "UserControl"]);
-const INPUTS = new Set(["TextBox", "RichTextBox", "MaskedTextBox", "NumericUpDown", "DateTimePicker", "ComboBox"]);
-const LISTS = new Set(["ListBox", "ListView", "TreeView", "DataGridView", "CheckedListBox", "PropertyGrid", "WebBrowser", "WebView2"]);
+const INPUTS = new Set(["TextBox", "RichTextBox", "MaskedTextBox", "NumericUpDown", "DateTimePicker", "ComboBox", "DomainUpDown"]);
+const LISTS = new Set(["ListBox", "ListView", "TreeView", "DataGridView", "CheckedListBox", "PropertyGrid", "WebBrowser", "WebView2", "MonthCalendar"]);
 const STRIPS = new Set(["MenuStrip", "ToolStrip", "StatusStrip"]);
+/** What the "+" at the end of each kind of bar adds. */
+const STRIP_ENTRY: Record<string, string> = { MenuStrip: "ToolStripMenuItem", ToolStrip: "ToolStripButton", StatusStrip: "ToolStripStatusLabel", ContextMenuStrip: "ToolStripMenuItem" };
+
+// Remembered while the app runs: which groups of the panels are folded, and the open tab.
+const folded = new Set<string>();
+let panelTab: "props" | "events" = "props";
 
 export function mountDesigner(host: HTMLElement, doc: Doc) {
   let form: Form | null = null;
   let selected: string | null = null; // a control's name, "" = the form itself
   const rects = new Map<string, Rect>(); // where each control was drawn, inside its parent
+  const shownPage = new Map<string, string>(); // tab control → the page it is showing
   let request = 0;
+  let menu: HTMLElement | null = null;
+  let propFilter = "";
+  let propList: HTMLElement | null = null;
 
   host.tabIndex = 0;
   host.replaceChildren();
   const bar = el("div", "design-bar");
   const body = el("div", "design-body");
   const tools = el("div", "design-tools");
+  const toolsEdge = el("div", "");
   const scroll = el("div", "design-scroll");
+  const propsEdge = el("div", "");
   const props = el("div", "design-props");
-  body.append(tools, scroll, props);
+  body.append(tools, toolsEdge, scroll, propsEdge, props);
   host.append(bar, body);
-  let menu: HTMLElement | null = null;
+  splitter(toolsEdge, tools, "agentnook.design.tools", { edge: "right", min: 90, max: 420, initial: 150 });
+  splitter(propsEdge, props, "agentnook.design.props", { edge: "left", min: 170, max: 640, initial: 270 });
 
   const who = el("b", "design-who");
-  const textInput = field(t("Text"), "text", "design-text");
+  const textField = field(t("Text"), "text", "design-text");
   const nums = ["X", "Y", "W", "H"].map((label) => field(label, "number", "design-num"));
-  bar.append(who, textInput.wrap, ...nums.map((n) => n.wrap));
+  bar.append(panelToggle(t("Toolbox"), "agentnook.design.tools.hidden", tools, toolsEdge), who, textField.wrap, ...nums.map((n) => n.wrap), panelToggle(t("Properties"), "agentnook.design.props.hidden", props, propsEdge));
 
   const byName = (name: string) => form?.controls.find((c) => c.name === name) ?? null;
+  const textOf = (control: Control | null) => (control ? (stringValue(prop(control.props, "Text")?.value ?? "") ?? "") : "");
+
+  /** A button in the strip above the form that shows or hides one of the side panels. */
+  function panelToggle(label: string, key: string, panel: HTMLElement, edge: HTMLElement): HTMLElement {
+    const button = el("button", "design-toggle", label) as HTMLButtonElement;
+    button.type = "button";
+    const show = (on: boolean) => {
+      panel.hidden = edge.hidden = !on;
+      button.setAttribute("aria-pressed", String(on));
+    };
+    show(localStorage.getItem(key) !== "1");
+    button.addEventListener("click", () => {
+      const on = !!panel.hidden;
+      show(on);
+      remember(key, on ? "0" : "1");
+    });
+    return button;
+  }
 
   /** Reads the code again and redraws. Called after every change, ours or typed in the editor. */
   async function refresh() {
@@ -79,15 +151,15 @@ export function mountDesigner(host: HTMLElement, doc: Doc) {
     client.style.height = `${size.h}px`;
     client.style.background = cssColor(prop(form.props, "BackColor")?.value) ?? "";
     client.dataset.container = ""; // a control dropped here goes directly onto the form
-    win.addEventListener("contextmenu", (event) => {
-      if (event.target === client || event.target === title) openMenu(event, "");
-    });
     win.append(title, client);
     fill(client, childrenOf(form, ""), size.w, size.h);
 
     // The form itself: a click on its empty area selects it, the corner resizes it.
     win.addEventListener("pointerdown", (event) => {
       if (event.target === client || event.target === title) select("");
+    });
+    win.addEventListener("contextmenu", (event) => {
+      if (event.target === client || event.target === title) openMenu(event, "");
     });
     const corner = el("i", "wf-corner");
     corner.addEventListener("pointerdown", (event) =>
@@ -102,6 +174,24 @@ export function mountDesigner(host: HTMLElement, doc: Doc) {
     win.append(corner);
     win.toggleAttribute("data-selected", selected === "");
     scroll.append(win);
+    drawDropdowns(win);
+
+    // The tray: timers, dialogs and other things that are part of the form but not drawn on it.
+    const tray = trayOf(form);
+    if (tray.length) {
+      const row = el("div", "wf-tray");
+      for (const component of tray) {
+        const chip = el("button", "wf-chip", component.name) as HTMLButtonElement;
+        chip.type = "button";
+        chip.title = component.kind;
+        chip.dataset.name = component.name;
+        chip.toggleAttribute("data-selected", component.name === selected);
+        chip.addEventListener("pointerdown", (event) => event.button === 0 && select(component.name));
+        chip.addEventListener("contextmenu", (event) => openMenu(event, component.name));
+        row.append(chip);
+      }
+      scroll.append(row);
+    }
     renderBar();
   }
 
@@ -116,11 +206,58 @@ export function mountDesigner(host: HTMLElement, doc: Doc) {
     }
   }
 
+  /** One entry of a menu, a tool bar or a status bar: a click selects it. */
+  function entryNode(name: string, className = "wf-item"): HTMLElement {
+    const item = byName(name);
+    const label = item?.kind === "ToolStripSeparator" ? "│" : textOf(item).replace("&", "") || name;
+    const entry = el("span", className, label);
+    entry.dataset.item = name;
+    entry.toggleAttribute("data-selected", name === selected);
+    entry.addEventListener("pointerdown", (event) => {
+      event.stopPropagation();
+      if (event.button === 0) select(name);
+    });
+    entry.addEventListener("contextmenu", (event) => openMenu(event, name));
+    return entry;
+  }
+
+  /** The "+" that adds a new entry to a bar or to a menu. */
+  function plusNode(kind: string, owner: string, className = "wf-item wf-plus"): HTMLElement {
+    const plus = el("span", className, "+");
+    plus.title = t("Add an entry");
+    plus.addEventListener("pointerdown", (event) => {
+      event.stopPropagation();
+      if (event.button === 0) place(kind, owner, 0, 0);
+    });
+    return plus;
+  }
+
+  /** The opened menus: from the selected entry up to the bar, each level's entries are listed. */
+  function drawDropdowns(win: HTMLElement) {
+    if (!form || !selected) return;
+    const chain: string[] = [];
+    for (let name = selected, owner = itemOwner(form, name); owner; name = owner.name, owner = itemOwner(form, name)) chain.unshift(name);
+    let anchor = chain.length ? win.querySelector<HTMLElement>(`[data-item="${chain[0]}"]`) : null;
+    const frame = win.getBoundingClientRect();
+    for (let level = 0; anchor && level < chain.length; level++) {
+      const item = byName(chain[level]);
+      if (!item || item.kind !== "ToolStripMenuItem") break;
+      const drop = el("div", "wf-drop");
+      for (const child of item.items) drop.append(entryNode(child, "wf-drop-item"));
+      drop.append(plusNode("ToolStripMenuItem", item.name, "wf-drop-item wf-plus"));
+      const at = anchor.getBoundingClientRect();
+      // The first menu drops down from the bar, the deeper ones open to the right.
+      Object.assign(drop.style, level === 0 ? { left: `${at.left - frame.left}px`, top: `${at.bottom - frame.top}px` } : { left: `${at.right - frame.left}px`, top: `${at.top - frame.top}px` });
+      win.append(drop);
+      anchor = drop.querySelector<HTMLElement>(`[data-item="${chain[level + 1]}"]`);
+    }
+  }
+
   function box(control: Control, rect: Rect): HTMLElement {
     const node = el("div", `wf wf-${control.kind.toLowerCase()}`);
     node.dataset.name = control.name;
     Object.assign(node.style, { left: `${rect.x}px`, top: `${rect.y}px`, width: `${rect.w}px`, height: `${rect.h}px` });
-    const text = stringValue(prop(control.props, "Text")?.value ?? "") ?? "";
+    const text = textOf(control);
     const back = cssColor(prop(control.props, "BackColor")?.value);
     const fore = cssColor(prop(control.props, "ForeColor")?.value);
     if (back) node.style.background = back;
@@ -137,13 +274,31 @@ export function mountDesigner(host: HTMLElement, doc: Doc) {
     const kind = control.kind;
     if (kind === "TabControl") {
       const pages = childrenOf(form!, control.name);
+      // Selecting a page (or something just added to the control) brings that page up.
+      const picked = pages.find((page) => page.name === selected);
+      if (picked) shownPage.set(control.name, picked.name);
+      const shown = pages.find((page) => page.name === shownPage.get(control.name)) ?? pages[0];
       const tabs = el("div", "wf-tabs");
-      pages.forEach((page, i) => tabs.append(el("span", i === 0 ? "wf-tab wf-tab-on" : "wf-tab", stringValue(prop(page.props, "Text")?.value ?? "") ?? page.name)));
-      const body = el("div", "wf-tabbody");
-      if (pages[0]) body.dataset.container = pages[0].name;
-      node.append(tabs, body);
-      // Only the first page is shown; its controls are positioned inside the page.
-      if (pages[0]) fill(body, childrenOf(form!, pages[0].name), rect.w - 8, rect.h - 32);
+      for (const page of pages) {
+        const tab = el("span", page === shown ? "wf-tab wf-tab-on" : "wf-tab", textOf(page) || page.name);
+        tab.toggleAttribute("data-selected", page.name === selected);
+        tab.addEventListener("pointerdown", (event) => {
+          event.stopPropagation();
+          if (event.button !== 0) return;
+          shownPage.set(control.name, page.name);
+          selected = page.name;
+          draw();
+          host.focus({ preventScroll: true });
+        });
+        tab.addEventListener("contextmenu", (event) => openMenu(event, page.name));
+        tabs.append(tab);
+      }
+      const pane = el("div", "wf-tabbody");
+      node.append(tabs, pane);
+      if (shown) {
+        pane.dataset.container = shown.name;
+        fill(pane, childrenOf(form!, shown.name), rect.w - 8, rect.h - 32);
+      }
     } else if (kind === "SplitContainer") {
       const horizontal = /Horizontal/.test(prop(control.props, "Orientation")?.value ?? "");
       const total = horizontal ? rect.h : rect.w;
@@ -166,20 +321,15 @@ export function mountDesigner(host: HTMLElement, doc: Doc) {
       node.dataset.container = control.name;
       fill(node, childrenOf(form!, control.name), rect.w, rect.h);
     } else if (STRIPS.has(kind)) {
-      for (const name of control.items) {
-        const item = byName(name);
-        const label = item ? (stringValue(prop(item.props, "Text")?.value ?? "") ?? "") : "";
-        const entry = el("span", "wf-item", label.replace("&", "") || name);
-        entry.dataset.item = name;
-        node.append(entry);
-      }
+      for (const name of control.items) node.append(entryNode(name));
+      node.append(plusNode(STRIP_ENTRY[kind], control.name));
     } else if (kind === "CheckBox" || kind === "RadioButton") {
       node.append(el("i", kind === "CheckBox" ? "wf-check" : "wf-radio"), el("span", "", text));
       if (prop(control.props, "Checked")?.value === "true") node.dataset.checked = "";
     } else if (INPUTS.has(kind)) {
       const hint = stringValue(prop(control.props, "PlaceholderText")?.value ?? "") ?? "";
       node.append(el("span", text ? "" : "wf-hint", text || hint));
-      if (kind === "ComboBox" || kind === "DateTimePicker" || kind === "NumericUpDown") node.append(el("i", "wf-arrow", "▾"));
+      if (kind !== "TextBox" && kind !== "RichTextBox" && kind !== "MaskedTextBox") node.append(el("i", "wf-arrow", "▾"));
     } else if (LISTS.has(kind) || kind === "PictureBox") {
       node.append(el("span", "wf-hint", control.name));
     } else if (kind === "ProgressBar") {
@@ -187,7 +337,8 @@ export function mountDesigner(host: HTMLElement, doc: Doc) {
     } else if (kind === "Button" || kind === "Label" || kind === "LinkLabel") {
       node.append(el("span", "", text));
     } else {
-      node.append(el("span", "wf-hint", `${control.name} (${kind})`)); // a control we do not know how to draw
+      node.classList.add("wf-other"); // a control we do not know how to draw
+      node.append(el("span", "wf-hint", `${control.name} (${kind})`));
     }
 
     const free = !dockOf(control) && kind !== "TabPage";
@@ -269,6 +420,7 @@ export function mountDesigner(host: HTMLElement, doc: Doc) {
   }
 
   function commit(edits: Edit[]) {
+    if (!edits.length) return;
     doc.apply(edits);
     void refresh();
   }
@@ -279,15 +431,15 @@ export function mountDesigner(host: HTMLElement, doc: Doc) {
     const isForm = selected === "" && !!form?.found;
     const any = !!control || isForm;
     who.textContent = control ? `${control.name} · ${control.kind}` : isForm ? t("Form") : t("Click a control to select it.");
-    const props = control ? control.props : (form?.props ?? []);
-    textInput.input.disabled = !any;
-    textInput.input.value = any ? (stringValue(prop(props, "Text")?.value ?? "") ?? "") : "";
+    const own = control ? control.props : (form?.props ?? []);
+    textField.input.disabled = !any;
+    textField.input.value = any ? (stringValue(prop(own, "Text")?.value ?? "") ?? "") : "";
     const rect = control ? rects.get(control.name) : null;
     const size = form ? formSize(form) : { w: 0, h: 0 };
-    const values = control && rect ? [rect.x, rect.y, rect.w, rect.h] : isForm ? [0, 0, size.w, size.h] : [0, 0, 0, 0];
-    const movable = !!control && !dockOf(control) && control.kind !== "TabPage";
+    const values = control && rect ? [rect.x, rect.y, rect.w, rect.h] : isForm ? [0, 0, size.w, size.h] : null;
+    const movable = !!control && !!rect && !dockOf(control) && control.kind !== "TabPage";
     nums.forEach((num, i) => {
-      num.input.value = any ? String(values[i]) : "";
+      num.input.value = values ? String(values[i]) : "";
       num.input.disabled = control ? !movable : !(isForm && i >= 2);
     });
     renderProps();
@@ -295,12 +447,42 @@ export function mountDesigner(host: HTMLElement, doc: Doc) {
 
   // --- The toolbox: click adds the control, dragging it onto the form puts it where you let go ---
 
-  tools.append(el("h4", "prop-head", t("Toolbox")));
-  for (const kind of TOOLBOX) {
-    const tool = el("button", "design-tool", kind) as HTMLButtonElement;
-    tool.type = "button";
-    tool.addEventListener("pointerdown", (event) => startTool(event, kind));
-    tools.append(tool);
+  const toolSearch = inputBox("", "search");
+  toolSearch.className = "design-search";
+  toolSearch.placeholder = t("Search the toolbox");
+  const toolList = el("div", "design-list");
+  tools.append(toolSearch, toolList);
+  toolSearch.addEventListener("input", renderTools);
+
+  function renderTools() {
+    toolList.replaceChildren();
+    const query = toolSearch.value.trim().toLowerCase();
+    for (const [group, kinds] of TOOLBOX) {
+      const match = kinds.filter((kind) => kind.toLowerCase().includes(query));
+      if (!match.length) continue;
+      const key = `tool:${group}`;
+      toolList.append(groupHead(t(group), key, renderTools));
+      if (folded.has(key) && !query) continue;
+      for (const kind of match) {
+        const tool = el("button", "design-tool", kind) as HTMLButtonElement;
+        tool.type = "button";
+        tool.addEventListener("pointerdown", (event) => startTool(event, kind));
+        toolList.append(tool);
+      }
+    }
+  }
+  renderTools();
+
+  /** The heading of a group in a side panel; a click folds or unfolds it. */
+  function groupHead(label: string, key: string, redraw: () => void): HTMLElement {
+    const head = el("button", "prop-head", label) as HTMLButtonElement;
+    head.type = "button";
+    head.toggleAttribute("data-folded", folded.has(key));
+    head.addEventListener("click", () => {
+      if (!folded.delete(key)) folded.add(key);
+      redraw();
+    });
+    return head;
   }
 
   function startTool(event: PointerEvent, kind: string) {
@@ -321,10 +503,12 @@ export function mountDesigner(host: HTMLElement, doc: Doc) {
       window.removeEventListener("pointerup", onUp);
       if (!ghost) return placeDefault(kind);
       ghost.remove();
-      const under = document.elementFromPoint(e.clientX, e.clientY)?.closest<HTMLElement>("[data-container]");
-      if (!under || !scroll.contains(under)) return; // let go outside the form: nothing happens
-      const frame = under.getBoundingClientRect();
-      place(kind, under.dataset.container!, e.clientX - frame.left, e.clientY - frame.top);
+      const under = document.elementFromPoint(e.clientX, e.clientY);
+      if (!under || !scroll.contains(under)) return; // let go outside the designer: nothing happens
+      const container = under.closest<HTMLElement>("[data-container]");
+      if (!container) return kind in COMPONENTS ? place(kind, "", 0, 0) : undefined;
+      const frame = container.getBoundingClientRect();
+      place(kind, container.dataset.container!, e.clientX - frame.left, e.clientY - frame.top);
     };
     window.addEventListener("pointermove", onMove);
     window.addEventListener("pointerup", onUp);
@@ -332,7 +516,9 @@ export function mountDesigner(host: HTMLElement, doc: Doc) {
 
   function place(kind: string, parent: string, x: number, y: number) {
     if (!form) return;
-    const added = addControl(form, kind, parent, Math.max(0, Math.round(x)), Math.max(0, Math.round(y)), doc.line);
+    // Menus and bars dock to the form's edge; they do not go inside a panel.
+    const into = STRIPS.has(kind) ? "" : parent;
+    const added = addControl(form, kind, into, Math.max(0, Math.round(x)), Math.max(0, Math.round(y)), doc.line);
     selected = added.name;
     commit(added.edits);
     host.focus({ preventScroll: true });
@@ -342,16 +528,23 @@ export function mountDesigner(host: HTMLElement, doc: Doc) {
   function placeDefault(kind: string) {
     if (!form) return;
     const control = selected ? byName(selected) : null;
-    const parent = control && CONTAINERS.has(control.kind) ? control.name : (control?.parent ?? "");
+    let parent = control?.parent ?? "";
+    if (control && CONTAINERS.has(control.kind)) parent = control.name;
+    if (control?.kind === "TabControl") parent = shownPage.get(control.name) ?? childrenOf(form, control.name)[0]?.name ?? "";
     const step = (childrenOf(form, ownerName(parent)).length % 8) * 14;
     place(kind, parent, 16 + step, 24 + step);
   }
 
   function remove(name: string) {
-    const control = byName(name);
-    if (!form || !control || control.parent === null) return;
+    if (!form || !byName(name)) return;
     selected = null;
     commit(removeControl(form, name, doc.line));
+  }
+
+  function rename(control: Control, next: string) {
+    if (!/^[A-Za-z_]\w*$/.test(next) || byName(next)) return renderProps(); // not a name, or taken: put the old one back
+    selected = next;
+    doc.rename(control.name, next);
   }
 
   // --- Events: a double click (or the menu) leads to the handler in the code ---
@@ -367,8 +560,8 @@ export function mountDesigner(host: HTMLElement, doc: Doc) {
 
   scroll.addEventListener("dblclick", (event) => {
     const target = event.target as HTMLElement;
-    const item = target.closest<HTMLElement>("[data-item]")?.dataset.item;
-    const name = item ?? target.closest<HTMLElement>(".wf")?.dataset.name;
+    if (target.closest(".wf-plus")) return;
+    const name = target.closest<HTMLElement>("[data-item]")?.dataset.item ?? target.closest<HTMLElement>("[data-name]")?.dataset.name;
     const control = name ? byName(name) : null;
     if (control) goHandler(control, defaultEvent(control.kind));
     else if (target.closest(".wf-window")) goHandler(null, defaultEvent(""));
@@ -387,12 +580,22 @@ export function mountDesigner(host: HTMLElement, doc: Doc) {
     select(name);
     if (!form) return;
     const control = name ? byName(name) : null;
-    const usual = defaultEvent(control?.kind ?? "");
+    const kind = control?.kind ?? "";
+    const usual = defaultEvent(kind);
     const entries: [string, () => void][] = [
       [t("Go to code: {0}", usual), () => goHandler(control, usual)],
       [t("Show in the designer code"), () => doc.showCode(control ? (control.block_line ?? control.last_line) : (form!.block_line ?? form!.last_line))],
     ];
-    if (control && control.parent !== null) entries.push([t("Delete"), () => remove(control.name)]);
+    if (control) {
+      if (kind === "TabControl") entries.push([t("Add a tab"), () => place("TabPage", control.name, 0, 0)]);
+      if (STRIP_ENTRY[kind]) entries.push([t("Add an entry"), () => place(STRIP_ENTRY[kind], control.name, 0, 0)]);
+      if (kind === "ToolStripMenuItem") entries.push([t("Add a sub-entry"), () => place("ToolStripMenuItem", control.name, 0, 0)]);
+      if (control.parent !== null && kind !== "TabPage") {
+        entries.push([t("Bring to front"), () => commit(reorder(form!, control, true, doc.line))]);
+        entries.push([t("Send to back"), () => commit(reorder(form!, control, false, doc.line))]);
+      }
+      entries.push([t("Delete"), () => remove(control.name)]);
+    }
     menu = el("div", "design-menu");
     for (const [label, run] of entries) {
       const item = el("button", "", label) as HTMLButtonElement;
@@ -407,70 +610,155 @@ export function mountDesigner(host: HTMLElement, doc: Doc) {
     Object.assign(menu.style, { left: `${event.clientX - frame.left}px`, top: `${event.clientY - frame.top}px` });
     host.append(menu);
   }
-  window.addEventListener("pointerdown", (event) => {
-    if (menu && !menu.contains(event.target as Node)) closeMenu();
-  }, true);
+  window.addEventListener(
+    "pointerdown",
+    (event) => {
+      if (menu && !menu.contains(event.target as Node)) closeMenu();
+    },
+    true,
+  );
 
-  // --- The property panel ---
+  // --- The property panel: the selected control's name, then its properties or its events ---
 
   function renderProps() {
+    const keptScroll = propList?.scrollTop ?? 0;
     props.replaceChildren();
+    propList = null;
     const control = selected ? byName(selected) : null;
     const isForm = selected === "" && !!form?.found;
     if (!form || (!control && !isForm)) {
       props.append(el("p", "design-note", t("Select a control to see its properties.")));
       return;
     }
+
+    const top = el("div", "prop-top");
+    const id = inputBox(control ? control.name : doc.name);
+    id.className = "prop-id";
+    id.disabled = !control;
+    id.title = t("Name – type a new one to rename");
+    id.addEventListener("change", () => control && rename(control, id.value.trim()));
+    top.append(id, el("span", "prop-kind", control ? control.kind : t("Form")));
+
+    const tabs = el("div", "prop-tabs");
+    for (const [key, label] of [["props", t("Properties")], ["events", t("Events")]] as const) {
+      const tab = el("button", "prop-tab", label) as HTMLButtonElement;
+      tab.type = "button";
+      tab.setAttribute("aria-pressed", String(panelTab === key));
+      tab.addEventListener("click", () => {
+        panelTab = key;
+        renderProps();
+      });
+      tabs.append(tab);
+    }
+    const search = inputBox(propFilter, "search");
+    search.className = "design-search";
+    search.placeholder = t("Filter");
+    const list = el("div", "design-list");
+    propList = list;
+    // Typing in the filter redraws only the list, so the field keeps the keyboard.
+    search.addEventListener("input", () => {
+      propFilter = search.value;
+      fillList(list, control);
+    });
+    props.append(top, tabs, search, list);
+    fillList(list, control);
+    list.scrollTop = keptScroll;
+  }
+
+  function fillList(list: HTMLElement, control: Control | null) {
+    if (!form) return;
+    list.replaceChildren();
     const kind = control ? control.kind : "";
+    const query = propFilter.trim().toLowerCase();
+    const matches = (name: string) => name.toLowerCase().includes(query);
+    const redraw = () => fillList(list, control);
+    /** Adds a group's heading; false when the group is folded and its rows should be skipped. */
+    const open = (group: string) => {
+      const key = `${panelTab}:${group}`;
+      list.append(groupHead(t(group), key, redraw));
+      return !folded.has(key) || !!query;
+    };
+
+    if (panelTab === "events") {
+      const hooked = control ? control.events : form.events;
+      const groups = eventsFor(kind);
+      const listed = new Set(groups.flatMap(([, names]) => names));
+      const extra = hooked.map((e) => e.name).filter((name) => !listed.has(name));
+      for (const [group, names] of [...groups, ["Other", extra] as [string, string[]]]) {
+        const shown = [...new Set(names)].filter(matches);
+        if (!shown.length || !open(group)) continue;
+        for (const name of shown) list.append(eventRow(control, name, prop(hooked, name)));
+      }
+      return;
+    }
+
     const own = control ? control.props : form.props;
     const set = (name: string, value: string | null) => {
       const edit = value === null ? removeProp(form!, control, name) : setProp(form!, control, name, value, doc.line);
       if (edit) commit([edit]);
     };
-
-    props.append(el("h4", "prop-head", t("Properties")));
     const specs = specsFor(kind);
-    for (const spec of specs) props.append(propRow(spec, prop(own, spec.name)?.value, (value) => set(spec.name, value)));
+    for (const group of CATEGORIES) {
+      const shown = specs.filter((spec) => spec.cat === group && matches(spec.name)).sort((a, b) => a.name.localeCompare(b.name));
+      if (!shown.length || !open(group)) continue;
+      for (const spec of shown) {
+        const written = prop(own, spec.name);
+        const line = propRow(spec, written?.value, (value) => set(spec.name, value));
+        line.toggleAttribute("data-set", !!written); // written in the file = not the default
+        // A value that runs over several lines is edited in the code.
+        if (written && written.line !== written.end) for (const input of line.querySelectorAll<HTMLInputElement>("input, select")) input.disabled = true;
+        list.append(line);
+      }
+    }
 
     // Whatever else the file sets is shown as it is written, and anything can be added by name.
-    props.append(el("h4", "prop-head", t("Other")));
     const known = new Set(specs.map((spec) => spec.name));
-    for (const other of own.filter((p) => !known.has(p.name) && !HIDDEN.has(p.name))) {
+    const others = own.filter((p) => !known.has(p.name) && !HIDDEN.has(p.name) && matches(p.name));
+    if (!open("Other")) return;
+    for (const other of others) {
       const input = inputBox(other.value);
-      input.disabled = other.line !== other.end; // a value over several lines is edited in the code
+      input.disabled = other.line !== other.end;
       input.addEventListener("change", () => set(other.name, input.value.trim() || null));
-      props.append(row(other.name, input));
+      const line = row(other.name, input);
+      line.dataset.set = "";
+      list.append(line);
     }
     const newName = inputBox("");
     const newValue = inputBox("");
     newName.placeholder = t("property");
     newValue.placeholder = t("value (C#)");
-    const add = () => {
+    newValue.addEventListener("change", () => {
       if (/^\w+$/.test(newName.value.trim()) && newValue.value.trim()) set(newName.value.trim(), newValue.value.trim());
-    };
-    newValue.addEventListener("change", add);
+    });
     const adder = el("div", "prop-row prop-add");
     adder.append(newName, newValue);
-    props.append(adder);
+    list.append(adder);
+  }
 
-    props.append(el("h4", "prop-head", t("Events")));
-    const hooked = control ? control.events : form.events;
-    for (const name of new Set([...eventsFor(kind, defaultEvent(kind)), ...hooked.map((e) => e.name)])) {
-      const handler = prop(hooked, name)?.value;
-      const go = el("button", handler ? "prop-event prop-event-on" : "prop-event", handler ?? "+") as HTMLButtonElement;
-      go.type = "button";
-      go.title = handler ? t("Go to the handler in the code") : t("Create a handler and go to it");
-      go.addEventListener("click", () => goHandler(control, name));
-      props.append(row(name, go));
+  /** One event: its handler (a click goes there) or "+" to create one; "×" unhooks it. */
+  function eventRow(control: Control | null, name: string, hooked: ReturnType<typeof prop>): HTMLElement {
+    const go = el("button", hooked ? "prop-event prop-event-on" : "prop-event", hooked?.value ?? "+") as HTMLButtonElement;
+    go.type = "button";
+    go.title = hooked ? t("Go to the handler in the code") : t("Create a handler and go to it");
+    go.addEventListener("click", () => goHandler(control, name));
+    const line = row(name, go);
+    if (hooked) {
+      line.dataset.set = "";
+      const off = el("button", "prop-off", "×") as HTMLButtonElement;
+      off.type = "button";
+      off.title = t("Unhook the handler (its code stays)");
+      off.addEventListener("click", () => commit([{ line: hooked.line, text: "", insert: false, removeTo: hooked.end }]));
+      line.lastElementChild!.append(off);
     }
+    return line;
   }
 
   /** One line of the panel: the editor that fits the property. `set(null)` removes the line. */
   function propRow(spec: Spec, value: string | undefined, set: (value: string | null) => void): HTMLElement {
     if (spec.editor === "bool") {
-      const box = checkbox((value ?? spec.def) === "true");
-      box.addEventListener("change", () => set(String(box.checked)));
-      return row(spec.name, box);
+      const check = checkbox((value ?? spec.def) === "true");
+      check.addEventListener("change", () => set(String(check.checked)));
+      return row(spec.name, check, el("span", "prop-bool", check.checked ? "True" : "False"));
     }
     if (spec.editor === "number") {
       const input = inputBox(value ? String(numbers(value)[0] ?? "") : "", "number");
@@ -483,28 +771,49 @@ export function mountDesigner(host: HTMLElement, doc: Doc) {
       input.addEventListener("change", () => set(input.value ? csString(input.value) : null));
       return row(spec.name, input);
     }
+    if (spec.editor === "raw") {
+      const input = inputBox(value ?? "");
+      input.placeholder = spec.def ?? "";
+      input.addEventListener("change", () => set(input.value.trim() || null));
+      return row(spec.name, input);
+    }
+    if (spec.editor === "pair" || spec.editor === "padding") {
+      const shown = shownNumbers(spec, value);
+      const input = inputBox(value ? shown : "");
+      input.placeholder = shown;
+      input.addEventListener("change", () => {
+        const typed = input.value.trim();
+        const written = spec.editor === "pair" ? pairExpr(form!, spec, typed) : paddingExpr(form!, typed);
+        if (written) set(written);
+        else if (!typed) set(null);
+        else input.value = value ? shown : ""; // not numbers we understand: put the old value back
+      });
+      return row(spec.name, input);
+    }
     if (spec.editor === "enum") {
       const select = document.createElement("select");
       const current = value ? enumOption(value) : spec.def;
-      for (const option of spec.options ?? []) select.append(new Option(option, option, false, option === current));
+      const options = spec.options ?? [];
+      // A value we do not list (written by hand) still has to show up.
+      for (const option of current && !options.includes(current) ? [current, ...options] : options) select.append(new Option(option, option, false, option === current));
       select.addEventListener("change", () => set(enumExpr(form!, spec, select.value)));
       return row(spec.name, select);
     }
     if (spec.editor === "color") {
       const picker = inputBox(hex(cssColor(value)) ?? (spec.name === "ForeColor" ? "#000000" : "#f0f0f0"), "color");
-      const raw = inputBox(value ?? "");
-      raw.placeholder = "Color.Red";
+      const written = inputBox(value ?? "");
+      written.placeholder = "Color.Red";
       picker.addEventListener("change", () => set(colorExpr(form!, picker.value)));
-      raw.addEventListener("change", () => set(raw.value.trim() || null));
-      return row(spec.name, picker, raw);
+      written.addEventListener("change", () => set(written.value.trim() || null));
+      return row(spec.name, picker, written);
     }
     if (spec.editor === "font") {
       const font = parseFont(value);
       const family = inputBox(font.family);
-      family.className = "prop-wide";
       const size = inputBox(String(font.size), "number");
       const bold = checkbox(font.bold);
       const italic = checkbox(font.italic);
+      family.className = "prop-wide";
       size.className = "prop-small";
       const write = () => set(fontExpr(form!, { family: family.value.trim() || "Segoe UI", size: Number(size.value) || 9, bold: bold.checked, italic: italic.checked }));
       for (const input of [family, size, bold, italic]) input.addEventListener("change", write);
@@ -513,13 +822,13 @@ export function mountDesigner(host: HTMLElement, doc: Doc) {
     // Anchor: the sides the control keeps its distance to when the form is resized.
     const sides = parseAnchor(value);
     const boxes = SIDES.map((side) => checkbox(sides.includes(side)));
-    for (const box of boxes) box.addEventListener("change", () => set(anchorExpr(form!, SIDES.filter((_, i) => boxes[i].checked))));
-    return row(spec.name, ...boxes.map((box, i) => tagged(SIDES[i][0], box, SIDES[i])));
+    for (const check of boxes) check.addEventListener("change", () => set(anchorExpr(form!, SIDES.filter((_, i) => boxes[i].checked))));
+    return row(spec.name, ...boxes.map((check, i) => tagged(SIDES[i][0], check, SIDES[i])));
   }
 
-  textInput.input.addEventListener("change", () => {
+  textField.input.addEventListener("change", () => {
     if (!form || selected === null) return;
-    commit([setProp(form, selected ? byName(selected) : null, "Text", csString(textInput.input.value), doc.line)]);
+    commit([setProp(form, selected ? byName(selected) : null, "Text", csString(textField.input.value), doc.line)]);
   });
   nums.forEach((num) =>
     num.input.addEventListener("change", () => {
@@ -531,7 +840,7 @@ export function mountDesigner(host: HTMLElement, doc: Doc) {
     }),
   );
 
-  // Arrow keys nudge the selected control by one point (ten with Shift).
+  // Arrow keys nudge the selected control by one point (ten with Shift); Delete removes it.
   host.addEventListener("keydown", (event) => {
     const step: Record<string, [number, number]> = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1] };
     const move = step[event.key];
@@ -541,9 +850,9 @@ export function mountDesigner(host: HTMLElement, doc: Doc) {
       event.preventDefault();
       return remove(control.name);
     }
-    if (!move || !control || !form || event.target !== host || dockOf(control)) return;
+    const rect = control ? rects.get(control.name) : null;
+    if (!move || !control || !rect || !form || event.target !== host || dockOf(control) || ITEM_KINDS.has(control.kind)) return;
     event.preventDefault();
-    const rect = rects.get(control.name)!;
     const by = event.shiftKey ? 10 : 1;
     commit([setProp(form, control, "Location", pointExpr(form, rect.x + move[0] * by, rect.y + move[1] * by), doc.line)]);
   });
@@ -571,6 +880,7 @@ function inputBox(value: string, type = "text"): HTMLInputElement {
   const input = document.createElement("input");
   input.type = type;
   input.value = value;
+  input.spellcheck = false;
   return input;
 }
 
@@ -581,10 +891,10 @@ function checkbox(checked: boolean): HTMLInputElement {
 }
 
 /** A checkbox with a one-letter label (B, I, or a side of the anchor). */
-function tagged(letter: string, box: HTMLInputElement, title = ""): HTMLElement {
+function tagged(letter: string, check: HTMLInputElement, title = ""): HTMLElement {
   const wrap = el("label", "prop-tag");
   wrap.title = title;
-  wrap.append(box, el("span", "", letter));
+  wrap.append(check, el("span", "", letter));
   return wrap;
 }
 

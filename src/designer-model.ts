@@ -19,6 +19,8 @@ export type Control = {
   field_line: number | null;
   /** The line of its `Controls.Add`: a smaller one was added earlier and lies on top. */
   z: number;
+  /** Where its `Items.AddRange(...)` statement is: [first line, last line]. */
+  items_line: [number, number] | null;
 };
 export type Form = {
   props: Prop[];
@@ -33,6 +35,8 @@ export type Form = {
   create_after: number;
   field_after: number;
   end_line: number;
+  body_line: number;
+  has_components: boolean;
 };
 export type Rect = { x: number; y: number; w: number; h: number };
 
@@ -82,7 +86,11 @@ const DEFAULT_SIZE: Record<string, [number, number]> = {
   Button: [94, 29], TextBox: [125, 27], ComboBox: [151, 28], CheckBox: [101, 24], RadioButton: [117, 24],
   Label: [50, 20], Panel: [250, 125], GroupBox: [250, 125], ListBox: [150, 104], DataGridView: [300, 188],
   PictureBox: [125, 62], ProgressBar: [125, 29], TabControl: [250, 125], NumericUpDown: [150, 27],
-  DateTimePicker: [250, 27], TreeView: [151, 121], ListView: [151, 121], RichTextBox: [125, 120],
+  DateTimePicker: [250, 27], TreeView: [151, 121], ListView: [151, 121], RichTextBox: [125, 120], LinkLabel: [75, 20],
+  CheckedListBox: [150, 114], MaskedTextBox: [125, 27], DomainUpDown: [150, 27], MonthCalendar: [262, 208],
+  TrackBar: [130, 56], HScrollBar: [100, 26], VScrollBar: [26, 100], FlowLayoutPanel: [250, 125],
+  TableLayoutPanel: [250, 125], SplitContainer: [250, 125], Splitter: [4, 125], PropertyGrid: [163, 163],
+  MenuStrip: [800, 28], ToolStrip: [800, 27], StatusStrip: [800, 26], TabPage: [242, 92],
 };
 
 /** Controls that stick to an edge of the form even without a `Dock` line. */
@@ -162,7 +170,8 @@ export const sizeExpr = (form: Form, w: number, h: number) => `new ${form.qualif
 
 /**
  * One change to the text: replace a line, add new text after it (`insert`; the text may be
- * several lines), or delete the lines from `line` to `removeTo`.
+ * several lines), or – with `removeTo` – delete the lines from `line` to `removeTo`
+ * (and put `text` in their place when it is not empty).
  */
 export type Edit = { line: number; text: string; insert: boolean; removeTo?: number };
 
@@ -192,6 +201,22 @@ export function removeProp(form: Form, control: Control | null, name: string): E
 
 // --- Adding and deleting controls ---
 
+/** Entries of menus, tool bars and status bars: they live in `Items`, not in `Controls`. */
+export const ITEM_KINDS = new Set(["ToolStripMenuItem", "ToolStripStatusLabel", "ToolStripButton", "ToolStripLabel", "ToolStripSeparator", "ToolStripTextBox", "ToolStripComboBox", "ToolStripDropDownButton", "ToolStripSplitButton", "ToolStripProgressBar"]);
+
+/**
+ * Things without a place on the form (they sit in the tray below it). `true` = created with
+ * `components`, the way Visual Studio does it for these.
+ */
+export const COMPONENTS: Record<string, boolean> = {
+  Timer: true, ToolTip: true, ErrorProvider: true, ImageList: true, NotifyIcon: true, ContextMenuStrip: true, BindingSource: true, HelpProvider: false,
+  ColorDialog: false, FontDialog: false, OpenFileDialog: false, SaveFileDialog: false, FolderBrowserDialog: false,
+  PrintDialog: false, PrintDocument: false, PrintPreviewDialog: false, PageSetupDialog: false, FileSystemWatcher: false,
+};
+
+/** Classes that need their full name: `Timer` alone could also be System.Threading.Timer. */
+const FULL_NAME: Record<string, string> = { Timer: "System.Windows.Forms.Timer", PrintDocument: "System.Drawing.Printing.PrintDocument", FileSystemWatcher: "System.IO.FileSystemWatcher" };
+
 /** What a fresh control gets besides its place: the lines Visual Studio would write too. */
 const NEW_PROPS: Record<string, Record<string, string>> = {
   Button: { Text: "$name", UseVisualStyleBackColor: "true" },
@@ -202,8 +227,20 @@ const NEW_PROPS: Record<string, Record<string, string>> = {
   GroupBox: { Text: "$name", TabStop: "false" },
   ComboBox: { FormattingEnabled: "true" },
   ListBox: { FormattingEnabled: "true" },
+  CheckedListBox: { FormattingEnabled: "true" },
   PictureBox: { TabStop: "false" },
+  TabPage: { Text: "$name", UseVisualStyleBackColor: "true" },
+  MenuStrip: { Text: "$name" },
+  ToolStrip: { Text: "$name" },
+  StatusStrip: { Text: "$name" },
+  ToolStripMenuItem: { Text: "$name" },
+  ToolStripStatusLabel: { Text: "$name" },
+  ToolStripButton: { Text: "$name" },
+  ToolStripLabel: { Text: "$name" },
 };
+
+/** Controls that stick to an edge by themselves: they get no `Location` of their own. */
+const SELF_PLACED = new Set(["MenuStrip", "ToolStrip", "StatusStrip", "TabPage"]);
 
 /** The first free name of the kind: button1, button2… (like Visual Studio names them). */
 export function newName(form: Form, kind: string): string {
@@ -233,61 +270,86 @@ function aboveComments(line: number, lineAt: (line: number) => string): number {
   return line;
 }
 
+/** The menu, tool bar or menu entry that lists `name` among its entries. */
+export const itemOwner = (form: Form, name: string): Control | undefined => form.controls.find((c) => c.items.includes(name));
+
+/** What sits in the tray below the form: components and dialogs, not entries of menus. */
+export function trayOf(form: Form): Control[] {
+  return form.controls.filter((c) => c.parent === null && !ITEM_KINDS.has(c.kind) && !itemOwner(form, c.name));
+}
+
 /**
- * The edits that put a new control of `kind` at (x, y) inside `parent` ("" = the form):
+ * The edits that add a new `kind`. A control goes to (x, y) inside `parent` ("" = the form):
  * the line that creates it, its block of properties, the `Controls.Add` and the field.
+ * An entry of a menu goes into `parent`'s entries; a component (a timer, a dialog) is only
+ * created and declared.
  */
 export function addControl(form: Form, kind: string, parent: string, x: number, y: number, lineAt: (line: number) => string): { name: string; edits: Edit[] } {
   const name = newName(form, kind);
   const self = form.uses_this ? "this." : "";
-  const type = `${form.qualified ? "System.Windows.Forms." : ""}${kind}`;
+  const type = FULL_NAME[kind] ?? `${form.qualified ? "System.Windows.Forms." : ""}${kind}`;
   const indent = `${indentOf(lineAt(form.end_line))}    `;
-  const size = DEFAULT_SIZE[kind] ?? [100, 30];
-  const tabs = form.controls.map((c) => numbers(prop(c.props, "TabIndex")?.value ?? "")[0] ?? -1);
+  const isItem = ITEM_KINDS.has(kind);
+  const isComponent = kind in COMPONENTS;
+  const edits: Edit[] = [];
 
-  const props: Record<string, string> = {
-    Location: pointExpr(form, x, y),
-    Name: `"${name}"`,
-    Size: sizeExpr(form, size[0], size[1]),
-    TabIndex: String(Math.max(-1, ...tabs) + 1),
-  };
+  // The line that creates it (and `components` first, when a timer needs it and it is not there yet).
+  if (COMPONENTS[kind] && !form.has_components) {
+    edits.push({ line: form.body_line, text: `${indent}${self}components = new System.ComponentModel.Container();`, insert: true });
+  }
+  edits.push({ line: form.create_after, text: `${indent}${self}${name} = new ${type}(${COMPONENTS[kind] ? `${self}components` : ""});`, insert: true });
+
+  // Its block of properties. The form's own block comes last in the file; new blocks go right above its heading.
+  const props: Record<string, string> = {};
+  if (!isComponent) props.Name = `"${name}"`;
+  if (!isComponent && !isItem) {
+    const size = DEFAULT_SIZE[kind] ?? [100, 30];
+    const tabs = form.controls.map((c) => numbers(prop(c.props, "TabIndex")?.value ?? "")[0] ?? -1);
+    if (!SELF_PLACED.has(kind)) props.Location = pointExpr(form, x, y);
+    props.Size = sizeExpr(form, size[0], size[1]);
+    props.TabIndex = String(Math.max(-1, ...tabs) + 1);
+  }
   for (const [key, value] of Object.entries(NEW_PROPS[kind] ?? {})) props[key] = value === "$name" ? `"${name}"` : value;
-  const block = ["// ", `// ${name}`, "// ", ...Object.keys(props).sort().map((key) => `${self}${name}.${key} = ${props[key]};`)];
+  const formBlock = form.block_line ?? form.end_line;
+  if (Object.keys(props).length) {
+    const block = ["// ", `// ${name}`, "// ", ...Object.keys(props).sort().map((key) => `${self}${name}.${key} = ${props[key]};`)];
+    edits.push({ line: aboveComments(formBlock, lineAt) - 1, text: block.map((line) => indent + line).join("\n"), insert: true });
+  }
 
   // A pane of a split container is written "split1.Panel1": the control behind it is "split1".
   const owner = parent ? form.controls.find((c) => c.name === ownerName(parent)) : null;
-  const direct = owner?.name === parent;
-  // The form's own block comes last in the file; new blocks go right above its heading.
-  const formBlock = form.block_line ?? form.end_line;
-  const blockAt = aboveComments(formBlock, lineAt) - 1;
-  // A new control lies on top of the others, so its `Controls.Add` comes first.
-  const addBefore = owner ? ((direct ? owner.add_line : null) ?? owner.block_line ?? owner.last_line + 1) : (form.add_line ?? formBlock);
-  const field = indentOf(lineAt(form.field_after));
+  if (isItem && owner) {
+    // After the owner's last line, so it also comes after an `Items.AddRange` that is already there.
+    const list = STRIP_HEIGHT[owner.kind] || owner.kind === "ContextMenuStrip" ? "Items" : "DropDownItems";
+    edits.push({ line: owner.last_line, text: `${indent}${self}${owner.name}.${list}.Add(${self}${name});`, insert: true });
+  } else if (!isComponent && !isItem) {
+    // A new control lies on top of the others, so its `Controls.Add` comes first.
+    const direct = owner?.name === parent;
+    const addBefore = owner ? ((direct ? owner.add_line : null) ?? owner.block_line ?? owner.last_line + 1) : (form.add_line ?? formBlock);
+    edits.push({ line: addBefore - 1, text: `${indent}${self}${owner ? `${parent}.` : ""}Controls.Add(${self}${name});`, insert: true });
+  }
 
-  return {
-    name,
-    edits: merged([
-      { line: form.create_after, text: `${indent}${self}${name} = new ${type}();`, insert: true },
-      { line: blockAt, text: block.map((line) => indent + line).join("\n"), insert: true },
-      { line: addBefore - 1, text: `${indent}${self}${owner ? `${parent}.` : ""}Controls.Add(${self}${name});`, insert: true },
-      { line: form.field_after, text: `${field}private ${type} ${name};`, insert: true },
-    ]),
-  };
+  edits.push({ line: form.field_after, text: `${indentOf(lineAt(form.field_after))}private ${type} ${name};`, insert: true });
+  return { name, edits: merged(edits) };
 }
 
-/** The control and everything placed inside it, however deep. */
+/** The control and everything placed inside it (or listed among its entries), however deep. */
 export function withDescendants(form: Form, name: string): Control[] {
   const first = form.controls.find((c) => c.name === name);
   if (!first) return [];
   const out = [first];
   for (const child of childrenOf(form, name)) out.push(...withDescendants(form, child.name));
+  for (const item of first.items) out.push(...withDescendants(form, item));
   return out;
 }
 
 /** The edits that delete a control with all that is inside it: every line that mentions them. */
 export function removeControl(form: Form, name: string, lineAt: (line: number) => string): Edit[] {
+  const gone = withDescendants(form, name);
+  const names = new Set(gone.map((c) => c.name));
   const ranges: [number, number][] = [];
-  for (const control of withDescendants(form, name)) {
+  const edits: Edit[] = [];
+  for (const control of gone) {
     ranges.push(...control.lines);
     if (control.field_line !== null) ranges.push([control.field_line, control.field_line]);
     // Its "// name" heading: the comment lines right above the block, if they are about it.
@@ -297,6 +359,24 @@ export function removeControl(form: Form, name: string, lineAt: (line: number) =
       if (heading.includes(`// ${control.name}`)) ranges.push([top, control.block_line - 1]);
     }
   }
+  // Lines elsewhere that point at something deleted (`MainMenuStrip = menuStrip1;`) go as well.
+  const pointsAtGone = (p: Prop) => names.has(p.value.replace(/^this\./, ""));
+  const others = form.controls.filter((c) => !names.has(c.name));
+  for (const p of [...form.props, ...others.flatMap((c) => c.props)]) if (pointsAtGone(p)) ranges.push([p.line, p.end]);
+  // An entry listed in its owner's `Items.AddRange(new ToolStripItem[] { a, b })` is taken out of the list.
+  for (const owner of others) {
+    if (!owner.items_line || !owner.items.some((item) => names.has(item))) continue;
+    const [from, to] = owner.items_line;
+    const keep = owner.items.filter((item) => !names.has(item));
+    if (!keep.length) {
+      ranges.push([from, to]);
+      continue;
+    }
+    const lines = Array.from({ length: to - from + 1 }, (_, i) => lineAt(from + i));
+    const whole = lines.map((line, i) => (i ? line.trim() : line)).join(" ");
+    const self = form.uses_this ? "this." : "";
+    edits.push({ line: from, text: whole.replace(/\{[^{}]*\}/, `{ ${keep.map((item) => self + item).join(", ")} }`), insert: false, removeTo: to });
+  }
   ranges.sort((a, b) => a[0] - b[0]);
   const joined: [number, number][] = [];
   for (const range of ranges) {
@@ -304,16 +384,50 @@ export function removeControl(form: Form, name: string, lineAt: (line: number) =
     if (last && range[0] <= last[1] + 1) last[1] = Math.max(last[1], range[1]);
     else joined.push([...range]);
   }
-  return joined.map(([from, to]) => ({ line: from, text: "", insert: false, removeTo: to }));
+  return [...edits, ...joined.map(([from, to]) => ({ line: from, text: "", insert: false, removeTo: to }))];
+}
+
+/**
+ * Brings a control in front of the others in its container, or sends it behind them: its
+ * `Controls.Add` line moves before the first (or after the last) one of its siblings.
+ */
+export function reorder(form: Form, control: Control, front: boolean, lineAt: (line: number) => string): Edit[] {
+  if (control.parent === null) return [];
+  const siblings = form.controls.filter((c) => c.parent === control.parent && c !== control && c.z > 0);
+  if (!siblings.length || !control.z) return [];
+  const target = front ? Math.min(...siblings.map((c) => c.z)) - 1 : Math.max(...siblings.map((c) => c.z));
+  if (front ? control.z < target + 1 : control.z > target) return [];
+  return [
+    { line: control.z, text: "", insert: false, removeTo: control.z },
+    { line: target, text: lineAt(control.z), insert: true },
+  ];
+}
+
+/**
+ * Renames a control everywhere in a text (the designer file or the form's code): the variable,
+ * its handlers (`button1_Click` → `okButton_Click`) and its `Name = "button1"` line.
+ */
+export function renamed(text: string, from: string, to: string): string {
+  return text
+    .replace(new RegExp(`\\b${from}(?=_[A-Z]\\w*\\b)`, "g"), to)
+    .replace(new RegExp(`(\\.Name\\s*=\\s*")${from}(")`, "g"), `$1${to}$2`)
+    .replace(new RegExp(`(?<![\\w"])${from}(?![\\w"])`, "g"), to);
 }
 
 // --- Events ---
 
 /** The parameter type of an event's handler; everything not listed takes plain EventArgs. */
 const EVENT_ARGS: Record<string, string> = {
-  KeyDown: "KeyEventArgs", KeyUp: "KeyEventArgs", KeyPress: "KeyPressEventArgs",
-  MouseClick: "MouseEventArgs", MouseDoubleClick: "MouseEventArgs", MouseDown: "MouseEventArgs", MouseUp: "MouseEventArgs", MouseMove: "MouseEventArgs",
-  FormClosing: "FormClosingEventArgs", FormClosed: "FormClosedEventArgs", Paint: "PaintEventArgs",
+  KeyDown: "KeyEventArgs", KeyUp: "KeyEventArgs", KeyPress: "KeyPressEventArgs", PreviewKeyDown: "PreviewKeyDownEventArgs",
+  MouseClick: "MouseEventArgs", MouseDoubleClick: "MouseEventArgs", MouseDown: "MouseEventArgs", MouseUp: "MouseEventArgs", MouseMove: "MouseEventArgs", MouseWheel: "MouseEventArgs",
+  FormClosing: "FormClosingEventArgs", FormClosed: "FormClosedEventArgs", Paint: "PaintEventArgs", Layout: "LayoutEventArgs",
+  DragDrop: "DragEventArgs", DragEnter: "DragEventArgs", DragOver: "DragEventArgs",
+  Validating: "System.ComponentModel.CancelEventArgs", FileOk: "System.ComponentModel.CancelEventArgs",
+  LinkClicked: "LinkLabelLinkClickedEventArgs", CellContentClick: "DataGridViewCellEventArgs", CellClick: "DataGridViewCellEventArgs",
+  CellDoubleClick: "DataGridViewCellEventArgs", CellValueChanged: "DataGridViewCellEventArgs", ItemCheck: "ItemCheckEventArgs",
+  AfterSelect: "TreeViewEventArgs", NodeMouseDoubleClick: "TreeNodeMouseClickEventArgs", DateChanged: "DateRangeEventArgs", DateSelected: "DateRangeEventArgs",
+  SplitterMoved: "SplitterEventArgs", Scroll: "ScrollEventArgs", ItemClicked: "ToolStripItemClickedEventArgs", Selecting: "TabControlCancelEventArgs",
+  ColumnClick: "ColumnClickEventArgs", ItemSelectionChanged: "ListViewItemSelectionChangedEventArgs",
 };
 export const eventArgs = (event: string) => EVENT_ARGS[event] ?? "EventArgs";
 
@@ -322,7 +436,12 @@ export function defaultEvent(kind: string): string {
   const special: Record<string, string> = {
     "": "Load", TextBox: "TextChanged", RichTextBox: "TextChanged", MaskedTextBox: "TextChanged",
     CheckBox: "CheckedChanged", RadioButton: "CheckedChanged", ComboBox: "SelectedIndexChanged", ListBox: "SelectedIndexChanged",
-    NumericUpDown: "ValueChanged", DateTimePicker: "ValueChanged", DataGridView: "CellContentClick", LinkLabel: "LinkClicked", GroupBox: "Enter", Panel: "Paint",
+    CheckedListBox: "SelectedIndexChanged", ListView: "SelectedIndexChanged", TabControl: "SelectedIndexChanged", DomainUpDown: "SelectedItemChanged",
+    NumericUpDown: "ValueChanged", DateTimePicker: "ValueChanged", TrackBar: "ValueChanged", HScrollBar: "ValueChanged", VScrollBar: "ValueChanged",
+    DataGridView: "CellContentClick", LinkLabel: "LinkClicked", GroupBox: "Enter", Panel: "Paint", TreeView: "AfterSelect",
+    MonthCalendar: "DateChanged", Timer: "Tick", OpenFileDialog: "FileOk", SaveFileDialog: "FileOk", NotifyIcon: "MouseDoubleClick",
+    MenuStrip: "ItemClicked", ToolStrip: "ItemClicked", StatusStrip: "ItemClicked", ContextMenuStrip: "Opening", SplitContainer: "SplitterMoved",
+    ColorDialog: "HelpRequest", FontDialog: "Apply", FolderBrowserDialog: "HelpRequest", ErrorProvider: "RightToLeftChanged", PictureBox: "Click",
   };
   return special[kind] ?? "Click";
 }

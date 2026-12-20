@@ -4,7 +4,8 @@
 import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
 import { mountDesigner } from "./designer";
-import { findHandler, handlerMethod } from "./designer-model";
+import { findHandler, handlerMethod, renamed } from "./designer-model";
+import { splitter } from "./splitter";
 import { appEl } from "./dom";
 import { t } from "./i18n";
 import { active } from "./state";
@@ -43,6 +44,8 @@ export function setEditorOn(on: boolean) {
 
 const isOpen = () => !view.hidden;
 const isDirty = (file: OpenFile) => file.model.getAlternativeVersionId() !== file.savedVersion;
+/** True when some file of the shown project has edits that are not on disk yet. */
+const anyDirty = () => [...files.values()].some((file) => file.root === root && isDirty(file));
 
 // --- The form designer: a WinForms *.Designer.cs can be shown as a picture of the form ---
 
@@ -71,12 +74,16 @@ function showDesign(on: boolean) {
       showDesign(false);
       reveal(line);
     },
+    rename: (from, to) => void renameControl(file, from, to),
     apply(edits) {
       // All edits are given against the text as it is now; the editor applies them in one go.
       const ops = edits.map((edit) => {
         const row = edit.line + 1;
         const end = model.getLineMaxColumn(row);
-        if (edit.removeTo !== undefined) return { range: new Range(row, 1, edit.removeTo + 2, 1), text: "" }; // whole lines
+        if (edit.removeTo !== undefined) {
+          // Delete whole lines, or put other text in their place.
+          return edit.text ? { range: new Range(row, 1, edit.removeTo + 1, model.getLineMaxColumn(edit.removeTo + 1)), text: edit.text } : { range: new Range(row, 1, edit.removeTo + 2, 1), text: "" };
+        }
         return edit.insert ? { range: new Range(row, end, row, end), text: `\n${edit.text}` } : { range: new Range(row, 1, row, end), text: edit.text };
       });
       model.pushStackElement();
@@ -114,10 +121,28 @@ async function openHandler(path: string, handler: string, args: string) {
   reveal(body, file.model.getLineMaxColumn(body + 1));
 }
 
+/** Renames a control in the designer file and in the form's code (its handlers are renamed too). */
+async function renameControl(file: OpenFile, from: string, to: string) {
+  const rewrite = (model: Model) => {
+    const next = renamed(model.getValue(), from, to);
+    if (next === model.getValue()) return;
+    model.pushStackElement();
+    model.pushEditOperations([], [{ range: model.getFullModelRange(), text: next }], () => null);
+    model.pushStackElement();
+  };
+  rewrite(file.model);
+  try {
+    rewrite((await load(file.path.replace(/\.designer\.cs$/i, ".cs"))).model);
+  } catch {
+    // The form has no code file next to it: only the designer file is changed.
+  }
+  renderHead();
+}
+
 function showNote(text: string) {
   designBtn.hidden = true;
   nameEl.textContent = text;
-  saveBtn.disabled = true;
+  saveBtn.disabled = !anyDirty();
   nameEl.removeAttribute("data-dirty");
 }
 
@@ -126,7 +151,8 @@ function renderHead() {
   if (!current) return showNote(t("Pick a file on the left."));
   nameEl.textContent = current.path;
   nameEl.toggleAttribute("data-dirty", isDirty(current));
-  saveBtn.disabled = !isDirty(current);
+  // Save writes every edited file of the project (the designer also edits the form's code file).
+  saveBtn.disabled = !anyDirty();
 }
 
 /** Loads the editor on first use (it is a few MB, so the chat does not wait for it at start). */
@@ -145,23 +171,30 @@ async function ensureEditor() {
   matchMedia("(prefers-color-scheme: dark)").addEventListener("change", () => lib?.applyEditorTheme());
 }
 
-async function openFile(path: string) {
+/** Reads a file of the shown project into the editor's memory, without showing it. */
+async function load(path: string): Promise<OpenFile> {
   const key = `${root}|${path}`;
   let file = files.get(key);
+  await ensureEditor();
+  const text = await invoke<string>("read_text_file", { root, path });
+  if (!file) {
+    // The address tells Monaco the language (by the file's extension).
+    const uri = lib!.monaco.Uri.file(`${root}/${path}`);
+    const model = lib!.monaco.editor.getModel(uri) ?? lib!.monaco.editor.createModel(text, undefined, uri);
+    file = { root, path, model, savedVersion: model.getAlternativeVersionId() };
+    files.set(key, file);
+  } else if (!isDirty(file) && file.model.getValue() !== text) {
+    // The agent (or another program) changed the file meanwhile and we have no edits of our own.
+    file.model.setValue(text);
+    file.savedVersion = file.model.getAlternativeVersionId();
+  }
+  return file;
+}
+
+async function openFile(path: string) {
+  let file: OpenFile;
   try {
-    await ensureEditor();
-    const text = await invoke<string>("read_text_file", { root, path });
-    if (!file) {
-      // The address tells Monaco the language (by the file's extension).
-      const uri = lib!.monaco.Uri.file(`${root}/${path}`);
-      const model = lib!.monaco.editor.getModel(uri) ?? lib!.monaco.editor.createModel(text, undefined, uri);
-      file = { root, path, model, savedVersion: model.getAlternativeVersionId() };
-      files.set(key, file);
-    } else if (!isDirty(file) && file.model.getValue() !== text) {
-      // The agent (or another program) changed the file meanwhile and we have no edits of our own.
-      file.model.setValue(text);
-      file.savedVersion = file.model.getAlternativeVersionId();
-    }
+    file = await load(path);
   } catch (error) {
     current = null;
     editor?.setModel(null);
@@ -187,9 +220,8 @@ async function saveFile(file: OpenFile) {
 }
 
 async function save() {
-  if (!current) return;
   try {
-    await saveFile(current);
+    for (const file of files.values()) if (file.root === root) await saveFile(file);
     renderHead();
   } catch (error) {
     showNote(t(String(error)));
@@ -261,6 +293,8 @@ void listen<{ root: string; code: number | null }>("run-exit", ({ payload }) => 
   if (payload.root === root) renderRun();
 });
 runBtn.addEventListener("click", () => void runProject());
+splitter(document.querySelector<HTMLElement>("#run-edge")!, runOut, "agentnook.run.height", { edge: "top", min: 60, max: 600, initial: 150 });
+splitter(document.querySelector<HTMLElement>("#tree-edge")!, tree, "agentnook.tree.width", { edge: "right", min: 110, max: 520, initial: 190 });
 document.querySelector("#run-close")!.addEventListener("click", () => (runOut.hidden = true));
 
 /** Fills `list` with the contents of one folder. Folders open on a click and load only then. */

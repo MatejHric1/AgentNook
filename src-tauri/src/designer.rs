@@ -46,6 +46,8 @@ pub struct Control {
     pub field_line: Option<usize>,
     /// Its turn among the `Controls.Add` calls: the one added first lies on top of the others.
     pub z: usize,
+    /// Where its `Items.AddRange(...)` statement is (first and last line), to rewrite the list.
+    pub items_line: Option<(usize, usize)>,
 }
 
 #[derive(Serialize, Debug, PartialEq, Default)]
@@ -71,6 +73,10 @@ pub struct Form {
     pub field_after: usize,
     /// The closing brace of `InitializeComponent`.
     pub end_line: usize,
+    /// The opening brace of `InitializeComponent`.
+    pub body_line: usize,
+    /// True when the method creates `components` (timers and tool tips are created with it).
+    pub has_components: bool,
 }
 
 /// `button1_Click` out of `button1_Click`, `this.button1_Click` or
@@ -127,11 +133,16 @@ fn arguments(text: &str) -> Option<&str> {
     (close > open).then(|| text[open + 1..close].trim())
 }
 
-/// `new System.Windows.Forms.Button()` → `Button`. Only constructors without arguments count:
-/// that is how the designer creates controls (`new Point(1, 2)` is a value, not a control).
+/// `new System.Windows.Forms.Button()` → `Button`. Only constructors without arguments count
+/// (that is how the designer creates controls; `new Point(1, 2)` is a value, not a control),
+/// plus `new Timer(components)` – the way components such as timers are created.
 fn created_kind(value: &str) -> Option<String> {
     let rest = value.strip_prefix("new ")?.trim();
-    let class = rest.strip_suffix("()")?.trim();
+    let class = rest
+        .strip_suffix("()")
+        .or_else(|| rest.strip_suffix("(components)"))
+        .or_else(|| rest.strip_suffix("(this.components)"))?
+        .trim();
     let kind = class.rsplit('.').next()?;
     is_identifier(kind).then(|| kind.to_string())
 }
@@ -161,6 +172,7 @@ pub fn parse(text: &str) -> Form {
             if line == "{" {
                 if depth == 0 {
                     form.create_after = index;
+                    form.body_line = index;
                 }
                 depth += 1;
                 continue;
@@ -199,6 +211,12 @@ pub fn parse(text: &str) -> Form {
             // A new control: `button1 = new Button()`.
             if is_identifier(left) {
                 if let Some(kind) = created_kind(value) {
+                    if left == "components" {
+                        // `components = new Container();` – the holder of timers and such, not a control.
+                        form.has_components = true;
+                        form.create_after = end;
+                        continue;
+                    }
                     form.controls.push(Control {
                         name: left.to_string(),
                         kind,
@@ -212,6 +230,7 @@ pub fn parse(text: &str) -> Form {
                         add_line: None,
                         field_line: None,
                         z: 0,
+                        items_line: None,
                     });
                     form.create_after = end;
                     continue;
@@ -292,6 +311,19 @@ pub fn parse(text: &str) -> Form {
             };
             if let Some(control) = form.controls.iter_mut().find(|c| c.name == owner) {
                 control.items = names;
+                control.items_line = Some((line, end));
+                control.block_line.get_or_insert(line);
+            }
+        } else if let Some(owner) = call.strip_suffix(".Items.Add").or_else(|| call.strip_suffix(".DropDownItems.Add")) {
+            // One entry added on its own line: `menuStrip1.Items.Add(fileMenu);`
+            let child = args.trim().trim_start_matches("this.").to_string();
+            if let Some(control) = form.controls.iter_mut().find(|c| c.name == child) {
+                control.lines.push((line, end));
+            } else {
+                continue; // `comboBox1.Items.Add("text")` – a value, not an entry we know
+            }
+            if let Some(control) = form.controls.iter_mut().find(|c| c.name == owner) {
+                control.items.push(child);
                 control.block_line.get_or_insert(line);
             }
         } else {
@@ -395,9 +427,11 @@ mod tests {
     fn reads_controls_properties_and_nesting() {
         let form = parse(MODERN);
         assert!(form.found && !form.uses_this && !form.qualified);
-        // `Timer(components)` has an argument, so it is not taken for a control.
+        // The timer is a component: known, but placed nowhere.
         let names: Vec<&str> = form.controls.iter().map(|c| c.name.as_str()).collect();
-        assert_eq!(names, ["button1", "panel1", "menuStrip1", "fileMenu"]);
+        assert_eq!(names, ["button1", "panel1", "menuStrip1", "fileMenu", "timer1"]);
+        assert_eq!(control(&form, "timer1").kind, "Timer");
+        assert_eq!(control(&form, "timer1").parent, None);
 
         let button = control(&form, "button1");
         assert_eq!(button.kind, "Button");
@@ -441,7 +475,10 @@ mod tests {
         assert_eq!(lines[panel.add_line.unwrap()].trim(), "panel1.Controls.Add(button1);");
         assert!(control(&form, "panel1").z < control(&form, "menuStrip1").z);
 
-        assert_eq!(lines[form.create_after].trim(), "fileMenu = new ToolStripMenuItem();");
+        assert_eq!(lines[form.create_after].trim(), "timer1 = new System.Windows.Forms.Timer(components);");
+        assert_eq!(lines[form.body_line].trim(), "{");
+        let menu = control(&form, "menuStrip1");
+        assert_eq!(lines[menu.items_line.unwrap().1].trim(), "fileMenu });");
         assert_eq!(lines[form.block_line.unwrap()].trim(), "ClientSize = new Size(800, 450);");
         assert_eq!(lines[form.add_line.unwrap()].trim(), "Controls.Add(panel1);");
         assert_eq!(lines[form.end_line].trim(), "}");
@@ -453,6 +490,23 @@ mod tests {
         assert_eq!(handler_name("new System.EventHandler(this.button1_Click)"), "button1_Click");
         assert_eq!(call_subject("((System.ComponentModel.ISupportInitialize)(this.grid1)).BeginInit()"), "grid1");
         assert_eq!(call_subject("((System.ComponentModel.ISupportInitialize)grid1).BeginInit()"), "grid1");
+    }
+
+    #[test]
+    fn reads_entries_added_one_by_one_and_the_components_holder() {
+        let text = "void InitializeComponent()\n{\n\
+            components = new System.ComponentModel.Container();\n\
+            menu = new MenuStrip();\n\
+            open = new ToolStripMenuItem();\n\
+            list = new ListBox();\n\
+            menu.Items.Add(open);\n\
+            list.Items.Add(\"text\");\n}\n";
+        let form = parse(text);
+        assert!(form.has_components);
+        assert_eq!(form.controls.len(), 3); // `components` itself is not one of them
+        assert_eq!(control(&form, "menu").items, ["open"]);
+        assert!(control(&form, "open").lines.contains(&(6, 6)));
+        assert!(control(&form, "list").items.is_empty());
     }
 
     #[test]

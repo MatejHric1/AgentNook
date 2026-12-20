@@ -1872,3 +1872,132 @@ button.danger:hover {
 .wf-handle-se { right: -4px; bottom: -4px; cursor: nwse-resize; }
 .wf-handle-ne { right: -4px; top: -4px; cursor: nesw-resize; }
 .wf-handle-sw { left: -4px; bottom: -4px; cursor: nesw-resize; }
+
+/* --- Form designer, second pass: panels you can resize, fold and hide --- */
+.splitter { flex: none; position: relative; z-index: 3; background: transparent; touch-action: none; }
+.splitter[hidden] { display: none; }
+.splitter-v { width: 5px; margin: 0 -2px; cursor: ew-resize; }
+.splitter-h { height: 5px; margin: -2px 0; cursor: ns-resize; }
+.splitter:hover, body.resizing .splitter:active { background: color-mix(in srgb, var(--accent) 55%, transparent); }
+body.resizing { user-select: none; }
+body.resizing * { cursor: inherit; }
+
+.design-tools, .design-props { display: flex; flex-direction: column; width: auto; padding: 0; overflow: hidden; }
+.design-tools[hidden], .design-props[hidden] { display: none; }
+.design-list { flex: 1; min-height: 0; overflow: auto; padding-bottom: 10px; scrollbar-width: thin; scrollbar-color: var(--line) transparent; }
+.design-scroll { scrollbar-width: thin; scrollbar-color: var(--line) transparent; }
+.design-search {
+  flex: none;
+  margin: 6px 8px 2px;
+  height: 22px;
+  padding: 0 6px;
+  border: 1px solid var(--line);
+  border-radius: 5px;
+  background: var(--surface);
+  color: var(--text);
+  font: inherit;
+}
+.design-toggle {
+  height: 22px;
+  padding: 0 8px;
+  border: 1px solid var(--line);
+  border-radius: 5px;
+  background: transparent;
+  color: var(--muted);
+  font: inherit;
+  cursor: pointer;
+}
+.design-toggle[aria-pressed="true"] { color: var(--accent); border-color: color-mix(in srgb, var(--accent) 50%, var(--line)); }
+.design-who { margin-left: 4px; }
+button.prop-head {
+  display: block;
+  width: 100%;
+  margin: 6px 0 2px;
+  padding: 2px 8px;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+  text-align: left;
+  cursor: pointer;
+}
+button.prop-head::before { content: "▾ "; }
+button.prop-head[data-folded]::before { content: "▸ "; }
+button.prop-head:hover { color: var(--text); }
+.prop-top { flex: none; display: flex; align-items: baseline; gap: 6px; padding: 8px 8px 0; }
+.prop-id {
+  flex: 1;
+  min-width: 0;
+  height: 24px;
+  padding: 0 6px;
+  border: 1px solid transparent;
+  border-radius: 5px;
+  background: transparent;
+  color: var(--text);
+  font: inherit;
+  font-weight: 600;
+}
+.prop-id:not(:disabled):hover, .prop-id:focus { border-color: var(--line); background: var(--surface); }
+.prop-kind { flex: none; color: var(--muted); }
+.prop-tabs { flex: none; display: flex; gap: 4px; padding: 6px 8px 0; }
+.prop-tab {
+  flex: 1;
+  height: 24px;
+  border: 1px solid var(--line);
+  border-radius: 5px;
+  background: transparent;
+  color: var(--muted);
+  font: inherit;
+  cursor: pointer;
+}
+.prop-tab[aria-pressed="true"] { background: var(--raised); color: var(--text); }
+.prop-name { width: 42%; max-width: 170px; }
+.prop-row[data-set] .prop-name { color: var(--text); font-weight: 600; }
+.prop-bool { color: var(--muted); }
+.prop-off {
+  flex: none;
+  width: 20px;
+  height: 22px;
+  padding: 0;
+  border: 0;
+  border-radius: 5px;
+  background: transparent;
+  color: var(--muted);
+  cursor: pointer;
+}
+.prop-off:hover { background: var(--raised); color: var(--text); }
+.run-out { height: auto; }
+
+/* Menus, tabs, the tray and controls drawn as plain boxes. */
+.wf-item[data-selected], .wf-drop-item[data-selected], .wf-tab[data-selected] { outline: 1px solid #3b82f6; outline-offset: -1px; background: #dbeafe; }
+.wf-plus { color: #8a8a8a; cursor: pointer; }
+.wf-plus:hover { color: #000; background: #e5e5e5; }
+.wf-drop {
+  position: absolute;
+  z-index: 5;
+  min-width: 150px;
+  padding: 2px;
+  border: 1px solid #a0a0a0;
+  background: #fbfbfb;
+  box-shadow: 2px 3px 8px rgba(0, 0, 0, 0.25);
+}
+.wf-drop-item { display: block; padding: 3px 22px 3px 26px; white-space: nowrap; }
+.wf-other, .wf-monthcalendar { border: 1px solid #b5b5b5; background: #fff; display: grid; place-items: center; }
+.wf-tray {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-top: 16px;
+  padding: 8px;
+  border: 1px dashed var(--line);
+  border-radius: 6px;
+}
+.wf-chip {
+  padding: 3px 9px;
+  border: 1px solid var(--line);
+  border-radius: 5px;
+  background: var(--surface);
+  color: var(--text);
+  font-size: 12px;
+  cursor: default;
+}
+.wf-chip[data-selected] { border-color: var(--accent); color: var(--accent); }
