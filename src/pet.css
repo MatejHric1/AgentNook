@@ -79,6 +79,40 @@
   --frame: #8f95ad;
 }
 
+/* Cosy morning and "Day and night": the same girl (chestnut hair, a sage jumper). */
+:root:is([data-theme="morning"], [data-theme="clock"]) {
+  --hair: #b5713f;
+  --eye: #4a2f1c;
+  --outfit: #6fae8f;
+  --trim: #4f8c70;
+  --legs: #7a6a58;
+}
+
+/* Times of day (set by pet.ts as data-time). Night needs nothing: it is the default room. */
+:root[data-time="day"] {
+  --wood: #a8733f;
+  --lid: #e8ecf2;
+  --wall-top: #f7e6c9;
+  --wall-bottom: #f0d0a8;
+  --floor: #b98652;
+  --lamp: #ffe7b0;
+  --sky-top: #7cc6f2;
+  --sky-bottom: #d8f1ff;
+  --frame: #fff8ea;
+  --moon: #ffd84d; /* the sun */
+}
+:root[data-time="evening"] {
+  --wood: #a97a55;
+  --wall-top: #4a2f45;
+  --wall-bottom: #7c4a55;
+  --floor: #7a5040;
+  --lamp: #ffcf7a;
+  --sky-top: #46306b;
+  --sky-bottom: #f39a62;
+  --frame: #d9a982;
+  --moon: #ffc27a; /* the setting sun */
+}
+
 html,
 body {
   margin: 0;
@@ -165,6 +199,56 @@ body {
   background: var(--moon);
   box-shadow: 0 0 6px var(--moon);
 }
+/* By day the "moon" is the sun, with two small clouds drifting by; in the evening it sets. */
+:root[data-time="day"] .moon {
+  right: auto;
+  left: 9px;
+  width: 11px;
+  height: 11px;
+}
+:root[data-time="evening"] .moon {
+  right: 14px;
+  top: 21px;
+  width: 13px;
+  height: 13px;
+}
+:root[data-time="day"] .window {
+  box-shadow: 0 0 16px rgba(255, 232, 160, 0.7);
+}
+:root[data-time="evening"] .window {
+  box-shadow: 0 0 14px rgba(255, 160, 110, 0.35);
+}
+:root[data-time="day"] .window::before {
+  content: "";
+  position: absolute;
+  top: 8px;
+  left: -34px;
+  width: 14px;
+  height: 5px;
+  border-radius: 5px;
+  background: #fff;
+  box-shadow:
+    5px -3px 0 1px #fff,
+    44px 9px 0 0 #fff,
+    50px 6px 0 1px #fff;
+  animation: drift 46s linear infinite;
+}
+@keyframes drift {
+  to {
+    transform: translateX(150px);
+  }
+}
+/* In daylight the lamp is off unless she is working, and the pale "z z z" needs a darker ink. */
+:root[data-time="day"] .glow {
+  opacity: 0.04;
+}
+:root[data-time="day"] .world {
+  border-color: rgba(150, 110, 70, 0.45);
+}
+:root[data-time="day"] .buddy .zzz i {
+  color: #7a6a9a;
+}
+
 /* In the rain the moon is hidden; in space a ringed planet takes its place. */
 :root[data-theme="rain"] .moon {
   display: none;

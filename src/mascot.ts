@@ -109,6 +109,33 @@ export const THEMES: Theme[] = [
       idle: [t("So many stars…"), t("Zero gravity is nice.")],
     },
   },
+  {
+    id: "morning",
+    name: t("Cosy morning"),
+    weather: "",
+    lines: {
+      fetch: [t("Good morning, on it!"), t("Fresh start, here I go!")],
+      typing: [t("Coffee first… typing."), t("Morning focus…")],
+      delivered: [t("Fresh from the oven!"), t("Done before lunch!")],
+      nervous: [t("Your reply is getting cold!"), ...NERVOUS],
+      sad: [t("Such a nice day and nobody came…")],
+      idle: [t("What a sunny morning ☀"), t("The plants look happy today.")],
+    },
+  },
+  {
+    // The room follows the clock: sunny by day, a sunset in the evening, the moon at night.
+    id: "clock",
+    name: t("Day and night (by the clock)"),
+    weather: "",
+    lines: {
+      fetch: [t("On it!"), t("Right away!")],
+      typing: [t("Hmm, let's see…"), t("Working on it…")],
+      delivered: [t("Here it is!"), t("Done, take a look!")],
+      nervous: NERVOUS,
+      sad: [t("Nobody's been here for ages…")],
+      idle: [t("Time flies…"), t("One more tea and off we go.")],
+    },
+  },
   { id: "calm", name: t("No mascot (icon only)"), weather: "", lines: { fetch: [], typing: [], delivered: [], nervous: [], sad: [], idle: [] } },
 ];
 
@@ -164,6 +191,13 @@ export const FESTIVE_KEY = "agentnook.festive";
 export const QUIET_KEY = "agentnook.quiet";
 export const isFestive = () => localStorage.getItem(FESTIVE_KEY) === "1";
 export const isQuiet = () => localStorage.getItem(QUIET_KEY) === "1";
+
+/** The part of the day the "Day and night" theme shows at the given hour (0–23). */
+export function dayPart(hour: number): "day" | "evening" | "night" {
+  if (hour >= 6 && hour < 17) return "day";
+  if (hour >= 17 && hour < 21) return "evening";
+  return "night";
+}
 
 /** The pet that keeps the mascot company. */
 export const BUDDIES = { "": t("none"), cat: t("cat"), dog: t("dog") } as const;

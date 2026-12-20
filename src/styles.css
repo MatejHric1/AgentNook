@@ -1229,7 +1229,23 @@ textarea::placeholder {
   --code-bg: #ebe8f7;
 }
 
+:root:is([data-theme="morning"], [data-theme="clock"]) {
+  --accent: #a86a1c;
+  --bg: #fcf9f3;
+  --raised: #f5ecdc;
+  --line: #e8dbc4;
+  --code-bg: #f5ecdc;
+}
+
 @media (prefers-color-scheme: dark) {
+  :root:is([data-theme="morning"], [data-theme="clock"]) {
+    --accent: #e8b267;
+    --bg: #211d18;
+    --surface: #2a251e;
+    --raised: #352e25;
+    --line: #483e31;
+    --code-bg: #181511;
+  }
   :root[data-theme="xmas"] {
     --accent: #e57a68;
     --bg: #211c1b;

@@ -10,7 +10,7 @@ import { t } from "./i18n";
 import { initLang } from "./lang";
 import { remember, restoreSettings } from "./store";
 import { currentPetWidth } from "./mascot";
-import { currentBuddy, currentTheme, isFestive, isQuiet, THEMES, type Lines, type MascotState, type Theme, type Weather } from "./mascot";
+import { currentBuddy, currentTheme, dayPart, isFestive, isQuiet, THEMES, type Lines, type MascotState, type Theme, type Weather } from "./mascot";
 
 const DESIGN_HEIGHT = 62;
 const POSITION_KEY = "agentnook.pet.position";
@@ -398,6 +398,9 @@ let mood: Mood = "";
 let unreadSince = 0;
 let lastVisit = Date.now();
 
+/** At night (in the "Day and night" theme) she goes to bed much sooner. */
+const sleepAfter = () => (document.documentElement.dataset.time === "night" ? 2 * 60_000 : SLEEP_AFTER);
+
 function setMood(next: Mood) {
   if (next === mood) return;
   mood = next;
@@ -418,7 +421,7 @@ function updateMood() {
     // Now and then she nags again.
     if (mood === "nervous" && Math.random() < 0.2) say(line("nervous"));
     setMood("nervous");
-  } else if (!strip.hasAttribute("data-unread") && now - lastVisit > SLEEP_AFTER) {
+  } else if (!strip.hasAttribute("data-unread") && now - lastVisit > sleepAfter()) {
     setMood("asleep");
   } else {
     setMood("");
@@ -501,12 +504,23 @@ function applyTheme(id: string) {
   document.documentElement.dataset.theme = theme.id;
   // Christmas decorations always come with the Christmas theme; other themes can turn them on.
   document.documentElement.toggleAttribute("data-festive", theme.id === "xmas" || isFestive());
+  applyTime();
   buildWeather(theme.weather);
   buildBuddy();
   // With "No mascot" only a small icon is left of the room (pet.css) – the window is not hidden,
   // so there is always something to click.
   void petWindow.show();
 }
+
+/** Day, evening or night in the room: the morning theme is always day, "Day and night" follows
+ *  the clock, the other themes keep their own sky (no attribute). pet.css draws it by data-time. */
+function applyTime() {
+  const root = document.documentElement;
+  if (theme.id === "morning") root.dataset.time = "day";
+  else if (theme.id === "clock") root.dataset.time = dayPart(new Date().getHours());
+  else delete root.dataset.time;
+}
+setInterval(applyTime, 60_000);
 
 const ICON_WIDTH = 44;
 /** How wide the window should be: the room as configured, or just the icon. */
