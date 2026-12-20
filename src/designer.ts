@@ -77,7 +77,10 @@ const STRIP_ENTRY: Record<string, string> = { MenuStrip: "ToolStripMenuItem", To
 const folded = new Set<string>();
 let panelTab: "props" | "events" = "props";
 
-export function mountDesigner(host: HTMLElement, doc: Doc) {
+/** The buttons on the edges of the Files view that show and hide the two side panels. */
+export type Rails = { tools: HTMLButtonElement; props: HTMLButtonElement };
+
+export function mountDesigner(host: HTMLElement, doc: Doc, rails: Rails) {
   let form: Form | null = null;
   let selected: string | null = null; // a control's name, "" = the form itself
   const rects = new Map<string, Rect>(); // where each control was drawn, inside its parent
@@ -104,26 +107,26 @@ export function mountDesigner(host: HTMLElement, doc: Doc) {
   const who = el("b", "design-who");
   const textField = field(t("Text"), "text", "design-text");
   const nums = ["X", "Y", "W", "H"].map((label) => field(label, "number", "design-num"));
-  bar.append(panelToggle(t("Toolbox"), "agentnook.design.tools.hidden", tools, toolsEdge), who, textField.wrap, ...nums.map((n) => n.wrap), panelToggle(t("Properties"), "agentnook.design.props.hidden", props, propsEdge));
+  bar.append(who, textField.wrap, ...nums.map((n) => n.wrap));
+  panelToggle(rails.tools, "agentnook.design.tools.hidden", tools, toolsEdge);
+  panelToggle(rails.props, "agentnook.design.props.hidden", props, propsEdge);
 
   const byName = (name: string) => form?.controls.find((c) => c.name === name) ?? null;
   const textOf = (control: Control | null) => (control ? (stringValue(prop(control.props, "Text")?.value ?? "") ?? "") : "");
 
-  /** A button in the strip above the form that shows or hides one of the side panels. */
-  function panelToggle(label: string, key: string, panel: HTMLElement, edge: HTMLElement): HTMLElement {
-    const button = el("button", "design-toggle", label) as HTMLButtonElement;
-    button.type = "button";
+  /** Makes an icon on the edge show or hide one of the side panels (a hidden panel leaves only its icon). */
+  function panelToggle(button: HTMLButtonElement, key: string, panel: HTMLElement, edge: HTMLElement) {
     const show = (on: boolean) => {
       panel.hidden = edge.hidden = !on;
       button.setAttribute("aria-pressed", String(on));
     };
     show(localStorage.getItem(key) !== "1");
-    button.addEventListener("click", () => {
+    // `onclick` (not addEventListener): the designer is mounted anew for every form, the icon stays.
+    button.onclick = () => {
       const on = !!panel.hidden;
       show(on);
       remember(key, on ? "0" : "1");
-    });
-    return button;
+    };
   }
 
   /** Reads the code again and redraws. Called after every change, ours or typed in the editor. */
@@ -549,11 +552,12 @@ export function mountDesigner(host: HTMLElement, doc: Doc) {
 
   // --- Events: a double click (or the menu) leads to the handler in the code ---
 
-  function goHandler(control: Control | null, event: string) {
+  /** Goes to the handler of an event, hooking one up first (named `named`, or the usual way). */
+  function goHandler(control: Control | null, event: string, named?: string) {
     if (!form) return;
     const existing = prop(control ? control.events : form.events, event);
     if (existing && !/^\w+$/.test(existing.value)) return doc.showCode(existing.line); // a lambda or such
-    const handler = existing?.value ?? `${control ? control.name : doc.name}_${event}`;
+    const handler = existing?.value ?? named ?? `${control ? control.name : doc.name}_${event}`;
     if (!existing) doc.apply([addEvent(form, control, event, handler, doc.line)]);
     doc.openHandler(handler, eventArgs(event));
   }
@@ -735,19 +739,36 @@ export function mountDesigner(host: HTMLElement, doc: Doc) {
     list.append(adder);
   }
 
-  /** One event: its handler (a click goes there) or "+" to create one; "×" unhooks it. */
+  /**
+   * One event, as in Visual Studio: the field holds the handler's name. Typing a name and Enter
+   * creates the handler (or renames the existing one, in the code too); emptying it unhooks it.
+   * The arrow – or a double click – goes to the handler, creating one with the usual name if needed.
+   */
   function eventRow(control: Control | null, name: string, hooked: ReturnType<typeof prop>): HTMLElement {
-    const go = el("button", hooked ? "prop-event prop-event-on" : "prop-event", hooked?.value ?? "+") as HTMLButtonElement;
+    const input = inputBox(hooked?.value ?? "");
+    input.className = "prop-handler";
+    input.title = t("Handler name – Enter creates or renames it");
+    input.disabled = !!hooked && !/^\w+$/.test(hooked.value); // a lambda: edit it in the code
+    const unhook = () => hooked && commit([{ line: hooked.line, text: "", insert: false, removeTo: hooked.end }]);
+    input.addEventListener("change", () => {
+      const typed = input.value.trim();
+      if (!typed) return unhook();
+      if (!/^[A-Za-z_]\w*$/.test(typed)) return void (input.value = hooked?.value ?? ""); // not a name: put the old one back
+      if (!hooked) goHandler(control, name, typed);
+      else if (typed !== hooked.value) doc.rename(hooked.value, typed);
+    });
+    input.addEventListener("dblclick", () => goHandler(control, name));
+    const go = el("button", "prop-off", "→") as HTMLButtonElement;
     go.type = "button";
     go.title = hooked ? t("Go to the handler in the code") : t("Create a handler and go to it");
     go.addEventListener("click", () => goHandler(control, name));
-    const line = row(name, go);
+    const line = row(name, input, go);
     if (hooked) {
       line.dataset.set = "";
       const off = el("button", "prop-off", "×") as HTMLButtonElement;
       off.type = "button";
       off.title = t("Unhook the handler (its code stays)");
-      off.addEventListener("click", () => commit([{ line: hooked.line, text: "", insert: false, removeTo: hooked.end }]));
+      off.addEventListener("click", unhook);
       line.lastElementChild!.append(off);
     }
     return line;

@@ -47,10 +47,16 @@
 
       <!-- The Files view: takes the place of the conversation while it is open (files.ts). -->
       <div id="files" class="files" hidden>
+        <!-- Narrow strips of icons on the edges: each shows or hides one side panel (files.ts, designer.ts). -->
+        <div class="rail">
+          <button id="rail-tree" class="rail-btn" type="button" aria-pressed="true" title="Project files" data-i18n-attrs="title"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/></svg></button>
+          <button id="rail-tools" class="rail-btn" type="button" aria-pressed="true" title="Toolbox" data-i18n-attrs="title" hidden><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3.5" y="3.5" width="7" height="7" rx="1.5"/><rect x="13.5" y="3.5" width="7" height="7" rx="1.5"/><rect x="3.5" y="13.5" width="7" height="7" rx="1.5"/><path d="M17 14v6M14 17h6"/></svg></button>
+        </div>
         <div id="tree" class="tree"></div>
         <div id="tree-edge"></div>
         <div class="code">
           <div class="code-head">
+            <div id="file-tabs" class="file-tabs"></div>
             <span id="file-name" class="file-name"></span>
             <button id="design-btn" class="icon" type="button" aria-pressed="false" title="Switch between the form designer and its code" data-i18n data-i18n-attrs="title" hidden>Design</button>
             <button id="run-btn" class="icon" type="button" title="Build and start the project (F5)" data-i18n data-i18n-attrs="title">▶ Run</button>
@@ -67,6 +73,9 @@
             </div>
             <pre id="run-log" class="run-log"></pre>
           </div>
+        </div>
+        <div id="rail-right" class="rail rail-right" hidden>
+          <button id="rail-props" class="rail-btn" type="button" aria-pressed="true" title="Properties and events" data-i18n-attrs="title"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 6h10M18 6h2M4 12h4M12 12h8M4 18h12M20 18h0"/><circle cx="16" cy="6" r="2"/><circle cx="10" cy="12" r="2"/><circle cx="18" cy="18" r="2"/></svg></button>
         </div>
       </div>
 

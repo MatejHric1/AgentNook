@@ -25,11 +25,19 @@ const saveBtn = document.querySelector<HTMLButtonElement>("#file-save")!;
 const filesBtn = document.querySelector<HTMLButtonElement>("#files-btn")!;
 const designBtn = document.querySelector<HTMLButtonElement>("#design-btn")!;
 const designHost = document.querySelector<HTMLElement>("#design-host")!;
+const tabsEl = document.querySelector<HTMLElement>("#file-tabs")!;
+const railTree = document.querySelector<HTMLButtonElement>("#rail-tree")!;
+const railTools = document.querySelector<HTMLButtonElement>("#rail-tools")!;
+const railProps = document.querySelector<HTMLButtonElement>("#rail-props")!;
+const railRight = document.querySelector<HTMLElement>("#rail-right")!;
+const treeEdge = document.querySelector<HTMLElement>("#tree-edge")!;
 
 let editor: import("monaco-editor").editor.IStandaloneCodeEditor | null = null;
 let lib: Monaco | null = null;
 const files = new Map<string, OpenFile>(); // by "root|path"
 const shown = new Map<string, string>(); // which file each project last showed
+const openTabs = new Map<string, string[]>(); // the files open in each project, in the order of their tabs
+let askingClose = ""; // the unsaved file whose × was clicked once ("root|path")
 let current: OpenFile | null = null;
 let root = ""; // the project the tree is showing
 
@@ -60,6 +68,8 @@ function showDesign(on: boolean) {
   designHost.hidden = !design;
   host.hidden = design;
   designBtn.setAttribute("aria-pressed", String(design));
+  // The toolbox and the properties belong to the designer: their icons show only with it.
+  railTools.hidden = railRight.hidden = !design;
   designer = null;
   if (!design || !file) return;
   const model = file.model;
@@ -90,8 +100,73 @@ function showDesign(on: boolean) {
       model.pushEditOperations([], ops, () => null);
       model.pushStackElement();
     },
-  });
+  }, { tools: railTools, props: railProps });
   void designer.refresh();
+}
+
+/** The row of tabs above the editor: one for every open file of the shown project. */
+function renderTabs() {
+  tabsEl.replaceChildren();
+  for (const path of openTabs.get(root) ?? []) {
+    const file = files.get(`${root}|${path}`);
+    if (!file) continue;
+    const key = `${root}|${path}`;
+    const tab = document.createElement("button");
+    tab.type = "button";
+    tab.className = "file-tab";
+    tab.title = path;
+    tab.toggleAttribute("data-current", file === current);
+    tab.toggleAttribute("data-dirty", isDirty(file));
+    const label = document.createElement("span");
+    label.textContent = path.split("/").pop()!;
+    const close = document.createElement("span");
+    close.className = "file-close";
+    // An unsaved file asks once more before its edits are thrown away.
+    const asking = askingClose === key;
+    close.textContent = asking ? "?" : "×";
+    close.title = asking ? t("Unsaved changes – click again to close without saving") : t("Close");
+    close.addEventListener("click", (event) => {
+      event.stopPropagation();
+      closeFile(path);
+    });
+    tab.append(label, close);
+    tab.addEventListener("click", () => void openFile(path));
+    // The middle button closes a tab, as in a browser.
+    tab.addEventListener("auxclick", (event) => event.button === 1 && closeFile(path));
+    tabsEl.append(tab);
+  }
+  tabsEl.querySelector("[data-current]")?.scrollIntoView({ block: "nearest", inline: "nearest" });
+}
+
+function closeFile(path: string) {
+  const key = `${root}|${path}`;
+  const file = files.get(key);
+  if (!file) return;
+  if (isDirty(file) && askingClose !== key) {
+    askingClose = key;
+    return renderTabs();
+  }
+  askingClose = "";
+  const list = openTabs.get(root) ?? [];
+  const index = list.indexOf(path);
+  list.splice(index, 1);
+  files.delete(key);
+  if (file !== current) {
+    file.model.dispose();
+    return renderHead();
+  }
+  // The shown file goes: show its neighbour, or nothing when it was the last one.
+  current = null;
+  shown.delete(root);
+  const next = list[Math.min(index, list.length - 1)];
+  if (next) void openFile(next).then(() => file.model.dispose());
+  else {
+    editor?.setModel(null);
+    file.model.dispose();
+    showDesign(false);
+    renderHead();
+    for (const row of tree.querySelectorAll<HTMLElement>("[data-current]")) row.removeAttribute("data-current");
+  }
 }
 
 /** Puts the cursor on a line of the code editor (counted from 0) and scrolls to it. */
@@ -147,10 +222,10 @@ function showNote(text: string) {
 }
 
 function renderHead() {
+  renderTabs();
   designBtn.hidden = !current || !isFormFile(current.path);
   if (!current) return showNote(t("Pick a file on the left."));
-  nameEl.textContent = current.path;
-  nameEl.toggleAttribute("data-dirty", isDirty(current));
+  nameEl.textContent = ""; // the tabs say which file is shown; this place is for notes and errors
   // Save writes every edited file of the project (the designer also edits the form's code file).
   saveBtn.disabled = !anyDirty();
 }
@@ -183,6 +258,10 @@ async function load(path: string): Promise<OpenFile> {
     const model = lib!.monaco.editor.getModel(uri) ?? lib!.monaco.editor.createModel(text, undefined, uri);
     file = { root, path, model, savedVersion: model.getAlternativeVersionId() };
     files.set(key, file);
+    // Every file in memory has a tab, also one the designer opened only to edit (so its dot is seen).
+    const list = openTabs.get(root) ?? [];
+    if (!list.includes(path)) list.push(path);
+    openTabs.set(root, list);
   } else if (!isDirty(file) && file.model.getValue() !== text) {
     // The agent (or another program) changed the file meanwhile and we have no edits of our own.
     file.model.setValue(text);
@@ -294,7 +373,20 @@ void listen<{ root: string; code: number | null }>("run-exit", ({ payload }) => 
 });
 runBtn.addEventListener("click", () => void runProject());
 splitter(document.querySelector<HTMLElement>("#run-edge")!, runOut, "agentnook.run.height", { edge: "top", min: 60, max: 600, initial: 150 });
-splitter(document.querySelector<HTMLElement>("#tree-edge")!, tree, "agentnook.tree.width", { edge: "right", min: 110, max: 520, initial: 190 });
+splitter(treeEdge, tree, "agentnook.tree.width", { edge: "right", min: 110, max: 520, initial: 190 });
+
+// The folder icon on the left edge shows or hides the tree of files.
+const TREE_KEY = "agentnook.tree.hidden";
+function showTree(on: boolean) {
+  tree.hidden = treeEdge.hidden = !on;
+  railTree.setAttribute("aria-pressed", String(on));
+}
+showTree(localStorage.getItem(TREE_KEY) !== "1");
+railTree.addEventListener("click", () => {
+  const on = !!tree.hidden;
+  showTree(on);
+  remember(TREE_KEY, on ? "0" : "1");
+});
 document.querySelector("#run-close")!.addEventListener("click", () => (runOut.hidden = true));
 
 /** Fills `list` with the contents of one folder. Folders open on a click and load only then. */
