@@ -85,17 +85,26 @@ export function matchesQuery(text: string, query: string): boolean {
 /** A short text about the subscription limit under the input box, e.g. "weekly limit 8%". */
 export function quotaSummary(pools: Pools): string {
   const names: Record<string, string> = { five_hour: t("5-hour"), seven_day: t("weekly") };
-  return (pools.find((p) => p.poolId === "plan")?.meters ?? [])
+  const plan = (pools.find((p) => p.poolId === "plan")?.meters ?? [])
     .filter((m) => m.usedPercent !== undefined && m.meterId in names)
-    .map((m) => t("{0} limit {1}%", names[m.meterId], Math.round(m.usedPercent ?? 0)))
-    .join(" · ");
+    .map((m) => t("{0} limit {1}%", names[m.meterId], Math.round(m.usedPercent ?? 0)));
+  // Limits of their own (one model's weekly share) follow, by their group's name.
+  const others = uniqueMeters(pools)
+    .filter((m) => m.pool)
+    .map((m) => `${m.pool!.replace(/ weekly$/i, "")} ${t("{0}%", Math.round(m.usedPercent ?? 0))}`);
+  return [...plan, ...others].join(" · ");
 }
 
-/** Limits from all pools; the same one can arrive several times, so we keep each only once. */
+/**
+ * Limits from all pools. The very same limit can arrive in several pools, so each is kept once;
+ * a limit with the same id but other numbers is a different one (a single model's weekly share)
+ * and carries its pool's name.
+ */
 export function uniqueMeters(pools: Pools): QuotaMeter[] {
+  const same = (a: QuotaMeter, b: QuotaMeter) => a.meterId === b.meterId && a.usedPercent === b.usedPercent && a.resetsAt === b.resetsAt;
   return pools
-    .flatMap((p) => p.meters ?? [])
-    .filter((m, i, all) => m.usedPercent !== undefined && all.findIndex((x) => x.meterId === m.meterId) === i);
+    .flatMap((p) => (p.meters ?? []).map((m) => (p.poolId === "plan" ? m : { ...m, pool: p.label ?? p.poolId })))
+    .filter((m, i, all) => m.usedPercent !== undefined && all.findIndex((x) => same(x, m)) === i);
 }
 
 /**

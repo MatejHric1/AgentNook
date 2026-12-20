@@ -148,4 +148,7 @@ export const tools: Record<string, string> = {
   "Push: send your commits to the server": "Push: odoslať tvoje commity na server",
   "Look again (also at the server)": "Pozrieť znova (aj na server)",
   "Clear": "Vyčistiť",
+  "Fable weekly": "Fable – týždenný limit",
+  "Opus weekly": "Opus – týždenný limit",
+  "Sonnet weekly": "Sonnet – týždenný limit",
 };

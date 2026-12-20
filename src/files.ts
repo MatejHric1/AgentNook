@@ -1001,6 +1001,10 @@ function showTreeMenu(event: MouseEvent, entries: [string, () => void][]) {
   const frame = view.getBoundingClientRect();
   Object.assign(menu.style, { left: `${event.clientX - frame.left}px`, top: `${event.clientY - frame.top}px` });
   view.append(menu);
+  // Near the right or bottom edge the menu would be cut off: move it back inside.
+  const left = Math.max(4, Math.min(event.clientX - frame.left, frame.width - menu.offsetWidth - 6));
+  const top = Math.max(4, Math.min(event.clientY - frame.top, frame.height - menu.offsetHeight - 6));
+  Object.assign(menu.style, { left: `${left}px`, top: `${top}px` });
   treeMenu = menu;
 }
 window.addEventListener("pointerdown", (event) => treeMenu && !treeMenu.contains(event.target as Node) && closeTreeMenu(), true);

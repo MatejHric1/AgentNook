@@ -63,12 +63,23 @@ describe("subscription limits", () => {
   ];
 
   it("the short text uses only the plan and known limits", () => {
-    expect(quotaSummary(pools)).toBe("5-hour limit 42% · weekly limit 9%");
+    expect(quotaSummary(pools)).toBe("5-hour limit 42% · weekly limit 9% · seven_day_fable 19%");
     expect(quotaSummary([])).toBe("");
   });
 
+  it("a limit of one model is kept beside the plan's, under its pool's name", () => {
+    const both = [
+      { poolId: "plan", label: "Plan usage", meters: [{ meterId: "seven_day", label: "Weekly limit", usedPercent: 28.5 }] },
+      { poolId: "seven_day_fable", label: "Fable weekly", meters: [{ meterId: "seven_day", label: "Weekly limit", usedPercent: 56.8 }] },
+      { poolId: "extra_usage", label: "Extra usage", meters: [] },
+    ];
+    expect(uniqueMeters(both).map((m) => `${m.pool ?? "plan"}:${m.usedPercent}`)).toEqual(["plan:28.5", "Fable weekly:56.8"]);
+    expect(quotaSummary(both)).toBe("weekly limit 29% · Fable 57%");
+  });
+
   it("the same limit from two pools is kept once and one without data is dropped", () => {
-    expect(uniqueMeters(pools).map((m) => `${m.meterId}:${m.usedPercent}`)).toEqual(["five_hour:41.6", "seven_day:9.2"]);
+    const twice = [...pools, { poolId: "copy", meters: [{ meterId: "five_hour", label: "5-hour limit", usedPercent: 41.6 }] }];
+    expect(uniqueMeters(twice).map((m) => `${m.meterId}:${m.usedPercent}`)).toEqual(["five_hour:41.6", "seven_day:9.2", "seven_day:19"]);
   });
 });
 

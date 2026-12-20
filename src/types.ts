@@ -62,6 +62,8 @@ export interface QuotaMeter {
   label: string;
   usedPercent?: number;
   resetsAt?: string;
+  /** Name of the limit group it came from, when that is not the plan itself ("Fable weekly"). */
+  pool?: string;
 }
 
 export interface PermissionOption {
@@ -184,4 +186,4 @@ export interface Tab {
 }
 
 /** Subscription limit groups, as the agent sends them. */
-export type Pools = { poolId: string; meters?: QuotaMeter[] }[];
+export type Pools = { poolId: string; label?: string; meters?: QuotaMeter[] }[];

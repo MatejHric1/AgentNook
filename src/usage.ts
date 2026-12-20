@@ -73,7 +73,7 @@ export async function showUsage(tab: Tab) {
     const resets = meter.resetsAt
       ? t("resets {0}", new Date(meter.resetsAt).toLocaleString(lang, { dateStyle: "medium", timeStyle: "short" }))
       : "";
-    usageRow(card, METER_NAMES[meter.meterId] ?? meter.label, meter.usedPercent ?? 0, resets);
+    usageRow(card, meter.pool ? t(meter.pool) : (METER_NAMES[meter.meterId] ?? meter.label), meter.usedPercent ?? 0, resets);
   }
   if (!tab.usage && !tab.meters.length) {
     const note = document.createElement("small");
