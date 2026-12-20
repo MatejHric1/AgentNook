@@ -220,6 +220,8 @@ export async function closeTab(tab: Tab) {
   await invoke("close_tab", { tab: tab.id }).catch(() => {});
   const index = tabs.indexOf(tab);
   tabs.splice(index, 1);
+  // The project's C# language server (started by the editor) has nobody to serve any more.
+  if (!tabs.some((other) => other.cwd === tab.cwd)) void invoke("lsp_stop", { root: tab.cwd }).catch(() => {});
   tab.pane.remove();
   tab.button.remove();
   if (tab.busy && !tabs.some((x) => x.busy)) setMascot("idle");

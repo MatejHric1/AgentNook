@@ -8,6 +8,7 @@ import { findHandler, formTemplate, handlerMethod, namespaceOf, renamed } from "
 import { parseBuildLine, relativeTo } from "./format";
 import { registerCSharp } from "./csharp";
 import { iconKind, iconUrl } from "./file-icons";
+import { installLsp, lspState, setupLsp, startLsp } from "./lsp";
 import { setUnsavedCounter } from "./unsaved";
 import { splitter } from "./splitter";
 import { appEl } from "./dom";
@@ -257,8 +258,45 @@ document.querySelector("#conflict-mine")!.addEventListener("click", () => {
   renderHead();
 });
 
+// --- the C# language server: offer, progress, failure (the bar under the tabs) ---
+
+const LSP_OFFER = "agentnook.lsp.offer"; // "0" = the user does not want to be asked
+const lspBar = document.querySelector<HTMLElement>("#lsp-bar")!;
+const lspText = document.querySelector<HTMLElement>("#lsp-text")!;
+const lspYes = document.querySelector<HTMLButtonElement>("#lsp-yes")!;
+const lspNo = document.querySelector<HTMLButtonElement>("#lsp-no")!;
+const lspDetail = new Map<string, string>(); // why it failed, by project
+const lspHidden = new Set<string>(); // failures the user waved away
+lspYes.addEventListener("click", () => {
+  lspHidden.delete(root);
+  remember(LSP_OFFER, "1");
+  void installLsp(root); // also the way to try again: installing is quick when it is already there
+});
+lspNo.addEventListener("click", () => {
+  if (lspState(root) === "missing") remember(LSP_OFFER, "0");
+  else lspHidden.add(root);
+  renderLsp();
+});
+function renderLsp() {
+  const state = lspState(root);
+  const csharp = !!current && /\.cs$/i.test(current.path);
+  const texts: Partial<Record<typeof state, string>> = {
+    missing: t("Explanations, completion and errors while typing in C# need a language server (csharp-ls). It is downloaded once."),
+    installing: t("Downloading the C# language server…"),
+    starting: t("C#: loading the project…"),
+    failed: t("The C# language server did not start: {0}", t(lspDetail.get(root) ?? "")),
+  };
+  const dismissed = state === "missing" ? localStorage.getItem(LSP_OFFER) === "0" : lspHidden.has(root);
+  lspBar.hidden = !csharp || !texts[state] || dismissed;
+  lspText.textContent = texts[state] ?? "";
+  const asks = state === "missing" || state === "failed";
+  lspYes.hidden = lspNo.hidden = !asks;
+  lspYes.textContent = state === "failed" ? t("Try again") : t("Download");
+}
+
 function renderHead() {
   renderTabs();
+  renderLsp();
   conflictBar.hidden = current?.conflict === undefined;
   designBtn.hidden = !current || !isFormFile(current.path);
   if (!current) return showNote(t("Pick a file on the left."));
@@ -272,6 +310,10 @@ async function ensureEditor() {
   if (editor) return;
   lib = await import("./monaco");
   editor = lib.createEditor(host);
+  setupLsp(lib.monaco, (where, state, detail) => {
+    if (state === "failed") lspDetail.set(where, detail ?? "");
+    if (where === root) renderLsp();
+  });
   registerCSharp(lib.monaco, {
     root: () => root,
     isOpen: (path) => files.has(`${root}|${path}`),
@@ -335,6 +377,7 @@ async function openFile(path: string) {
   current = file;
   shown.set(root, path);
   editor!.setModel(file.model);
+  if (/\.cs$/i.test(path)) void startLsp(root); // the language server starts with the first C# file
   renderHead();
   // A form opens in the designer straight away; "Design" switches to its code and back.
   if (reopened && designer) void designer.refresh();

@@ -8,6 +8,7 @@
 import { invoke } from "@tauri-apps/api/core";
 import type * as Monaco from "monaco-editor";
 import { t } from "./i18n";
+import { smartDefinition, smartHover, smartReferences, type Place } from "./lsp";
 import { codeWords, declaredOn, declares, definitions, docAbove, signature, type Hit } from "./csharp-model";
 
 type Host = {
@@ -83,6 +84,16 @@ export function registerCSharp(monaco: typeof Monaco, host: Host) {
     for (const path of paths) uris.set(path, (await modelOf(path)).uri);
     return hits.flatMap((hit) => (uris.has(hit.path) ? [{ uri: uris.get(hit.path)!, range: rangeOf(hit, name) }] : []));
   }
+  /** Places found by the language server, as Monaco wants them. */
+  async function smartLocations(found: Place[]): Promise<Monaco.languages.Location[]> {
+    const result: Monaco.languages.Location[] = [];
+    for (const place of found.slice(0, 500)) {
+      const known = result.find((other) => other.uri.toString() === uriOf(place.path).toString());
+      const uri = known?.uri ?? (await modelOf(place.path)).uri;
+      result.push({ uri, range: new monaco.Range(place.line + 1, place.column + 1, place.endLine + 1, place.endColumn + 1) });
+    }
+    return result;
+  }
   async function definitionsAt(model: Monaco.editor.ITextModel, position: Monaco.Position) {
     const word = model.getWordAtPosition(position)?.word;
     const path = relative(model.uri);
@@ -92,6 +103,9 @@ export function registerCSharp(monaco: typeof Monaco, host: Host) {
 
   monaco.languages.registerDefinitionProvider("csharp", {
     async provideDefinition(model, position) {
+      // The language server knows exactly; our own reading of the code is the fallback.
+      const smart = await smartDefinition(model, position);
+      if (smart) return smartLocations(smart);
       const at = await definitionsAt(model, position);
       return at ? locations(at.found, at.name) : null;
     },
@@ -99,6 +113,8 @@ export function registerCSharp(monaco: typeof Monaco, host: Host) {
 
   monaco.languages.registerHoverProvider("csharp", {
     async provideHover(model, position) {
+      const smart = await smartHover(model, position);
+      if (smart) return { contents: smart.contents.map((value) => ({ value })), range: smart.range };
       const at = await definitionsAt(model, position);
       const first = at?.found[0];
       if (!at || !first) return null;
@@ -113,6 +129,8 @@ export function registerCSharp(monaco: typeof Monaco, host: Host) {
 
   monaco.languages.registerReferenceProvider("csharp", {
     async provideReferences(model, position) {
+      const smart = await smartReferences(model, position);
+      if (smart) return smartLocations(smart);
       const word = model.getWordAtPosition(position)?.word;
       if (!word || !relative(model.uri)) return null;
       return locations(await occurrences(word), word);

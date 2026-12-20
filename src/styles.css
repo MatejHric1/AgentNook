@@ -2089,6 +2089,7 @@ button.prop-head:hover { color: var(--text); }
   color: var(--text);
 }
 .file-conflict[hidden] { display: none; }
+.lsp-bar { background: var(--raised); }
 .file-conflict span { flex: 1; min-width: 0; }
 .tree-input {
   display: block;

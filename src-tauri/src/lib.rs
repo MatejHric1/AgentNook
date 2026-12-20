@@ -4,6 +4,7 @@
 mod acp;
 mod designer;
 mod files;
+mod lsp;
 mod run;
 mod settings;
 mod setup;
@@ -806,6 +807,7 @@ pub fn run() {
         ))
         .manage(AppState::default())
         .manage(run::Runs::default())
+        .manage(lsp::Servers::default())
         .setup(|app| {
             build_tray(app)?;
             place_pet(app.handle())?;
@@ -874,7 +876,12 @@ pub fn run() {
             files::search_text,
             designer::parse_designer,
             run::run_project,
-            run::stop_project
+            run::stop_project,
+            lsp::lsp_status,
+            lsp::lsp_install,
+            lsp::lsp_start,
+            lsp::lsp_send,
+            lsp::lsp_stop
         ])
         .run(tauri::generate_context!())
         .expect("Agent Nook failed to start");

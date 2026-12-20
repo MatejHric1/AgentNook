@@ -69,6 +69,12 @@
             <button id="conflict-theirs" class="icon" type="button" data-i18n>Load from disk</button>
             <button id="conflict-mine" class="icon" type="button" data-i18n>Keep mine</button>
           </div>
+          <!-- The C# language server: the offer to download it, and what it is doing. -->
+          <div id="lsp-bar" class="file-conflict lsp-bar" hidden>
+            <span id="lsp-text"></span>
+            <button id="lsp-yes" class="icon" type="button"></button>
+            <button id="lsp-no" class="icon" type="button" data-i18n>Not now</button>
+          </div>
           <div id="code-host" class="code-host"></div>
           <div id="design-host" class="design-host" hidden></div>
           <!-- What the build and the started program print (the Run button). -->

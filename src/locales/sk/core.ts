@@ -40,4 +40,7 @@ export const core: Record<string, string> = {
   "Node.js is needed first.": "Najprv treba Node.js.",
   "npm (the tool for downloading packages) is missing next to Node.js.":
     "Pri Node.js chýba npm (nástroj na sťahovanie balíčkov).",
+  "The C# language server is not installed.": "Jazykový server C# nie je nainštalovaný.",
+  "The C# language server does not answer.": "Jazykový server C# neodpovedá.",
+  "The C# language server ended right away.": "Jazykový server C# hneď skončil.",
 };
