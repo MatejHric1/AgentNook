@@ -5,7 +5,7 @@ import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
 import { mountDesigner } from "./designer";
 import { findHandler, formTemplate, handlerMethod, namespaceOf, renamed } from "./designer-model";
-import { isChatFolder, localUrl, parseBuildLine, quoteCode, relativeTo } from "./format";
+import { buildTrouble, isChatFolder, localUrl, parseBuildLine, quoteCode, relativeTo } from "./format";
 import { registerCSharp } from "./csharp";
 import { iconKind, iconUrl } from "./file-icons";
 import { saveChat } from "./export";
@@ -383,6 +383,14 @@ function renderHead() {
   saveBtn.disabled = !anyDirty();
 }
 
+type MonacoLib = typeof import("monaco-editor");
+const whenReady: ((monaco: MonacoLib) => void)[] = [];
+/** Runs once the editor is loaded (at once when it already is) – for modules that add to it. */
+export function onEditorReady(run: (monaco: MonacoLib) => void) {
+  if (editor && lib) run(lib.monaco);
+  else whenReady.push(run);
+}
+
 /** Loads the editor on first use (it is a few MB, so the chat does not wait for it at start). */
 async function ensureEditor() {
   if (editor) return;
@@ -391,7 +399,14 @@ async function ensureEditor() {
   setupLsp(lib.monaco, (where, kind, state, detail) => {
     if (state === "failed") lspDetail.set(`${where}|${kind}`, detail ?? "");
     if (where === root) renderLsp();
-  }, lib.builtInTs);
+  }, lib.builtInTs, async (where, path) => {
+    // A rename reaches into other files: they get a tab, and everything is saved shortly after.
+    if (where !== root) return;
+    await load(path);
+    renderTabs();
+    window.setTimeout(() => (renderHead(), autosaveSoon()), 300);
+  });
+  for (const ready of whenReady.splice(0)) ready(lib.monaco);
   registerCSharp(lib.monaco, {
     root: () => root,
     isOpen: (path) => files.has(`${root}|${path}`),
@@ -662,6 +677,7 @@ const runOut = document.querySelector<HTMLElement>("#run-out")!;
 const runLog = document.querySelector<HTMLElement>("#run-log")!;
 const runStatus = document.querySelector<HTMLElement>("#run-status")!;
 const runTabs = document.querySelector<HTMLElement>("#run-tabs")!;
+const runFix = document.querySelector<HTMLButtonElement>("#run-fix")!;
 
 /** The run whose output the panel shows for the current project. */
 function shownRunOf(where: string): Run | undefined {
@@ -708,6 +724,7 @@ function renderRun(scroll = true) {
     runTabs.append(tab);
   }
   runStatus.textContent = run.status;
+  runFix.hidden = run.running || !run.lines.some((line) => parseBuildLine(line)?.kind === "error");
   runLog.replaceChildren(...run.lines.map(logLine));
   if (scroll) runLog.scrollTop = runLog.scrollHeight;
 }
@@ -874,6 +891,20 @@ void listen<{ root: string; target: string; code: number | null }>("run-exit", (
   if (payload.root === root) renderRun();
 });
 runBtn.addEventListener("click", () => void runProject());
+// "Fix": the errors of the shown run go to the agent (each once – a build repeats them).
+runFix.addEventListener("click", () => {
+  const run = shownRunOf(root);
+  if (!run) return;
+  const seen = new Set<string>();
+  const troubles = run.lines.flatMap((line) => {
+    const trouble = buildTrouble(run.root, line);
+    const key = trouble ? `${trouble.path}:${trouble.line}:${trouble.message}` : "";
+    if (!trouble || trouble.kind !== "error" || seen.has(key)) return [];
+    seen.add(key);
+    return [trouble];
+  });
+  window.dispatchEvent(new CustomEvent("nook-fix", { detail: troubles }));
+});
 splitter(document.querySelector<HTMLElement>("#run-edge")!, runOut, "agentnook.run.height", { edge: "top", min: 60, max: 600, initial: 150 });
 splitter(treeEdge, tree, "agentnook.tree.width", { edge: "right", min: 110, max: 520, initial: 190 });
 

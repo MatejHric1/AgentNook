@@ -33,6 +33,8 @@ import "./mention";
 import "./web";
 import "./git";
 import "./inline";
+import { fixWithAgent } from "./problems";
+import type { Trouble } from "./format";
 
 // Translate the static HTML and label the tray menu before anything else is rendered.
 initLang(true);
@@ -104,6 +106,7 @@ void (async () => {
   await loadSetup();
   if (setupReady()) {
     activate(tabs.find((t) => t.id === localStorage.getItem(ACTIVE_KEY)) ?? tabs[0] ?? null);
+    window.addEventListener("nook-fix", (event) => fixWithAgent((event as CustomEvent<Trouble[]>).detail));
     restoreFilesView(); // the Files view and its open files, as they were left
     // Tidying up, well after the start: snapshot stores nobody has used for weeks are removed.
     window.setTimeout(() => void invoke("checkpoint_tidy", { keep: tabs.map((tab) => tab.cwd) }).catch(() => {}), 30000);

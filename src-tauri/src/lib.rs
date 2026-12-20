@@ -678,7 +678,10 @@ async fn install_update(app: AppHandle) -> Result<(), String> {
 /// A click on the pet's world: shows or hides the main window.
 #[tauri::command]
 fn toggle_main(app: AppHandle) {
-    toggle_window(&app, false);
+    // A maximized window can sit behind other programs: the click then brings it back to the
+    // front instead of hiding it.
+    let behind = app.get_webview_window("main").is_some_and(|main| main.is_maximized().unwrap_or(false));
+    toggle_window(&app, behind);
 }
 
 /// Handles to the tray menu items, so their labels can be changed later.
@@ -827,6 +830,11 @@ pub fn run() {
             WindowEvent::CloseRequested { api, .. } => {
                 api.prevent_close();
                 let _ = window.hide();
+            }
+            // A small window floats above everything (it belongs to the room on the taskbar).
+            // A maximized one is a normal work window: other programs may come in front of it.
+            WindowEvent::Resized(_) if window.label() == "main" => {
+                let _ = window.set_always_on_top(!window.is_maximized().unwrap_or(false));
             }
             // When the room is dragged elsewhere, the open main window goes with it.
             WindowEvent::Moved(_) if window.label() == "pet" => {

@@ -43,6 +43,7 @@ type Client = {
 let monaco: typeof Monaco;
 let report: (root: string, kind: LspKind, state: LspState, detail?: string) => void = () => {};
 let builtIn: (on: boolean) => void = () => {};
+let makeOpen: (root: string, path: string) => Promise<unknown> = async () => {};
 const clients = new Map<string, Client>(); // by folder and kind (`keyOf`)
 const states = new Map<string, LspState>();
 const keyOf = (root: string, kind: LspKind) => `${root}\n${kind}`;
@@ -242,6 +243,9 @@ async function start(root: string, kind: LspKind) {
       rootUri,
       rootPath: root,
       workspaceFolders: [{ uri: rootUri, name: root.split(/[\\/]/).pop() }],
+      // TypeScript: renaming an imported name renames the thing itself everywhere, not just
+      // locally as `import { add as sum }`.
+      initializationOptions: kind === "typescript" ? { preferences: { providePrefixAndSuffixTextForRename: false } } : undefined,
       capabilities: {
         workspace: { configuration: true, workspaceFolders: true },
         window: { workDoneProgress: true },
@@ -250,6 +254,8 @@ async function start(root: string, kind: LspKind) {
           hover: { contentFormat: ["markdown", "plaintext"] },
           definition: {},
           references: {},
+          rename: {},
+          formatting: {},
           publishDiagnostics: { tagSupport: { valueSet: [1, 2] } },
           diagnostic: {},
           semanticTokens: { requests: { full: true }, formats: ["relative"], tokenTypes: TOKEN_TYPES, tokenModifiers: TOKEN_MODIFIERS },
@@ -370,10 +376,53 @@ async function locations(found: Place[] | null, root: string): Promise<Monaco.la
   return result;
 }
 
-export function setupLsp(lib: typeof Monaco, onState: typeof report, onBuiltIn: typeof builtIn = () => {}) {
+/**
+ * A change the server wants to make (a rename touches many files) as Monaco wants it. Every
+ * touched file is opened in the editor first (`makeOpen`), so the change can be seen, undone and saved.
+ */
+async function workspaceEdit(edit: Json | null, root: string): Promise<Monaco.languages.WorkspaceEdit | null> {
+  if (!edit) return null;
+  // Two shapes are allowed: `changes` by address, or `documentChanges` as a list.
+  const perFile: [string, Json[]][] = Array.isArray(edit.documentChanges)
+    ? edit.documentChanges.filter((change: Json) => change.textDocument && change.edits).map((change: Json) => [change.textDocument.uri, change.edits])
+    : Object.entries((edit.changes ?? {}) as Record<string, Json[]>);
+  const edits: Monaco.languages.IWorkspaceTextEdit[] = [];
+  for (const [address, changes] of perFile) {
+    const path = inProject(address, root);
+    if (path === null) continue; // never a file outside the project
+    await makeOpen(root, path);
+    const { uri } = await modelOf(root, path);
+    for (const change of changes) edits.push({ resource: uri, versionId: undefined, textEdit: { range: toRange(change.range), text: String(change.newText ?? "") } });
+  }
+  return { edits };
+}
+
+export function setupLsp(lib: typeof Monaco, onState: typeof report, onBuiltIn: typeof builtIn = () => {}, onOpen: typeof makeOpen = async () => {}) {
   monaco = lib;
   report = onState;
   builtIn = onBuiltIn;
+  makeOpen = onOpen;
+
+  // F2: the server knows every place the name is used, in all files.
+  monaco.languages.registerRenameProvider([...LANGS.csharp, ...LANGS.typescript], {
+    async provideRenameEdits(model, position, newName) {
+      const here = at(model, position);
+      if (!here) return null;
+      const edit = await request<Json>(here.client, "textDocument/rename", { ...here.params, newName }, 30000);
+      const result = await workspaceEdit(edit, here.client.root);
+      return result?.edits.length ? result : { edits: [], rejectReason: here.client.refused || "This cannot be renamed." };
+    },
+  });
+  // Shift+Alt+F for C# (TypeScript and JavaScript are formatted by Monaco itself).
+  monaco.languages.registerDocumentFormattingEditProvider(LANGS.csharp, {
+    async provideDocumentFormattingEdits(model, options) {
+      const client = clientOf(model);
+      const uri = addressOf(model);
+      if (!client?.ready || !client.opened.has(uri)) return null;
+      const edits = await request<Json[]>(client, "textDocument/formatting", { textDocument: { uri }, options: { tabSize: options.tabSize, insertSpaces: options.insertSpaces } }, 15000);
+      return (edits ?? []).map((edit) => ({ range: toRange(edit.range), text: String(edit.newText ?? "") }));
+    },
+  });
   void listen<{ root: string; kind: LspKind; message: Json }>("lsp-message", ({ payload }) => {
     const client = clients.get(keyOf(payload.root, payload.kind));
     if (client && payload.message) received(client, payload.message);

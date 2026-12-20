@@ -37,6 +37,13 @@ export async function sendText(tab: Tab, text: string): Promise<boolean> {
   return true;
 }
 
+/** Sends a ready-made message now, or puts it in the queue while the agent works. */
+export function submitText(tab: Tab, text: string) {
+  if (!tab.sessionId) return;
+  if (tab.busy) queuePrompt(tab, text, []);
+  else void runPrompt(tab, text, []).then(() => tab === active && renderChrome());
+}
+
 /** Commands that only show something (/usage, /model without a name…) run at once, even mid-turn. */
 function isLookOnly(text: string): boolean {
   return /^\/(usage|model|update|setup)\s*$/i.test(text);

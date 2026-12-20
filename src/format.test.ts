@@ -5,7 +5,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 vi.hoisted(() => vi.stubGlobal("navigator", { language: "en" }));
 
 import { canSleep, dropIndex, elapsed, fuzzyScore, matchesQuery, parseBuildLine, pendingPrefs, pinnedFirst, relativeTo, shortCount, pendingChanges, fileRef, resolveFile, mentionQuery, quoteCode, previewAddress, isWebPage, localUrl } from "./format";
-import { filterCommands, folderName, mergeSettings, quotaSummary, timeAgo, uniqueMeters } from "./format";
+import { buildTrouble, filterCommands, fixRequest, folderName, mergeSettings, quotaSummary, timeAgo, uniqueMeters } from "./format";
 
 describe("folderName", () => {
   it("handles Windows and forward slashes, and a trailing slash", () => {
@@ -80,6 +80,21 @@ describe("subscription limits", () => {
   it("the same limit from two pools is kept once and one without data is dropped", () => {
     const twice = [...pools, { poolId: "copy", meters: [{ meterId: "five_hour", label: "5-hour limit", usedPercent: 41.6 }] }];
     expect(uniqueMeters(twice).map((m) => `${m.meterId}:${m.usedPercent}`)).toEqual(["five_hour:41.6", "seven_day:9.2", "seven_day:19"]);
+  });
+});
+
+describe("problems for the agent", () => {
+  it("one problem is a sentence, several are a list that is cut when long", () => {
+    const one = { path: "src/a.ts", line: 3, message: "Type 'string' is not\n  assignable", code: "2322", kind: "error" as const };
+    expect(fixRequest([one])).toBe("Fix this error and tell me in a sentence what was wrong:\nsrc/a.ts:3 – error 2322: Type 'string' is not assignable");
+    const many = fixRequest([one, { ...one, line: 9, kind: "warning", code: undefined }, one], 2);
+    expect(many.split("\n")).toEqual(["Fix these problems and tell me briefly what was wrong:", "- src/a.ts:3 – error 2322: Type 'string' is not assignable", "- src/a.ts:9 – warning: Type 'string' is not assignable", "(and 1 more)"]);
+  });
+
+  it("a line of build output becomes a problem with a path inside the project", () => {
+    const found = buildTrouble("C:\\app", "C:\\app\\Form1.cs(14,5): error CS1002: ; expected [C:\\app\\App.csproj]");
+    expect(found).toEqual({ path: "Form1.cs", line: 14, column: 5, kind: "error", code: "CS1002", message: "; expected" });
+    expect(buildTrouble("C:\\app", "Build succeeded.")).toBeNull();
   });
 });
 

@@ -153,6 +153,28 @@ export function relativeTo(root: string, path: string): string | null {
   return full.slice(base.length + 1);
 }
 
+/** A problem in a file of the project (line and column from 1). */
+export type Trouble = { path: string; line: number; column?: number; message: string; code?: string; kind: "error" | "warning" };
+/**
+ * The message that asks the agent to fix problems. It is for the agent, so it is in English
+ * whatever the app's language is. Long lists are cut – the agent sees the rest when it builds.
+ */
+export function fixRequest(troubles: Trouble[], max = 25): string {
+  const line = (one: Trouble) => `${one.path}:${one.line} – ${one.kind}${one.code ? ` ${one.code}` : ""}: ${one.message.replace(/\s*\n\s*/g, " ")}`;
+  if (troubles.length === 1) return `Fix this ${troubles[0].kind} and tell me in a sentence what was wrong:\n${line(troubles[0])}`;
+  const shown = troubles.slice(0, max).map((one) => `- ${line(one)}`);
+  const more = troubles.length > max ? `\n(and ${troubles.length - max} more)` : "";
+  return `Fix these problems and tell me briefly what was wrong:\n${shown.join("\n")}${more}`;
+}
+/** The text of a build problem after "error CS1002:" – for the list handed to the agent. */
+export function buildTrouble(root: string, text: string): Trouble | null {
+  const problem = parseBuildLine(text);
+  if (!problem) return null;
+  const m = /:\s*(?:error|warning)\s*([A-Za-z]+\d+)?\s*:\s*(.*?)(?:\s*\[[^\]]*\])?\s*$/.exec(text);
+  const path = relativeTo(root, problem.path) ?? problem.path.replace(/\\/g, "/");
+  return { path, line: problem.line, column: problem.column, kind: problem.kind, code: m?.[1], message: m?.[2] ?? text.trim() };
+}
+
 export type TranscriptEntry = { kind: "user" | "agent" | "tool"; text: string };
 /** A conversation as a Markdown document: headings for who speaks, tools as short quoted lines. */
 export function transcriptMarkdown(title: string, agent: string, entries: TranscriptEntry[]): string {
