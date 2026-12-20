@@ -6,6 +6,8 @@ export type Prop = { name: string; value: string; line: number; end: number };
 export type Control = {
   name: string;
   kind: string;
+  /** The class as written in the file ("Guna.UI2.WinForms.Guna2Button"). */
+  class?: string;
   /** "" = directly on the form, null = not placed anywhere (a timer, a menu item…). */
   parent: string | null;
   props: Prop[];
@@ -287,6 +289,19 @@ export const COMPONENTS: Record<string, boolean> = {
   PrintDialog: false, PrintDocument: false, PrintPreviewDialog: false, PageSetupDialog: false, FileSystemWatcher: false,
 };
 
+/** Guna's components: they sit under the form and are created with `components`. */
+export const GUNA_COMPONENTS = ["Guna2Elipse", "Guna2BorderlessForm", "Guna2DragControl", "Guna2ShadowForm", "Guna2AnimateWindow"];
+for (const kind of GUNA_COMPONENTS) COMPONENTS[kind] = true;
+/** Guna's controls the toolbox offers, with the size the library gives a new one. */
+export const GUNA_SIZE: Record<string, [number, number]> = {
+  Guna2Button: [180, 45], Guna2GradientButton: [180, 45], Guna2CircleButton: [64, 64], Guna2ImageButton: [64, 54],
+  Guna2TextBox: [200, 36], Guna2ComboBox: [140, 36], Guna2NumericUpDown: [100, 36], Guna2DateTimePicker: [200, 36],
+  Guna2HtmlLabel: [90, 15], Guna2CheckBox: [110, 17], Guna2RadioButton: [110, 17], Guna2ToggleSwitch: [35, 20],
+  Guna2Panel: [200, 100], Guna2GradientPanel: [200, 100], Guna2ShadowPanel: [200, 200], Guna2GroupBox: [300, 200],
+  Guna2PictureBox: [300, 200], Guna2CirclePictureBox: [64, 64], Guna2ProgressBar: [300, 30], Guna2DataGridView: [240, 150],
+  Guna2Separator: [200, 10],
+};
+
 /** Classes that need their full name: `Timer` alone could also be System.Threading.Timer. */
 const FULL_NAME: Record<string, string> = { Timer: "System.Windows.Forms.Timer", PrintDocument: "System.Drawing.Printing.PrintDocument", FileSystemWatcher: "System.IO.FileSystemWatcher" };
 
@@ -360,7 +375,12 @@ export function trayOf(form: Form): Control[] {
 export function addControl(form: Form, kind: string, parent: string, x: number, y: number, lineAt: (line: number) => string): { name: string; edits: Edit[] } {
   const name = newName(form, kind);
   const self = form.uses_this ? "this." : "";
-  const type = FULL_NAME[kind] ?? `${form.qualified ? "System.Windows.Forms." : ""}${kind}`;
+  // A control of a library is created the way the form already writes that class; Guna's
+  // namespace we know. Our own kinds get the Windows Forms namespace when the file spells it out.
+  const look = lookOf(kind);
+  const foreign = look !== kind || !!GUNA_SIZE[kind] || GUNA_COMPONENTS.includes(kind);
+  const written = form.controls.find((c) => c.kind === kind)?.class;
+  const type = FULL_NAME[kind] ?? (foreign ? (written ?? (/^Guna2/.test(kind) ? `Guna.UI2.WinForms.${kind}` : kind)) : `${form.qualified ? "System.Windows.Forms." : ""}${kind}`);
   const indent = `${indentOf(lineAt(form.end_line))}    `;
   const isItem = ITEM_KINDS.has(kind);
   const isComponent = kind in COMPONENTS;
@@ -376,13 +396,15 @@ export function addControl(form: Form, kind: string, parent: string, x: number, 
   const props: Record<string, string> = {};
   if (!isComponent) props.Name = `"${name}"`;
   if (!isComponent && !isItem) {
-    const size = DEFAULT_SIZE[kind] ?? [100, 30];
+    const size = GUNA_SIZE[kind] ?? DEFAULT_SIZE[foreign ? look : kind] ?? [100, 30];
     const tabs = form.controls.map((c) => numbers(prop(c.props, "TabIndex")?.value ?? "")[0] ?? -1);
     if (!SELF_PLACED.has(kind)) props.Location = pointExpr(form, x, y);
     props.Size = sizeExpr(form, size[0], size[1]);
     props.TabIndex = String(Math.max(-1, ...tabs) + 1);
   }
-  for (const [key, value] of Object.entries(NEW_PROPS[kind] ?? {})) props[key] = value === "$name" ? `"${name}"` : value;
+  // A library's control may lack the properties ours start with; a text is all it gets.
+  const starts = foreign ? (["Button", "Label", "LinkLabel", "CheckBox", "RadioButton", "GroupBox"].includes(look) ? { Text: "$name" } : {}) : (NEW_PROPS[kind] ?? {});
+  for (const [key, value] of Object.entries(starts)) props[key] = value === "$name" ? `"${name}"` : value;
   const formBlock = form.block_line ?? form.end_line;
   if (Object.keys(props).length) {
     const block = ["// ", `// ${name}`, "// ", ...Object.keys(props).sort().map((key) => `${self}${name}.${key} = ${props[key]};`)];

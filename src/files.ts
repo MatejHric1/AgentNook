@@ -123,6 +123,7 @@ function showDesign(on: boolean) {
     text: () => model.getValue(),
     line: (index) => model.getLineContent(index + 1),
     name: file.path.split("/").pop()!.replace(/\.designer\.cs$/i, ""),
+    references: async (text) => (await invoke<unknown[]>("search_text", { root, query: text, matchCase: true, ext: "csproj" })).length > 0,
     openHandler: (handler, args) => void openHandler(file.path.replace(/\.designer\.cs$/i, ".cs"), handler, args),
     showCode(line) {
       showDesign(false);

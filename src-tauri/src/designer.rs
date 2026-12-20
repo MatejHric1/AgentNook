@@ -25,6 +25,9 @@ pub struct Control {
     pub name: String,
     /// The class without its namespace, e.g. `Button`.
     pub kind: String,
+    /// The class as it is written in the file, e.g. `System.Windows.Forms.Button` or
+    /// `Guna.UI2.WinForms.Guna2Button` – what a second control of this kind must be created as.
+    pub class: String,
     /// The control it was added to; empty = directly on the form; `None` = added nowhere
     /// (a timer, a menu item… – things that are not drawn as a box on the form).
     pub parent: Option<String>,
@@ -136,7 +139,7 @@ fn arguments(text: &str) -> Option<&str> {
 /// `new System.Windows.Forms.Button()` → `Button`. Only constructors without arguments count
 /// (that is how the designer creates controls; `new Point(1, 2)` is a value, not a control),
 /// plus `new Timer(components)` – the way components such as timers are created.
-fn created_kind(value: &str) -> Option<String> {
+fn created_kind(value: &str) -> Option<(String, String)> {
     let rest = value.strip_prefix("new ")?.trim();
     let class = rest
         .strip_suffix("()")
@@ -144,7 +147,8 @@ fn created_kind(value: &str) -> Option<String> {
         .or_else(|| rest.strip_suffix("(this.components)"))?
         .trim();
     let kind = class.rsplit('.').next()?;
-    is_identifier(kind).then(|| kind.to_string())
+    // A tuple: two values returned together – the short kind and the class as written.
+    is_identifier(kind).then(|| (kind.to_string(), class.to_string()))
 }
 
 pub fn parse(text: &str) -> Form {
@@ -210,7 +214,7 @@ pub fn parse(text: &str) -> Form {
         if let Some((left, value)) = split_assignment(statement) {
             // A new control: `button1 = new Button()`.
             if is_identifier(left) {
-                if let Some(kind) = created_kind(value) {
+                if let Some((kind, class)) = created_kind(value) {
                     if left == "components" {
                         // `components = new Container();` – the holder of timers and such, not a control.
                         form.has_components = true;
@@ -220,6 +224,7 @@ pub fn parse(text: &str) -> Form {
                     form.controls.push(Control {
                         name: left.to_string(),
                         kind,
+                        class,
                         parent: None,
                         props: Vec::new(),
                         items: Vec::new(),

@@ -11,7 +11,6 @@ import {
   type Control,
   type Edit,
   type Form,
-  ITEM_KINDS,
   type Rect,
   addControl,
   addEvent,
@@ -24,6 +23,9 @@ import {
   formSize,
   itemOwner,
   layout,
+  GUNA_COMPONENTS,
+  GUNA_SIZE,
+  ITEM_KINDS,
   lookOf,
   paintsItself,
   numbers,
@@ -55,6 +57,8 @@ export interface Doc {
   openHandler(handler: string, args: string): void;
   /** Switches to the code of the designer file itself, at the given line. */
   showCode(line: number): void;
+  /** Is this text written in a project file of the project (`Guna.UI2` = the package is referenced)? */
+  references?(text: string): Promise<boolean>;
   /** Renames a control in the designer file and in the form's code file. */
   rename(from: string, to: string): void;
 }
@@ -138,6 +142,7 @@ export function mountDesigner(host: HTMLElement, doc: Doc, rails: Rails) {
     const parsed = await invoke<Form>("parse_designer", { text: doc.text() });
     if (mine !== request) return; // a newer refresh is already on its way
     form = parsed;
+    if (libraryKey() !== toolsFor) renderTools(); // the form started (or stopped) using a library
     if (selected && !byName(selected)) selected = null;
     draw();
   }
@@ -518,10 +523,31 @@ export function mountDesigner(host: HTMLElement, doc: Doc, rails: Rails) {
   tools.append(toolSearch, toolList);
   toolSearch.addEventListener("input", renderTools);
 
+  // Does the project reference Guna? Asked once; a form that already uses it needs no asking.
+  let gunaInProject = false;
+  void doc.references?.("Guna.UI2").then((yes) => {
+    gunaInProject = yes;
+    if (libraryKey() !== toolsFor) renderTools();
+  }).catch(() => {});
+  const standard = new Set(TOOLBOX.flatMap(([, kinds]) => kinds));
+  /** The groups for controls of libraries: Guna's own list, and whatever else this form already uses. */
+  function libraryGroups(): [string, string[]][] {
+    const groups: [string, string[]][] = [];
+    const used = [...new Set((form?.controls ?? []).map((c) => c.kind))];
+    if (gunaInProject || used.some((kind) => /^Guna2/.test(kind))) groups.push(["Guna", [...Object.keys(GUNA_SIZE), ...GUNA_COMPONENTS]]);
+    const others = used.filter((kind) => !standard.has(kind) && !ITEM_KINDS.has(kind) && kind !== "TabPage" && !/^Guna2/.test(kind)).sort();
+    if (others.length) groups.push(["Used in this form", others]);
+    return groups;
+  }
+  const libraryKey = () => JSON.stringify(libraryGroups());
+  let toolsFor = "";
+
   function renderTools() {
     toolList.replaceChildren();
     const query = toolSearch.value.trim().toLowerCase();
-    for (const [group, kinds] of TOOLBOX) {
+    const libraries = libraryGroups();
+    toolsFor = JSON.stringify(libraries);
+    for (const [group, kinds] of [...libraries, ...TOOLBOX]) {
       const match = kinds.filter((kind) => kind.toLowerCase().includes(query));
       if (!match.length) continue;
       const key = `tool:${group}`;

@@ -83,6 +83,7 @@ export const chat: Record<string, string> = {
   "Name – type a new one to rename": "Meno – napíš nové a prvok sa premenuje",
   "Unhook the handler (its code stays)": "Odpojiť obsluhu (jej kód ostane)",
   "Common controls": "Bežné prvky",
+  "Used in this form": "Použité v tomto formulári",
   "Containers": "Kontajnery",
   "Data": "Údaje",
   "Menus & toolbars": "Ponuky a lišty",

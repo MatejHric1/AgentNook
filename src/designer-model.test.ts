@@ -215,6 +215,18 @@ describe("adding and deleting controls", () => {
     expect(out.indexOf("    Controls.Add(button2);")).toBe(out.indexOf("    Controls.Add(panel1);") - 1);
     expect(out[out.length - 1]).toBe("private Button button2;");
   });
+  it("adds a control of a library with its own namespace, size and no foreign properties", () => {
+    const { name, edits } = addControl(parsed(), "Guna2Button", "", 10, 20, lineAt);
+    const out = applied(edits);
+    expect(name).toBe("guna2Button1");
+    expect(out).toContain("    guna2Button1 = new Guna.UI2.WinForms.Guna2Button();");
+    expect(out).toContain("    guna2Button1.Size = new Size(180, 45);");
+    expect(out).toContain('    guna2Button1.Text = "guna2Button1";');
+    expect(out.some((line) => line.includes("UseVisualStyleBackColor") && line.includes("guna2"))).toBe(false);
+    expect(out).toContain("private Guna.UI2.WinForms.Guna2Button guna2Button1;");
+    const round = applied(addControl(parsed(), "Guna2Elipse", "", 0, 0, lineAt).edits);
+    expect(round).toContain("    guna2Elipse1 = new Guna.UI2.WinForms.Guna2Elipse(components);");
+  });
   it("adds a control into a container, in the old style when the file uses it", () => {
     const { edits } = addControl({ ...parsed(), uses_this: true, qualified: true }, "Label", "panel1", 1, 2, lineAt);
     const out = applied(edits);
