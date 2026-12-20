@@ -148,8 +148,46 @@ function showDesign(on: boolean) {
   void designer.refresh();
 }
 
+// Which files each project had open, and whether the Files view was open: kept across restarts.
+const STATE_KEY = "agentnook.files.state";
+type Kept = { open?: boolean; projects?: Record<string, { tabs: string[]; shown?: string }> };
+function kept(): Kept {
+  try {
+    return JSON.parse(localStorage.getItem(STATE_KEY) ?? "{}") as Kept;
+  } catch {
+    return {};
+  }
+}
+let keptText = localStorage.getItem(STATE_KEY) ?? "";
+function keep() {
+  const state = kept();
+  state.open = isOpen();
+  state.projects ??= {};
+  if (root && openTabs.has(root)) state.projects[root] = { tabs: (openTabs.get(root) ?? []).slice(0, 30), shown: shown.get(root) };
+  const text = JSON.stringify(state);
+  if (text !== keptText) remember(STATE_KEY, (keptText = text));
+}
+
+/** Opens again the files a project had open last time (the ones that still exist). */
+async function reopen(where: string, saved: { tabs: string[]; shown?: string }) {
+  for (const path of saved.tabs) {
+    if (root !== where) return;
+    await load(path).catch(() => {});
+  }
+  if (root !== where) return;
+  const last = saved.shown && files.has(`${where}|${saved.shown}`) ? saved.shown : openTabs.get(where)?.[0];
+  if (last) await openFile(last);
+  else renderHead();
+}
+
+/** At startup: the Files view opens again if it was open when the app was closed. */
+export function restoreFilesView() {
+  if (kept().open && active && isEditorOn() && !isOpen()) toggleFiles(true);
+}
+
 /** The row of tabs above the editor: one for every open file of the shown project. */
 function renderTabs() {
+  keep();
   tabsEl.replaceChildren();
   for (const path of openTabs.get(root) ?? []) {
     const file = files.get(`${root}|${path}`);
@@ -569,22 +607,64 @@ export async function syncWithDisk() {
 }
 
 // --- Run: build and start the project, and show what it prints ---
+// A project can have several things running at once (its API and its web front end): each has
+// a tab in the output panel.
 
-type Run = { lines: string[]; running: boolean; stopped: boolean; status: string };
-const runs = new Map<string, Run>(); // by project folder
+type Run = { root: string; id: string; label: string; lines: string[]; running: boolean; stopped: boolean; status: string; previewed?: boolean };
+const runs = new Map<string, Run>(); // by "project folder|target id"
+const shownRun = new Map<string, string>(); // whose output each project shows (a key of `runs`)
+const runKey = (where: string, id: string) => `${where}|${id}`;
+const runsOf = (where: string) => [...runs.values()].filter((run) => run.root === where);
 const MAX_LINES = 2000;
 const runBtn = document.querySelector<HTMLButtonElement>("#run-btn")!;
 const runOut = document.querySelector<HTMLElement>("#run-out")!;
 const runLog = document.querySelector<HTMLElement>("#run-log")!;
 const runStatus = document.querySelector<HTMLElement>("#run-status")!;
+const runTabs = document.querySelector<HTMLElement>("#run-tabs")!;
+
+/** The run whose output the panel shows for the current project. */
+function shownRunOf(where: string): Run | undefined {
+  const list = runsOf(where);
+  return runs.get(shownRun.get(where) ?? "") ?? list[list.length - 1];
+}
 
 function renderRun(scroll = true) {
-  const run = runs.get(root);
-  runBtn.textContent = run?.running ? t("■ Stop") : t("▶ Run");
-  runBtn.toggleAttribute("data-running", !!run?.running);
+  // The button speaks about the target it would start: running → it stops that one.
+  const picked = targetOf(root);
+  const pickedRuns = picked ? runs.get(runKey(root, picked.id))?.running : runsOf(root).some((run) => run.running);
+  runBtn.textContent = pickedRuns ? t("■ Stop") : t("▶ Run");
+  runBtn.toggleAttribute("data-running", !!pickedRuns);
+  const run = shownRunOf(root);
   if (!run) {
     runOut.hidden = true;
     return;
+  }
+  runTabs.replaceChildren();
+  for (const one of runsOf(root)) {
+    const tab = document.createElement("button");
+    tab.type = "button";
+    tab.className = "file-tab";
+    tab.title = one.label;
+    tab.toggleAttribute("data-current", one === run);
+    tab.toggleAttribute("data-running", one.running);
+    const label = document.createElement("span");
+    label.textContent = one.label || t("Run");
+    const close = document.createElement("span");
+    close.className = "file-close";
+    close.textContent = "×";
+    close.title = one.running ? t("Stop") : t("Close");
+    close.addEventListener("click", (event) => {
+      event.stopPropagation();
+      if (one.running) return void stopRun(one);
+      runs.delete(runKey(one.root, one.id));
+      renderRun();
+    });
+    tab.append(label, close);
+    tab.addEventListener("click", () => {
+      shownRun.set(root, runKey(one.root, one.id));
+      renderRun();
+    });
+    runTabs.append(tab);
   }
   runStatus.textContent = run.status;
   runLog.replaceChildren(...run.lines.map(logLine));
@@ -638,38 +718,51 @@ async function loadTargets(where: string) {
   runPick.hidden = list.length < 2 || isChatFolder(where);
   const first = targetOf(where);
   runBtn.title = first ? `${first.label} (F5)` : t("Build and start the project (F5)");
+  renderRun(false);
 }
+// The arrow beside Run: everything the project can start. A click starts that one (others keep
+// running) and makes it the one F5 starts; a running one is just shown.
 runPick.addEventListener("click", (event) => {
   const where = root;
   const current = targetOf(where)?.id;
-  showTreeMenu(event, (targets.get(where) ?? []).map((one) => [`${one.id === current ? "● " : ""}${one.label}`, () => {
-    remember(TARGET_KEY, JSON.stringify({ ...pickedIds(), [where]: one.id }));
-    void loadTargets(where);
-    if (!runs.get(where)?.running) void runProject();
-  }]));
+  showTreeMenu(event, (targets.get(where) ?? []).map((one) => {
+    const running = runs.get(runKey(where, one.id))?.running;
+    return [`${running ? "▶ " : one.id === current ? "● " : ""}${one.label}`, () => {
+      remember(TARGET_KEY, JSON.stringify({ ...pickedIds(), [where]: one.id }));
+      void loadTargets(where);
+      if (!running) return void runProject(false);
+      shownRun.set(where, runKey(where, one.id));
+      runOut.hidden = false;
+      renderRun();
+    }];
+  }));
 });
 
-/** The Run button: starts the project, or stops it when it is running. */
-async function runProject() {
+async function stopRun(run: Run) {
+  run.stopped = true;
+  await invoke("stop_project", { root: run.root, target: run.id }).catch(() => {});
+}
+
+/** The Run button: starts the picked target of the project, or stops it when it is running. */
+async function runProject(toggle = true) {
   const where = root;
   if (!where) return;
-  const running = runs.get(where);
-  if (running?.running) {
-    running.stopped = true;
-    await invoke("stop_project", { root: where });
-    return;
-  }
-  const run: Run = { lines: [], running: true, stopped: false, status: t("Building…") };
-  runs.set(where, run);
+  if (!targets.has(where)) await loadTargets(where);
+  const target = targetOf(where);
+  const key = runKey(where, target?.id ?? "");
+  const running = runs.get(key);
+  if (running?.running) return toggle ? stopRun(running) : undefined;
+  const run: Run = { root: where, id: target?.id ?? "", label: target?.label ?? "", lines: [], running: true, stopped: false, status: t("Building…") };
+  runs.set(key, run);
+  shownRun.set(where, key);
   runOut.hidden = false;
   renderRun();
   try {
     // The build reads the files from disk, so everything edited in this project is saved first.
     for (const file of files.values()) if (file.root === where) await saveFile(file);
     renderHead();
-    if (!targets.has(where)) await loadTargets(where);
-    const project = await invoke<string>("run_project", { root: where, target: targetOf(where)?.id ?? null });
-    if (run.running) run.status = t("Running {0}", project);
+    const started = await invoke<Target>("run_project", { root: where, target: target?.id ?? null });
+    if (run.running) run.status = t("Running {0}", started.label);
   } catch (error) {
     run.running = false;
     run.status = t(String(error));
@@ -677,20 +770,26 @@ async function runProject() {
   if (root === where) renderRun();
 }
 
-void listen<{ root: string; line: string }>("run-output", ({ payload }) => {
-  const run = runs.get(payload.root);
+void listen<{ root: string; target: string; line: string }>("run-output", ({ payload }) => {
+  const run = runs.get(runKey(payload.root, payload.target));
   if (!run) return;
   run.lines.push(payload.line);
   if (run.lines.length > MAX_LINES) run.lines.splice(0, run.lines.length - MAX_LINES);
-  if (payload.root !== root || runOut.hidden) return;
+  // A web front end announces its address: show it in the preview straight away (once per run).
+  const address = !run.previewed && /^npm |manage\.py/.test(run.label) ? localUrl(payload.line) : null;
+  if (address && payload.root === root && isOpen()) {
+    run.previewed = true;
+    window.dispatchEvent(new CustomEvent("nook-preview-auto", { detail: address }));
+  }
+  if (payload.root !== root || runOut.hidden || shownRunOf(root) !== run) return;
   // Add just the new line (redrawing everything on each line would be slow during a build).
   const atEnd = runLog.scrollTop + runLog.clientHeight >= runLog.scrollHeight - 30;
   runLog.append(logLine(payload.line));
   while (runLog.childElementCount > MAX_LINES) runLog.firstElementChild!.remove();
   if (atEnd) runLog.scrollTop = runLog.scrollHeight;
 });
-void listen<{ root: string; code: number | null }>("run-exit", ({ payload }) => {
-  const run = runs.get(payload.root);
+void listen<{ root: string; target: string; code: number | null }>("run-exit", ({ payload }) => {
+  const run = runs.get(runKey(payload.root, payload.target));
   if (!run) return;
   run.running = false;
   run.status = run.stopped ? t("Stopped.") : payload.code === 0 ? t("Finished.") : t("Ended with an error (code {0}).", String(payload.code ?? "?"));
@@ -972,7 +1071,7 @@ export function refreshFiles() {
     current = null;
     editor?.setModel(null);
     showDesign(false);
-    runOut.hidden = !runs.get(root)?.running;
+    runOut.hidden = !runsOf(root).some((run) => run.running);
     renderRun();
   }
   runBtn.hidden = isChatFolder(root); // a chat without a project has nothing to build and start
@@ -982,7 +1081,9 @@ export function refreshFiles() {
   void loadTargets(root);
   void fillFolder(tree, "", 0);
   const last = shown.get(root);
+  const saved = openTabs.has(root) ? undefined : kept().projects?.[root];
   if (opensItself) renderHead();
+  else if (saved?.tabs.length) void reopen(root, saved);
   else if (last) void openFile(last);
   else renderHead();
 }
@@ -995,6 +1096,7 @@ export function toggleFiles(open = !isOpen()) {
   chatEdge.hidden = !open || !appEl.hasAttribute("data-chat-side");
   if (open) refreshFiles();
   else tell("project");
+  keep();
 }
 
 filesBtn.hidden = !isEditorOn();

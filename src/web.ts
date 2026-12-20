@@ -16,6 +16,13 @@ const frame = document.querySelector<HTMLIFrameElement>("#web-frame")!;
 const address = document.querySelector<HTMLInputElement>("#web-address")!;
 const railBtn = document.querySelector<HTMLButtonElement>("#rail-web")!;
 const pageBtn = document.querySelector<HTMLButtonElement>("#preview-btn")!;
+const hint = document.querySelector<HTMLElement>("#web-hint")!;
+/** Empties the panel: instead of a white rectangle it says how to get a page here. */
+function blank() {
+  frame.src = "about:blank";
+  frame.hidden = true;
+  hint.hidden = false;
+}
 const OPEN_KEY = "agentnook.web.open";
 const LAST_KEY = "agentnook.web.last"; // the address each project showed last (JSON by folder)
 const isShown = () => !panel.hidden;
@@ -32,6 +39,8 @@ function lastAddresses(): Record<string, string> {
 /** Shows an address in the panel (and remembers it for the project). */
 function go(url: string) {
   address.value = url;
+  frame.hidden = false;
+  hint.hidden = true;
   // Setting \`src\` again loads the page again, also when the address did not change.
   frame.src = url;
   const root = currentRoot();
@@ -58,7 +67,7 @@ function show(on: boolean, load = true) {
   panel.hidden = edge.hidden = !on;
   railBtn.setAttribute("aria-pressed", String(on));
   remember(OPEN_KEY, on ? "1" : "0");
-  if (!on) return void (frame.src = "about:blank");
+  if (!on) return blank();
   if (load) void restore();
 }
 
@@ -70,12 +79,19 @@ async function restore() {
   const last = lastAddresses()[root];
   const file = currentFile();
   // The local server gets a new port every time the app starts: an old address of it is stale.
-  if (last && !/^http:\/\/127\.0\.0\.1:\d+\//.test(last)) go(last);
+  if (last && !/^http:\/\/127\.0\.0\.1:\d+\//.test(last)) {
+    // The address stays in the box either way; the page is loaded only when something answers there.
+    address.value = last;
+    const alive = await answers(last);
+    if (root !== currentRoot()) return;
+    if (alive) go(last);
+    else blank();
+  }
   else if (file && isWebPage(file)) go(own + file.split("/").map(encodeURIComponent).join("/"));
   else if (last) go(own + last.replace(/^http:\/\/127\.0\.0\.1:\d+\//, ""));
   else {
     address.value = "";
-    frame.src = "about:blank";
+    blank();
   }
 }
 
@@ -95,12 +111,26 @@ onFilesChange((what) => {
 
 railBtn.addEventListener("click", () => show(!isShown()));
 // A click on an address in the Run output ("Local: http://localhost:3000") shows it here.
-window.addEventListener("nook-preview", (event) => {
+function preview(event: Event, onlyWhenIdle: boolean) {
   const url = previewAddress((event as CustomEvent<string>).detail);
   if (!url || !filesOpen()) return;
+  // A started project shows itself only in an idle panel – it must not replace a page you are looking at.
+  if (onlyWhenIdle && isShown() && !frame.hidden) return;
   show(true, false);
   go(url);
-});
+}
+window.addEventListener("nook-preview", (event) => preview(event, false));
+window.addEventListener("nook-preview-auto", (event) => preview(event, true));
+
+/** Does anything answer at this address? (A dev server remembered from last time may not be running.) */
+async function answers(url: string): Promise<boolean> {
+  try {
+    await fetch(url, { mode: "no-cors", cache: "no-store", signal: AbortSignal.timeout(2500) });
+    return true;
+  } catch {
+    return false;
+  }
+}
 pageBtn.addEventListener("click", () => {
   const file = currentFile();
   if (file) void showPage(file);

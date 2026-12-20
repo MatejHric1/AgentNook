@@ -264,6 +264,9 @@ export const chat: Record<string, string> = {
   "Choose what Run starts": "Vybrať, čo Spustiť spúšťa",
   "Show in the preview": "Ukázať v náhľade",
 
+  "Run": "Spustenie",
+  "Nothing to show yet. Start the project with Run – a web app appears here by itself – or open an HTML file and press Preview, or type an address above.": "Zatiaľ tu nič nie je. Spusti projekt cez Spustiť – webová aplikácia sa tu ukáže sama – alebo otvor HTML súbor a stlač Náhľad, alebo napíš adresu hore.",
+
   // Sending a prompt (src/prompt.ts)
   "Working…": "Pracuje…",
   "Stopped": "Zastavené",

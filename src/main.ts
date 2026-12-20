@@ -24,7 +24,7 @@ import "./window";
 import "./update";
 import "./help";
 import "./themes";
-import "./files";
+import { restoreFilesView } from "./files";
 import "./finder";
 import "./drop";
 import "./terminal";
@@ -102,6 +102,7 @@ void (async () => {
   await loadSetup();
   if (setupReady()) {
     activate(tabs.find((t) => t.id === localStorage.getItem(ACTIVE_KEY)) ?? tabs[0] ?? null);
+    restoreFilesView(); // the Files view and its open files, as they were left
     return;
   }
   renderEmpty();

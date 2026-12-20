@@ -2317,3 +2317,11 @@ body.resizing iframe { pointer-events: none; }
 
 #run-pick { padding: 2px 4px; margin-left: -6px; }
 .run-link { color: var(--accent); }
+
+/* Several runs: tabs in the output panel; a dot marks the ones still running. */
+.run-out .run-head { gap: 8px; }
+.run-out #run-tabs { flex: none; max-width: 60%; }
+.run-out #run-status { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+#run-tabs .file-tab[data-running] > span:first-child::before { content: "● "; color: #2f9e62; }
+.web-hint { flex: 1; display: grid; place-items: center; padding: 24px; text-align: center; color: var(--muted); font-size: 12.5px; line-height: 1.5; }
+.web-hint[hidden], .web-frame[hidden] { display: none; }

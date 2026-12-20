@@ -20,7 +20,8 @@ use tokio::process::Command;
 /// Windows flag: do not open a black console window for the started program.
 const CREATE_NO_WINDOW: u32 = 0x0800_0000;
 
-/// The running projects: project folder → process id of its `dotnet run`.
+/// What is running: "project folder + newline + target id" → process id. A project can have
+/// several things running at once (its API and its web front end, say).
 ///
 /// `Mutex` lets several commands share the map safely: whoever wants to touch it has to
 /// `lock()` it first, and the lock is released when the guard goes out of scope.
@@ -189,7 +190,7 @@ fn plain(text: &str) -> String {
 ///
 /// The bytes are not guaranteed to be UTF-8 (the build prints in the console's code page),
 /// so we read raw lines and replace what cannot be decoded instead of failing.
-async fn forward<R: AsyncRead + Unpin>(stream: R, app: AppHandle, root: String) {
+async fn forward<R: AsyncRead + Unpin>(stream: R, app: AppHandle, root: String, target: String) {
     let mut reader = BufReader::new(stream);
     let mut buffer = Vec::new();
     loop {
@@ -198,7 +199,7 @@ async fn forward<R: AsyncRead + Unpin>(stream: R, app: AppHandle, root: String) 
             Ok(0) | Err(_) => break, // the program closed its output
             Ok(_) => {
                 let line = String::from_utf8_lossy(&buffer);
-                let _ = app.emit("run-output", json!({ "root": root, "line": plain(line.trim_end()) }));
+                let _ = app.emit("run-output", json!({ "root": root, "target": target, "line": plain(line.trim_end()) }));
             }
         }
     }
@@ -221,12 +222,9 @@ fn command_for(program: &str, target: &Target) -> Command {
 }
 
 /// Builds and starts the project in `root`: the target with the given id, or the first one.
-/// Returns the label of what was started.
+/// Returns what was started (its id and label).
 #[tauri::command]
-pub async fn run_project(app: AppHandle, runs: State<'_, Runs>, root: String, target: Option<String>) -> Result<String, String> {
-    if runs.0.lock().unwrap().contains_key(&root) {
-        return Err("The project is already running.".into());
-    }
+pub async fn run_project(app: AppHandle, runs: State<'_, Runs>, root: String, target: Option<String>) -> Result<Target, String> {
     let targets = find_targets(Path::new(&root));
     // The ids come from `find_targets` itself; an unknown one simply falls back to the first target.
     let picked = targets
@@ -235,6 +233,10 @@ pub async fn run_project(app: AppHandle, runs: State<'_, Runs>, root: String, ta
         .or(targets.first())
         .cloned()
         .ok_or("Nothing to run was found in this folder.")?;
+    let key = format!("{root}\n{}", picked.id);
+    if runs.0.lock().unwrap().contains_key(&key) {
+        return Err("The project is already running.".into());
+    }
 
     let mut child = match command_for(&picked.program, &picked).spawn() {
         Ok(child) => child,
@@ -248,34 +250,34 @@ pub async fn run_project(app: AppHandle, runs: State<'_, Runs>, root: String, ta
         Err(_) => return Err(format!("{}: the program was not found – is it installed?", picked.program)),
     };
     if let Some(pid) = child.id() {
-        runs.0.lock().unwrap().insert(root.clone(), pid);
+        runs.0.lock().unwrap().insert(key.clone(), pid);
     }
 
     // `take()` moves the pipes out of the child so that separate tasks can own them.
     if let Some(out) = child.stdout.take() {
-        tokio::spawn(forward(out, app.clone(), root.clone()));
+        tokio::spawn(forward(out, app.clone(), root.clone(), picked.id.clone()));
     }
     if let Some(err) = child.stderr.take() {
-        tokio::spawn(forward(err, app.clone(), root.clone()));
+        tokio::spawn(forward(err, app.clone(), root.clone(), picked.id.clone()));
     }
     // A background task waits for the end and tells the window. It needs its own copies
     // (`clone`) because it lives longer than this function.
-    let (app_done, root_done) = (app.clone(), root.clone());
+    let (app_done, root_done, id_done) = (app.clone(), root.clone(), picked.id.clone());
     tokio::spawn(async move {
         let code = child.wait().await.ok().and_then(|status| status.code());
-        app_done.state::<Runs>().0.lock().unwrap().remove(&root_done);
-        let _ = app_done.emit("run-exit", json!({ "root": root_done, "code": code }));
+        app_done.state::<Runs>().0.lock().unwrap().remove(&key);
+        let _ = app_done.emit("run-exit", json!({ "root": root_done, "target": id_done, "code": code }));
     });
 
-    Ok(picked.label)
+    Ok(picked)
 }
 
-/// Stops the running project. `dotnet run` starts the program as its child, so the whole
+/// Stops one running target of a project. `dotnet run` starts the program as its child, so the whole
 /// process tree has to go (`taskkill /T`); killing only `dotnet` would leave the program open.
 #[tauri::command]
-pub async fn stop_project(runs: State<'_, Runs>, root: String) -> Result<(), String> {
+pub async fn stop_project(runs: State<'_, Runs>, root: String, target: String) -> Result<(), String> {
     // Copy the id out so the lock is not held across the `await` below.
-    let pid = runs.0.lock().unwrap().get(&root).copied();
+    let pid = runs.0.lock().unwrap().get(&format!("{root}\n{target}")).copied();
     let Some(pid) = pid else { return Ok(()) };
     Command::new("taskkill")
         .args(["/PID", &pid.to_string(), "/T", "/F"])
