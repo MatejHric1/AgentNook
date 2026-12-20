@@ -2,6 +2,7 @@
 // It takes the place of the conversation (the input box stays, so you can keep talking to the agent).
 
 import { invoke } from "@tauri-apps/api/core";
+import { mountDesigner } from "./designer";
 import { appEl } from "./dom";
 import { t } from "./i18n";
 import { active } from "./state";
@@ -19,6 +20,8 @@ const host = document.querySelector<HTMLElement>("#code-host")!;
 const nameEl = document.querySelector<HTMLElement>("#file-name")!;
 const saveBtn = document.querySelector<HTMLButtonElement>("#file-save")!;
 const filesBtn = document.querySelector<HTMLButtonElement>("#files-btn")!;
+const designBtn = document.querySelector<HTMLButtonElement>("#design-btn")!;
+const designHost = document.querySelector<HTMLElement>("#design-host")!;
 
 let editor: import("monaco-editor").editor.IStandaloneCodeEditor | null = null;
 let lib: Monaco | null = null;
@@ -39,13 +42,54 @@ export function setEditorOn(on: boolean) {
 const isOpen = () => !view.hidden;
 const isDirty = (file: OpenFile) => file.model.getAlternativeVersionId() !== file.savedVersion;
 
+// --- The form designer: a WinForms *.Designer.cs can be shown as a picture of the form ---
+
+const isFormFile = (path: string) => /\.designer\.cs$/i.test(path);
+let designer: { refresh(): Promise<void> } | null = null;
+let refreshTimer = 0;
+
+/** Switches the open file between its code and the designer. */
+function showDesign(on: boolean) {
+  const file = current;
+  const design = on && !!file && isFormFile(file.path);
+  designHost.hidden = !design;
+  host.hidden = design;
+  designBtn.setAttribute("aria-pressed", String(design));
+  designer = null;
+  if (!design || !file) return;
+  const model = file.model;
+  // The designer works on the editor's text: its changes are ordinary edits there (Ctrl+Z undoes them).
+  designer = mountDesigner(designHost, {
+    text: () => model.getValue(),
+    line: (index) => model.getLineContent(index + 1),
+    apply(edits) {
+      // From the bottom up, so adding a line does not shift the lines still to be changed.
+      const ops = [...edits]
+        .sort((a, b) => b.line - a.line)
+        .map((edit) => {
+          const row = edit.line + 1;
+          const end = model.getLineMaxColumn(row);
+          return edit.insert
+            ? { range: new lib!.monaco.Range(row, end, row, end), text: `\n${edit.text}` }
+            : { range: new lib!.monaco.Range(row, 1, row, end), text: edit.text };
+        });
+      model.pushStackElement();
+      model.pushEditOperations([], ops, () => null);
+      model.pushStackElement();
+    },
+  });
+  void designer.refresh();
+}
+
 function showNote(text: string) {
+  designBtn.hidden = true;
   nameEl.textContent = text;
   saveBtn.disabled = true;
   nameEl.removeAttribute("data-dirty");
 }
 
 function renderHead() {
+  designBtn.hidden = !current || !isFormFile(current.path);
   if (!current) return showNote(t("Pick a file on the left."));
   nameEl.textContent = current.path;
   nameEl.toggleAttribute("data-dirty", isDirty(current));
@@ -57,7 +101,12 @@ async function ensureEditor() {
   if (editor) return;
   lib = await import("./monaco");
   editor = lib.createEditor(host);
-  editor.onDidChangeModelContent(renderHead);
+  editor.onDidChangeModelContent(() => {
+    renderHead();
+    // Typing in the code (or an undo) while the designer is open: redraw it shortly after.
+    clearTimeout(refreshTimer);
+    if (designer) refreshTimer = window.setTimeout(() => void designer?.refresh(), 250);
+  });
   // Ctrl+S saves; without this the key would do nothing inside the editor.
   editor.addCommand(lib.monaco.KeyMod.CtrlCmd | lib.monaco.KeyCode.KeyS, () => void save());
   matchMedia("(prefers-color-scheme: dark)").addEventListener("change", () => lib?.applyEditorTheme());
@@ -83,13 +132,18 @@ async function openFile(path: string) {
   } catch (error) {
     current = null;
     editor?.setModel(null);
+    showDesign(false);
     showNote(t(String(error)));
     return;
   }
+  const reopened = current === file;
   current = file;
   shown.set(root, path);
   editor!.setModel(file.model);
   renderHead();
+  // A form opens in the designer straight away; "Design" switches to its code and back.
+  if (reopened && designer) void designer.refresh();
+  else showDesign(isFormFile(path));
   for (const row of tree.querySelectorAll<HTMLElement>("[data-path]")) row.toggleAttribute("data-current", row.dataset.path === path);
 }
 
@@ -159,6 +213,7 @@ export function refreshFiles() {
     root = active.cwd;
     current = null;
     editor?.setModel(null);
+    showDesign(false);
   }
   void fillFolder(tree, "", 0);
   const last = shown.get(root);
@@ -177,6 +232,21 @@ export function toggleFiles(open = !isOpen()) {
 filesBtn.hidden = !isEditorOn();
 filesBtn.addEventListener("click", () => toggleFiles());
 saveBtn.addEventListener("click", () => void save());
+designBtn.addEventListener("click", () => showDesign(designHost.hidden === true));
+// Ctrl+S also while the designer has the keyboard (inside the code editor Monaco handles it).
+designHost.addEventListener("keydown", (event) => {
+  if (event.ctrlKey && event.key.toLowerCase() === "s") {
+    event.preventDefault();
+    void save();
+  }
+  if (event.ctrlKey && event.key.toLowerCase() === "z" && current) {
+    event.preventDefault();
+    if (event.shiftKey) (current.model as unknown as { redo(): void }).redo();
+    else (current.model as unknown as { undo(): void }).undo();
+  }
+  const passes = event.key === "F11" || (event.ctrlKey && event.key.toLowerCase() === "e");
+  if (!passes) event.stopPropagation();
+});
 
 // Ctrl+E switches between the conversation and the files.
 document.addEventListener("keydown", (event) => {

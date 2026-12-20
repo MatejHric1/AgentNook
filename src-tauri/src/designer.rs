@@ -1,0 +1,328 @@
+//! Reads a WinForms `*.Designer.cs` file for the built-in form designer.
+//!
+//! Visual Studio writes a form as plain C# statements inside `InitializeComponent()`:
+//! which controls exist, their properties, and which control sits inside which. Those
+//! statements follow a strict pattern, so we can read them line by line without a real C#
+//! parser. The window draws the form from the result and, when a control is moved, rewrites
+//! the matching line in the editor – that is why every property remembers its line.
+
+use serde::Serialize;
+
+/// One property assignment, e.g. `button1.Location = new Point(12, 34);`.
+#[derive(Serialize, Debug, PartialEq)]
+pub struct Prop {
+    pub name: String,
+    /// The right-hand side exactly as written (without the semicolon).
+    pub value: String,
+    /// The first and the last line of the statement (counted from 0).
+    pub line: usize,
+    pub end: usize,
+}
+
+/// One control (or component) created in `InitializeComponent`.
+#[derive(Serialize, Debug, PartialEq)]
+pub struct Control {
+    pub name: String,
+    /// The class without its namespace, e.g. `Button`.
+    pub kind: String,
+    /// The control it was added to; empty = directly on the form; `None` = added nowhere
+    /// (a timer, a menu item… – things that are not drawn as a box on the form).
+    pub parent: Option<String>,
+    pub props: Vec<Prop>,
+    /// Names listed in its `Items.AddRange(...)` – the entries of a menu or a tool bar.
+    pub items: Vec<String>,
+    /// The line of its last statement: a new property is inserted right after it.
+    pub last_line: usize,
+}
+
+#[derive(Serialize, Debug, PartialEq, Default)]
+pub struct Form {
+    /// Properties of the form itself (`ClientSize`, `Text`…).
+    pub props: Vec<Prop>,
+    pub controls: Vec<Control>,
+    /// Old files write `this.button1`, new ones just `button1`; new lines follow the file's habit.
+    pub uses_this: bool,
+    /// Likewise `System.Drawing.Point` in old files and plain `Point` in new ones.
+    pub qualified: bool,
+    /// The line of the form's last own property (where a new one would go).
+    pub last_line: usize,
+    /// False when the text has no `InitializeComponent` – then it is not a designer file.
+    pub found: bool,
+}
+
+/// True for names like `button1` or `_grid` (letters, digits, underscores; not starting with a digit).
+fn is_identifier(text: &str) -> bool {
+    let mut chars = text.chars();
+    // `matches!` checks a value against a pattern; here: the first character, if there is one.
+    matches!(chars.next(), Some(c) if c.is_alphabetic() || c == '_') && chars.all(|c| c.is_alphanumeric() || c == '_')
+}
+
+/// Splits `a = b` at the first `=` that is an assignment (not `==`, `+=`, `=>`…).
+fn split_assignment(statement: &str) -> Option<(&str, &str)> {
+    let bytes = statement.as_bytes();
+    let mut in_string = false;
+    for (i, &byte) in bytes.iter().enumerate() {
+        match byte {
+            b'"' if i == 0 || bytes[i - 1] != b'\\' => in_string = !in_string,
+            b'=' if !in_string => {
+                let before = if i > 0 { bytes[i - 1] } else { b' ' };
+                let after = bytes.get(i + 1).copied().unwrap_or(b' ');
+                if matches!(before, b'=' | b'+' | b'-' | b'!' | b'<' | b'>') || matches!(after, b'=' | b'>') {
+                    return None; // an event (`+=`) or a comparison, not a property
+                }
+                return Some((statement[..i].trim(), statement[i + 1..].trim()));
+            }
+            _ => {}
+        }
+    }
+    None
+}
+
+/// The text between the first `(` and the last `)`.
+fn arguments(text: &str) -> Option<&str> {
+    let open = text.find('(')?;
+    let close = text.rfind(')')?;
+    (close > open).then(|| text[open + 1..close].trim())
+}
+
+/// `new System.Windows.Forms.Button()` → `Button`. Only constructors without arguments count:
+/// that is how the designer creates controls (`new Point(1, 2)` is a value, not a control).
+fn created_kind(value: &str) -> Option<String> {
+    let rest = value.strip_prefix("new ")?.trim();
+    let class = rest.strip_suffix("()")?.trim();
+    let kind = class.rsplit('.').next()?;
+    is_identifier(kind).then(|| kind.to_string())
+}
+
+pub fn parse(text: &str) -> Form {
+    let lines: Vec<&str> = text.lines().collect();
+    let mut form = Form::default();
+    // `position` finds the index of the first line that matches.
+    let Some(start) = lines.iter().position(|line| line.contains("void InitializeComponent")) else {
+        return form;
+    };
+    form.found = true;
+
+    // Collect whole statements: most are one line, a few (long lists) run over several.
+    let mut statements: Vec<(String, usize, usize)> = Vec::new();
+    let mut depth = 0i32;
+    let mut pending = String::new();
+    let mut pending_start = 0;
+    for (index, raw) in lines.iter().enumerate().skip(start + 1) {
+        let line = raw.trim();
+        if pending.is_empty() {
+            if line.is_empty() || line.starts_with("//") || line.starts_with('#') {
+                continue;
+            }
+            if line == "{" {
+                depth += 1;
+                continue;
+            }
+            if line == "}" {
+                depth -= 1;
+                if depth <= 0 {
+                    break; // the end of InitializeComponent
+                }
+                continue;
+            }
+            pending_start = index;
+        }
+        if !pending.is_empty() {
+            pending.push(' ');
+        }
+        pending.push_str(line);
+        if line.ends_with(';') {
+            // `std::mem::take` hands over the collected text and leaves an empty one behind.
+            let statement = std::mem::take(&mut pending);
+            statements.push((statement.trim_end_matches(';').trim().to_string(), pending_start, index));
+        }
+    }
+
+    for (full, line, end) in statements {
+        if full.starts_with("this.") {
+            form.uses_this = true;
+        }
+        if full.contains("System.Drawing.") {
+            form.qualified = true;
+        }
+        let statement = full.strip_prefix("this.").unwrap_or(&full);
+
+        if let Some((left, value)) = split_assignment(statement) {
+            // A new control: `button1 = new Button()`.
+            if is_identifier(left) {
+                if let Some(kind) = created_kind(value) {
+                    form.controls.push(Control {
+                        name: left.to_string(),
+                        kind,
+                        parent: None,
+                        props: Vec::new(),
+                        items: Vec::new(),
+                        last_line: end,
+                    });
+                    continue;
+                }
+            }
+            let prop = |name: &str| Prop { name: name.to_string(), value: value.to_string(), line, end };
+            // `rsplit_once` cuts at the last dot: "button1.Location" → ("button1", "Location").
+            match left.rsplit_once('.') {
+                Some((owner, name)) => {
+                    if let Some(control) = form.controls.iter_mut().find(|c| c.name == owner) {
+                        control.props.push(prop(name));
+                        control.last_line = end;
+                    }
+                }
+                // The form's own properties start with a capital letter (`ClientSize`); a lowercase
+                // name here is a component made with arguments (a timer), which is not drawn.
+                None if is_identifier(left) && left.starts_with(char::is_uppercase) => {
+                    form.props.push(prop(left));
+                    form.last_line = end;
+                }
+                None => {}
+            }
+            continue;
+        }
+
+        // Method calls: who is inside whom, and the entries of menus.
+        let Some(args) = arguments(statement) else { continue };
+        let call = &statement[..statement.find('(').unwrap_or(0)];
+        if let Some(owner) = call.strip_suffix("Controls.Add") {
+            // `panel1.Controls.Add(x)` → owner "panel1."; `Controls.Add(x)` → the form itself.
+            let owner = owner.trim_end_matches('.');
+            let child = args.split(',').next().unwrap_or("").trim().trim_start_matches("this.");
+            if let Some(control) = form.controls.iter_mut().find(|c| c.name == child) {
+                control.parent = Some(owner.to_string());
+            }
+        } else if let Some(owner) = call.strip_suffix(".Items.AddRange").or_else(|| call.strip_suffix(".DropDownItems.AddRange")) {
+            // `menuStrip1.Items.AddRange(new ToolStripItem[] { fileMenu, editMenu })`
+            let names: Vec<String> = match (args.find('{'), args.rfind('}')) {
+                (Some(open), Some(close)) if close > open => args[open + 1..close]
+                    .split(',')
+                    .map(|name| name.trim().trim_start_matches("this.").to_string())
+                    .filter(|name| is_identifier(name))
+                    .collect(),
+                _ => Vec::new(),
+            };
+            if let Some(control) = form.controls.iter_mut().find(|c| c.name == owner) {
+                control.items = names;
+            }
+        }
+    }
+    form
+}
+
+/// Reads the form out of the text of a `*.Designer.cs` file (the editor passes what it shows,
+/// including edits that are not saved yet).
+#[tauri::command]
+pub fn parse_designer(text: String) -> Form {
+    parse(&text)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    const MODERN: &str = r#"namespace Demo
+{
+    partial class Form1
+    {
+        private void InitializeComponent()
+        {
+            button1 = new Button();
+            panel1 = new Panel();
+            menuStrip1 = new MenuStrip();
+            fileMenu = new ToolStripMenuItem();
+            timer1 = new System.Windows.Forms.Timer(components);
+            panel1.SuspendLayout();
+            SuspendLayout();
+            //
+            // button1
+            //
+            button1.Location = new Point(12, 34);
+            button1.Name = "button1";
+            button1.Size = new Size(94, 29);
+            button1.Text = "OK = go";
+            button1.Click += button1_Click;
+            //
+            // panel1
+            //
+            panel1.Controls.Add(button1);
+            panel1.Dock = DockStyle.Fill;
+            //
+            // menuStrip1
+            //
+            menuStrip1.Items.AddRange(new ToolStripItem[] {
+                fileMenu });
+            //
+            // Form1
+            //
+            ClientSize = new Size(800, 450);
+            Controls.Add(panel1);
+            Controls.Add(menuStrip1);
+            Text = "Demo";
+            panel1.ResumeLayout(false);
+            ResumeLayout(false);
+        }
+
+        private Button button1;
+    }
+}"#;
+
+    fn control<'a>(form: &'a Form, name: &str) -> &'a Control {
+        form.controls.iter().find(|c| c.name == name).unwrap()
+    }
+    fn value<'a>(props: &'a [Prop], name: &str) -> &'a str {
+        &props.iter().find(|p| p.name == name).unwrap().value
+    }
+
+    #[test]
+    fn reads_controls_properties_and_nesting() {
+        let form = parse(MODERN);
+        assert!(form.found && !form.uses_this && !form.qualified);
+        // `Timer(components)` has an argument, so it is not taken for a control.
+        let names: Vec<&str> = form.controls.iter().map(|c| c.name.as_str()).collect();
+        assert_eq!(names, ["button1", "panel1", "menuStrip1", "fileMenu"]);
+
+        let button = control(&form, "button1");
+        assert_eq!(button.kind, "Button");
+        assert_eq!(button.parent.as_deref(), Some("panel1"));
+        assert_eq!(value(&button.props, "Location"), "new Point(12, 34)");
+        assert_eq!(value(&button.props, "Text"), "\"OK = go\""); // the `=` inside the text is left alone
+        assert!(button.props.iter().all(|p| p.name != "Click")); // an event, not a property
+
+        assert_eq!(control(&form, "panel1").parent.as_deref(), Some(""));
+        assert_eq!(control(&form, "fileMenu").parent, None);
+        assert_eq!(control(&form, "menuStrip1").items, ["fileMenu"]);
+        assert_eq!(value(&form.props, "ClientSize"), "new Size(800, 450)");
+        assert_eq!(value(&form.props, "Text"), "\"Demo\"");
+    }
+
+    #[test]
+    fn remembers_lines_so_the_editor_can_rewrite_them() {
+        let form = parse(MODERN);
+        let lines: Vec<&str> = MODERN.lines().collect();
+        let location = control(&form, "button1").props.iter().find(|p| p.name == "Location").unwrap();
+        assert_eq!(lines[location.line].trim(), "button1.Location = new Point(12, 34);");
+        assert_eq!(location.line, location.end);
+        // The last statement of the button is its `Controls.Add`-free block's last property.
+        assert_eq!(lines[control(&form, "button1").last_line].trim(), "button1.Text = \"OK = go\";");
+    }
+
+    #[test]
+    fn understands_the_older_style_with_this_and_namespaces() {
+        let old = "private void InitializeComponent()\n{\n\
+            this.label1 = new System.Windows.Forms.Label();\n\
+            this.label1.Location = new System.Drawing.Point(5, 6);\n\
+            this.Controls.Add(this.label1);\n\
+            this.ClientSize = new System.Drawing.Size(300, 200);\n}\n";
+        let form = parse(old);
+        assert!(form.uses_this && form.qualified);
+        assert_eq!(control(&form, "label1").kind, "Label");
+        assert_eq!(control(&form, "label1").parent.as_deref(), Some(""));
+        assert_eq!(value(&form.props, "ClientSize"), "new System.Drawing.Size(300, 200)");
+    }
+
+    #[test]
+    fn a_file_without_initialize_component_is_not_a_form() {
+        assert!(!parse("class Program { static void Main() {} }").found);
+    }
+}

@@ -2,6 +2,7 @@
 //! and the commands the window (TypeScript) calls through `invoke(...)`.
 
 mod acp;
+mod designer;
 mod files;
 mod settings;
 mod setup;
@@ -862,7 +863,8 @@ pub fn run() {
             setup::install_gemini,
             files::list_dir,
             files::read_text_file,
-            files::write_text_file
+            files::write_text_file,
+            designer::parse_designer
         ])
         .run(tauri::generate_context!())
         .expect("Agent Nook failed to start");
