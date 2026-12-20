@@ -7,6 +7,7 @@ import { mountDesigner } from "./designer";
 import { findHandler, formTemplate, handlerMethod, namespaceOf, renamed } from "./designer-model";
 import { parseBuildLine, relativeTo } from "./format";
 import { registerCSharp } from "./csharp";
+import { iconKind, iconUrl } from "./file-icons";
 import { setUnsavedCounter } from "./unsaved";
 import { splitter } from "./splitter";
 import { appEl } from "./dom";
@@ -486,6 +487,7 @@ async function fillFolder(list: HTMLElement, path: string, depth: number) {
     return;
   }
   list.replaceChildren();
+  const names = entries.map((entry) => entry.name);
   for (const entry of entries) {
     const full = path ? `${path}/${entry.name}` : entry.name;
     const row = document.createElement("button");
@@ -494,6 +496,8 @@ async function fillFolder(list: HTMLElement, path: string, depth: number) {
     row.style.paddingLeft = `${8 + depth * 12}px`;
     row.textContent = entry.name;
     row.title = full;
+    // The picture is drawn by CSS (::before), so the row's text stays just the name.
+    row.style.setProperty("--icon", iconUrl(iconKind(entry.name, entry.dir, names)));
     list.append(row);
     if (!entry.dir) {
       row.dataset.path = full;

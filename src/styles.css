@@ -1541,8 +1541,18 @@ button.danger:hover {
 }
 .tree-row:hover { background: var(--raised); }
 .tree-row[data-current] { background: var(--raised); color: var(--accent); }
-.tree-row[data-dir]::before { content: "▸ "; color: var(--muted); }
-.tree-row[data-dir="open"]::before { content: "▾ "; }
+.tree-row::before {
+  content: "";
+  display: inline-block;
+  width: 28px; /* room for a folder's arrow, so files line up under folders */
+  height: 16px;
+  margin-right: 6px;
+  vertical-align: -3px;
+  background: var(--icon) right center / 16px 16px no-repeat;
+}
+/* A folder: the arrow and, right of it, the folder's picture. */
+.tree-row[data-dir]::before { content: "▸"; color: var(--muted); font-weight: 400; }
+.tree-row[data-dir="open"]::before { content: "▾"; }
 .tree-row[data-dir] { font-weight: 600; }
 .tree-empty { padding: 2px 8px; color: var(--muted); font-style: italic; }
 .code {

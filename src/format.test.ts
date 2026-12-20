@@ -181,3 +181,13 @@ describe("files view helpers", () => {
     expect(fuzzyScore("anything", "")).toBe(0);
   });
 });
+
+import { iconKind } from "./file-icons";
+describe("iconKind", () => {
+  it("tells a form from plain code", () => {
+    const names = ["Form1.cs", "Form1.Designer.cs", "Form1.resx", "Program.cs", "App.csproj"];
+    expect(names.map((name) => iconKind(name, false, names))).toEqual(["form", "cs", "resources", "cs", "project"]);
+    expect(iconKind("obj", true)).toBe("folder");
+    expect(iconKind("notes.unknown", false)).toBe("file");
+  });
+});
