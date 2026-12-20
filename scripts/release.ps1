@@ -33,7 +33,7 @@ $latest = [ordered]@{
   platforms = @{
     "windows-x86_64" = [ordered]@{
       signature = (Get-Content $sig -Raw).Trim()
-      url       = "https://github.com/MatejHric1/AgentNook-/releases/download/v$version/$setup"
+      url       = "https://github.com/MatejHric1/AgentNook/releases/download/v$version/$setup"
     }
   }
 }

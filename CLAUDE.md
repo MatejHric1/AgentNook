@@ -2,7 +2,7 @@
 
 Malá aplikácia pre Windows: okno s AI pomocníkmi na programovanie (Claude Code, Codex/ChatGPT, neskôr ďalší), ktoré sedí na lište pri hodinách, dá sa vyvolať skratkou, pripnúť k dolnému okraju alebo odtrhnúť ako samostatné okno. Nie je viazaná na jeden editor – pracuje nad ľubovoľným priečinkom, takže funguje aj popri Visual Studiu Community (to si zmenené súbory načíta samo).
 
-Do 20. 12. 2026 sa volala „AgentBar“ (to meno aj samotné „Nook“ sú obsadené inými aplikáciami). Priečinok projektu ostal `c:\AgentBar` a podpisový kľúč `agentbar.key`; všetko ostatné (identifikátor `sk.agentnook.app`, kľúče `agentnook.*`, repozitár `MatejHric1/AgentNook-`) je už po novom. Nastavenia zo starej verzie sa pri prvom štarte prenesú (`migrate_old` v [src-tauri/src/settings.rs](src-tauri/src/settings.rs)).
+Do 20. 12. 2026 sa volala „AgentBar“ (to meno aj samotné „Nook“ sú obsadené inými aplikáciami). Priečinok projektu ostal `c:\AgentBar` a podpisový kľúč `agentbar.key`; všetko ostatné (identifikátor `sk.agentnook.app`, kľúče `agentnook.*`, repozitár `MatejHric1/AgentNook`) je už po novom. Nastavenia zo starej verzie sa pri prvom štarte prenesú (`migrate_old` v [src-tauri/src/settings.rs](src-tauri/src/settings.rs)).
 
 Komunikácia s používateľom: **po slovensky**, jednoducho. Používateľ sa na projekte chce naučiť Rust – pri kóde v Ruste krátko vysvetliť, čo je pre nováčika nové (vlastníctvo, `Result`, async), ale nezahlcovať.
 

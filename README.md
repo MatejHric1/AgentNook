@@ -37,7 +37,7 @@ Press `F1` in the app for the list of keyboard shortcuts.
 ## Install
 
 Download the latest `AgentNook_x.y.z_x64-setup.exe` from
-[Releases](https://github.com/MatejHric1/AgentNook-/releases) and run it.
+[Releases](https://github.com/MatejHric1/AgentNook/releases) and run it.
 
 The installer is not signed with a paid certificate, so Windows SmartScreen will warn about
 an unknown publisher: choose *More info → Run anyway*.

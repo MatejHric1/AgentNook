@@ -3,7 +3,7 @@ name = "agentnook"
 version = "0.2.0"
 description = "A window with AI coding assistants"
 license = "MIT"
-repository = "https://github.com/MatejHric1/AgentNook-"
+repository = "https://github.com/MatejHric1/AgentNook"
 authors = ["MatejHric1"]
 edition = "2024"
 
