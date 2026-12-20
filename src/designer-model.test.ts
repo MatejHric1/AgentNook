@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { type Control, type Form, addControl, addEvent, childrenOf, csString, cssColor, defaultEvent, dockOf, findHandler, formSize, formTemplate, handlerMethod, namespaceOf, layout, newName, numbers, ownRect, pointExpr, removeControl, removeProp, renamed, reorder, setProp, stringValue, trayOf } from "./designer-model";
+import { type Control, type Form, addControl, addEvent, childrenOf, csString, cssColor, defaultEvent, dockOf, findHandler, formSize, formTemplate, handlerMethod, namespaceOf, layout, lookOf, newName, numbers, ownRect, pointExpr, removeControl, removeProp, renamed, reorder, setProp, stringValue, trayOf } from "./designer-model";
 
 const control = (name: string, kind: string, props: Record<string, string> = {}, parent: string | null = ""): Control => ({
   name,
@@ -50,6 +50,30 @@ describe("values", () => {
     expect(cssColor("SystemColors.Window")).toBe("#ffffff");
     expect(cssColor("Color.SteelBlue")).toBe("steelblue");
     expect(cssColor(undefined)).toBeNull();
+  });
+});
+
+describe("colours the old way", () => {
+  it("reads numbers wrapped in casts", () => {
+    expect(cssColor("System.Drawing.Color.FromArgb(((int)(((byte)(30)))), ((int)(((byte)(41)))), ((int)(((byte)(59)))))")).toBe("rgb(30, 41, 59)");
+  });
+});
+
+describe("lookOf", () => {
+  it("draws a library's control as the standard one its name ends with", () => {
+    expect(lookOf("Guna2Button")).toBe("Button");
+    expect(lookOf("Guna2GradientButton")).toBe("Button");
+    expect(lookOf("Guna2ImageRadioButton")).toBe("RadioButton");
+    expect(lookOf("Guna2HtmlLabel")).toBe("Label");
+    expect(lookOf("Guna2ShadowPanel")).toBe("Panel");
+    expect(lookOf("Guna2ContainerControl")).toBe("Panel");
+    expect(lookOf("Guna2ToggleSwitch")).toBe("ToggleSwitch");
+    expect(lookOf("BunifuTextBox")).toBe("TextBox");
+  });
+  it("leaves the standard and the unknown alone", () => {
+    expect(lookOf("Button")).toBe("Button");
+    expect(lookOf("MetroCalendarThing")).toBe("MetroCalendarThing");
+    expect(lookOf("MyButton")).toBe("MyButton");
   });
 });
 

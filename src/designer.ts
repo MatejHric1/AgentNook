@@ -24,6 +24,7 @@ import {
   formSize,
   itemOwner,
   layout,
+  lookOf,
   numbers,
   ownerName,
   pointExpr,
@@ -278,7 +279,10 @@ export function mountDesigner(host: HTMLElement, doc: Doc, rails: Rails) {
   }
 
   function box(control: Control, rect: Rect): HTMLElement {
-    const node = el("div", `wf wf-${control.kind.toLowerCase()}`);
+    // A control of a library (Guna2Button…) is drawn as the standard control it resembles.
+    const kind = lookOf(control.kind);
+    const vendor = kind !== control.kind;
+    const node = el("div", `wf wf-${kind.toLowerCase()}`);
     node.dataset.name = control.name;
     Object.assign(node.style, { left: `${rect.x}px`, top: `${rect.y}px`, width: `${rect.w}px`, height: `${rect.h}px` });
     const text = textOf(control);
@@ -296,17 +300,35 @@ export function mountDesigner(host: HTMLElement, doc: Doc, rails: Rails) {
     if (prop(control.props, "Visible")?.value === "false") node.style.opacity = "0.4";
     // Where the text sits (TextAlign); each kind of control has its own default.
     const ALIGNED: Record<string, string> = { Label: "TopLeft", LinkLabel: "TopLeft", Button: "MiddleCenter", CheckBox: "MiddleLeft", RadioButton: "MiddleLeft", TextBox: "MiddleLeft" };
-    if (ALIGNED[control.kind]) {
-      const align = alignOf(prop(control.props, "TextAlign")?.value, ALIGNED[control.kind]);
+    if (ALIGNED[kind]) {
+      const align = alignOf(prop(control.props, "TextAlign")?.value, ALIGNED[kind]);
       node.style.display = "flex";
       node.style.justifyContent = { left: "flex-start", center: "center", right: "flex-end" }[align.h];
-      if (control.kind !== "TextBox") node.style.alignItems = { top: "flex-start", middle: "center", bottom: "flex-end" }[align.v];
+      if (kind !== "TextBox") node.style.alignItems = { top: "flex-start", middle: "center", bottom: "flex-end" }[align.v];
+      // Their buttons know only left / centre / right; the text is always in the middle of the height.
+      if (vendor && kind === "Button") node.style.alignItems = "center";
       node.style.textAlign = align.h;
       // A label with a fixed size wraps its text; an AutoSize one grows instead.
-      if (/Label$/.test(control.kind) && prop(control.props, "AutoSize")?.value !== "true") node.style.whiteSpace = "normal";
+      if (/Label$/.test(kind) && prop(control.props, "AutoSize")?.value !== "true") node.style.whiteSpace = "normal";
+    }
+    if (vendor) {
+      // These libraries paint themselves: a fill colour (one or a gradient of two), rounded corners, their own border.
+      node.classList.add("wf-vendor");
+      if (/Circle/.test(control.kind)) node.style.borderRadius = "50%";
+      const fill = cssColor(prop(control.props, "FillColor")?.value);
+      const fill2 = cssColor(prop(control.props, "FillColor2")?.value);
+      if (fill && fill2) node.style.background = `linear-gradient(90deg, ${fill}, ${fill2})`;
+      else if (fill) node.style.background = fill;
+      if (fill && fill !== "transparent") node.style.outline = "none"; // a painted panel needs no dashed outline
+      const radius = numbers(prop(control.props, "BorderRadius")?.value ?? "")[0];
+      if (radius) node.style.borderRadius = `${radius}px`;
+      const edge = cssColor(prop(control.props, "BorderColor")?.value);
+      const thick = numbers(prop(control.props, "BorderThickness")?.value ?? "")[0];
+      if (edge) node.style.borderColor = edge;
+      if (thick !== undefined) node.style.borderWidth = `${thick}px`;
+      if (thick) node.style.borderStyle = "solid";
     }
 
-    const kind = control.kind;
     if (kind === "TabControl") {
       const pages = childrenOf(form!, control.name);
       // Selecting a page (or something just added to the control) brings that page up.
@@ -358,6 +380,11 @@ export function mountDesigner(host: HTMLElement, doc: Doc, rails: Rails) {
     } else if (STRIPS.has(kind)) {
       for (const name of control.items) node.append(entryNode(name));
       node.append(plusNode(STRIP_ENTRY[kind], control.name));
+    } else if (kind === "ToggleSwitch") {
+      node.append(el("i", "wf-knob"));
+      if (prop(control.props, "Checked")?.value === "true") node.dataset.checked = "";
+    } else if (kind === "Separator") {
+      node.append(el("i", "wf-line"));
     } else if (kind === "CheckBox" || kind === "RadioButton") {
       node.append(el("i", kind === "CheckBox" ? "wf-check" : "wf-radio"), el("span", "", text));
       if (prop(control.props, "Checked")?.value === "true") node.dataset.checked = "";
@@ -375,6 +402,7 @@ export function mountDesigner(host: HTMLElement, doc: Doc, rails: Rails) {
       node.classList.add("wf-other"); // a control we do not know how to draw
       node.append(el("span", "wf-hint", `${control.name} (${kind})`));
     }
+    node.title = vendor ? control.kind : "";
 
     const free = !dockOf(control) && kind !== "TabPage";
     node.addEventListener("contextmenu", (event) => openMenu(event, control.name));
@@ -564,8 +592,8 @@ export function mountDesigner(host: HTMLElement, doc: Doc, rails: Rails) {
     if (!form) return;
     const control = selected ? byName(selected) : null;
     let parent = control?.parent ?? "";
-    if (control && CONTAINERS.has(control.kind)) parent = control.name;
-    if (control?.kind === "TabControl") parent = shownPage.get(control.name) ?? childrenOf(form, control.name)[0]?.name ?? "";
+    if (control && CONTAINERS.has(lookOf(control.kind))) parent = control.name;
+    if (control && lookOf(control.kind) === "TabControl") parent = shownPage.get(control.name) ?? childrenOf(form, control.name)[0]?.name ?? "";
     const step = (childrenOf(form, ownerName(parent)).length % 8) * 14;
     place(kind, parent, 16 + step, 24 + step);
   }
@@ -599,7 +627,7 @@ export function mountDesigner(host: HTMLElement, doc: Doc, rails: Rails) {
     if (target.closest(".wf-plus")) return;
     const name = target.closest<HTMLElement>("[data-item]")?.dataset.item ?? target.closest<HTMLElement>("[data-name]")?.dataset.name;
     const control = name ? byName(name) : null;
-    if (control) goHandler(control, defaultEvent(control.kind));
+    if (control) goHandler(control, defaultEvent(lookOf(control.kind)));
     else if (target.closest(".wf-window")) goHandler(null, defaultEvent(""));
   });
 
@@ -704,7 +732,7 @@ export function mountDesigner(host: HTMLElement, doc: Doc, rails: Rails) {
   function fillList(list: HTMLElement, control: Control | null) {
     if (!form) return;
     list.replaceChildren();
-    const kind = control ? control.kind : "";
+    const kind = control ? lookOf(control.kind) : "";
     const query = propFilter.trim().toLowerCase();
     const matches = (name: string) => name.toLowerCase().includes(query);
     const redraw = () => fillList(list, control);

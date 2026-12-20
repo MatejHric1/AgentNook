@@ -62,7 +62,8 @@ export function csString(text: string): string {
 /** `Color.Red`, `Color.FromArgb(1, 2, 3)`, `SystemColors.Window` → a CSS colour (or null). */
 export function cssColor(value: string | undefined): string | null {
   if (!value) return null;
-  const argb = /FromArgb\(([^)]*)\)/.exec(value);
+  // Up to the last bracket: older designers write each number as `((int)(((byte)(30))))`.
+  const argb = /FromArgb\((.*)\)/.exec(value);
   if (argb) {
     const n = numbers(argb[1]);
     if (n.length === 3) return `rgb(${n[0]}, ${n[1]}, ${n[2]})`;
@@ -79,6 +80,28 @@ export function cssColor(value: string | undefined): string | null {
   const named = /Color\.(\w+)/.exec(value);
   if (!named || named[1] === "Transparent") return named ? "transparent" : null;
   return named[1].toLowerCase(); // the .NET colour names are the CSS ones
+}
+
+/** The kinds of control the designer knows how to draw (the longest names first). */
+const DRAWN = [
+  "TableLayoutPanel", "FlowLayoutPanel", "DateTimePicker", "CheckedListBox", "MaskedTextBox", "NumericUpDown", "SplitContainer",
+  "ToggleSwitch", "DataGridView", "RadioButton", "RichTextBox", "ProgressBar", "TabControl", "PictureBox", "LinkLabel", "Separator",
+  "GroupBox", "ComboBox", "CheckBox", "TreeView", "ListView", "TextBox", "ListBox", "TabPage", "Button", "Label", "Panel",
+];
+/** The names libraries of controls put in front of theirs (Guna2Button, BunifuTextBox, MetroLabel…). */
+const VENDOR = /^(Guna2|Guna|Siticone|Bunifu|Metro|Material|Krypton|Poison|Cue)(?=[A-Z])/;
+
+/**
+ * Which standard control a control looks like. Our own kinds stay as they are; a control of
+ * a library (Guna, Bunifu, Metro…) is drawn as the standard one its name ends with:
+ * `Guna2GradientButton` → `Button`, `Guna2HtmlLabel` → `Label`. Unknown names are returned unchanged.
+ */
+export function lookOf(kind: string): string {
+  const rest = kind.replace(VENDOR, "");
+  if (rest === kind) return kind;
+  if (/^(ContainerControl|CustomGradientPanel)$/.test(rest)) return "Panel";
+  if (/Switch$/.test(rest)) return "ToggleSwitch";
+  return DRAWN.find((known) => rest.endsWith(known)) ?? kind;
 }
 
 /** How big a control is when the file does not say (the toolbox defaults). */

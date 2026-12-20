@@ -1851,6 +1851,16 @@ button.danger:hover {
   background: #fdfdfd;
 }
 .wf-label, .wf-linklabel { padding: 0 1px; }
+/* Controls of a library (Guna…): flat, in the library's own default colours unless the file says otherwise. */
+.wf-vendor.wf-button { border: 0 solid transparent; border-radius: 0; background: #5e94ff; color: #fff; }
+.wf-vendor:is(.wf-textbox, .wf-combobox, .wf-numericupdown, .wf-datetimepicker) { border: 1px solid #d5dadf; border-radius: 0; padding: 0 10px; color: #7d8996; }
+.wf-vendor:is(.wf-panel, .wf-groupbox, .wf-picturebox) { border: 0 solid transparent; }
+.wf-vendor.wf-progressbar { border: 0; background: #d5dadf; }
+.wf-toggleswitch { display: flex; align-items: center; padding: 2px; border-radius: 999px; background: #7d8996; }
+.wf-toggleswitch[data-checked] { background: #5e94ff; justify-content: flex-end; }
+.wf-knob { height: 100%; aspect-ratio: 1; border-radius: 50%; background: #fff; }
+.wf-separator { display: flex; align-items: center; }
+.wf-line { flex: 1; height: 1px; background: #c1c8cf; }
 .wf-linklabel { color: #0066cc; text-decoration: underline; }
 .wf-textbox, .wf-richtextbox, .wf-maskedtextbox, .wf-numericupdown, .wf-datetimepicker, .wf-combobox {
   display: flex;
