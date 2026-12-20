@@ -1601,8 +1601,154 @@ button.danger:hover {
 .design-text input { width: 120px; }
 .design-num input { width: 52px; }
 .design-field input:disabled { opacity: 0.5; }
+.design-host { position: relative; }
+.design-body { flex: 1; min-height: 0; display: flex; }
+.design-tools, .design-props {
+  flex: none;
+  overflow: auto;
+  padding: 4px 0 10px;
+  font-size: 12px;
+  color: var(--text);
+}
+.design-tools { width: 112px; border-right: 1px solid var(--line); }
+.design-props { width: 226px; border-left: 1px solid var(--line); }
+.design-props .design-note { padding: 8px 10px; margin: 0; }
+.prop-head {
+  margin: 8px 0 3px;
+  padding: 0 10px;
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: var(--muted);
+}
+.design-tool {
+  display: block;
+  width: 100%;
+  padding: 3px 10px;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+  color: var(--text);
+  font: inherit;
+  text-align: left;
+  cursor: grab;
+  touch-action: none;
+}
+.design-tool:hover { background: var(--raised); }
+.design-ghost {
+  position: absolute;
+  z-index: 30;
+  padding: 2px 8px;
+  border: 1px solid var(--accent);
+  border-radius: 5px;
+  background: var(--surface);
+  color: var(--text);
+  font-size: 12px;
+  pointer-events: none;
+}
+.design-menu {
+  position: absolute;
+  z-index: 30;
+  min-width: 170px;
+  padding: 4px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: var(--surface);
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.25);
+}
+.design-menu button {
+  display: block;
+  width: 100%;
+  padding: 4px 8px;
+  border: 0;
+  border-radius: 5px;
+  background: transparent;
+  color: var(--text);
+  font-size: 12.5px;
+  text-align: left;
+  cursor: pointer;
+}
+.design-menu button:hover { background: var(--raised); }
+.prop-row { display: flex; align-items: center; gap: 6px; padding: 2px 8px 2px 10px; min-height: 24px; }
+.prop-name { width: 84px; flex: none; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--muted); }
+.prop-value { flex: 1; min-width: 0; display: flex; align-items: center; gap: 4px; }
+.prop-row :is(input[type="text"], input[type="number"], select) {
+  flex: 1;
+  min-width: 0;
+  width: 0;
+  height: 22px;
+  padding: 0 4px;
+  border: 1px solid var(--line);
+  border-radius: 5px;
+  background: var(--surface);
+  color: var(--text);
+  font: inherit;
+}
+.prop-value { flex-wrap: wrap; }
+.prop-row input.prop-wide { flex: 1 0 100%; }
+.prop-row input.prop-small { flex: none; width: 46px; }
+.prop-row input[type="color"] { flex: none; width: 24px; height: 22px; padding: 0; border: 1px solid var(--line); border-radius: 5px; background: none; }
+.prop-row input[type="checkbox"] { margin: 0; accent-color: var(--accent); }
+.prop-row input:disabled { opacity: 0.5; }
+.prop-tag { display: flex; align-items: center; gap: 2px; color: var(--muted); }
+.prop-add { padding-top: 4px; }
+.prop-event {
+  flex: 1;
+  min-width: 0;
+  height: 22px;
+  padding: 0 6px;
+  border: 1px dashed var(--line);
+  border-radius: 5px;
+  background: transparent;
+  color: var(--muted);
+  font: inherit;
+  text-align: left;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  cursor: pointer;
+}
+.prop-event-on { border-style: solid; color: var(--accent); }
+.prop-event:hover { background: var(--raised); }
+
+/* --- Run: what the build and the started program print --- */
+#run-btn[data-running] { color: var(--accent); }
+.run-out {
+  flex: none;
+  height: 150px;
+  min-height: 90px;
+  display: flex;
+  flex-direction: column;
+  border-top: 1px solid var(--line);
+}
+.run-out[hidden] { display: none; }
+.run-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 2px 8px 2px 12px;
+  font-size: 12px;
+  color: var(--muted);
+}
+.run-log {
+  flex: 1;
+  min-height: 0;
+  margin: 0;
+  padding: 4px 12px 8px;
+  overflow: auto;
+  font-family: var(--mono, Consolas, monospace);
+  font-size: 12px;
+  line-height: 1.45;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  color: var(--text);
+  user-select: text;
+}
+
 .design-scroll {
   flex: 1;
+  min-width: 0;
   min-height: 0;
   overflow: auto;
   padding: 18px;

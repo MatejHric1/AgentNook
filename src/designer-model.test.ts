@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { type Control, type Form, childrenOf, csString, cssColor, dockOf, formSize, layout, numbers, ownRect, pointExpr, setProp, stringValue } from "./designer-model";
+import { type Control, type Form, addControl, addEvent, childrenOf, csString, cssColor, defaultEvent, dockOf, findHandler, formSize, handlerMethod, layout, newName, numbers, ownRect, pointExpr, removeControl, removeProp, setProp, stringValue } from "./designer-model";
 
 const control = (name: string, kind: string, props: Record<string, string> = {}, parent: string | null = ""): Control => ({
   name,
@@ -7,6 +7,12 @@ const control = (name: string, kind: string, props: Record<string, string> = {},
   parent,
   items: [],
   last_line: 9,
+  events: [],
+  lines: [],
+  block_line: null,
+  add_line: null,
+  field_line: null,
+  z: 0,
   props: Object.entries(props).map(([key, value], i) => ({ name: key, value, line: i, end: i })),
 });
 const form = (controls: Control[], extra: Partial<Form> = {}): Form => ({
@@ -16,6 +22,12 @@ const form = (controls: Control[], extra: Partial<Form> = {}): Form => ({
   qualified: false,
   last_line: 20,
   found: true,
+  events: [],
+  block_line: null,
+  add_line: null,
+  create_after: 0,
+  field_after: 0,
+  end_line: 0,
   ...extra,
 });
 
@@ -79,5 +91,128 @@ describe("setProp", () => {
     const f = form([b], { uses_this: true, qualified: true });
     expect(setProp(f, b, "Location", pointExpr(f, 3, 4), lineAt)).toEqual({ line: 9, text: "            this.button1.Location = new System.Drawing.Point(3, 4);", insert: true });
     expect(setProp(f, null, "Text", csString("Hi"), lineAt)).toEqual({ line: 20, text: '            this.Text = "Hi";', insert: true });
+  });
+});
+
+// A small designer file, and the form as Rust would read it out of it.
+const FILE = [
+  "void InitializeComponent()", // 0
+  "{", // 1
+  "    panel1 = new Panel();", // 2
+  "    button1 = new Button();", // 3
+  "    panel1.SuspendLayout();", // 4
+  "    // ", // 5
+  "    // panel1", // 6
+  "    // ", // 7
+  "    panel1.Controls.Add(button1);", // 8
+  "    panel1.Name = \"panel1\";", // 9
+  "    // ", // 10
+  "    // button1", // 11
+  "    // ", // 12
+  "    button1.TabIndex = 4;", // 13
+  "    button1.Click += button1_Click;", // 14
+  "    // ", // 15
+  "    // Form1", // 16
+  "    // ", // 17
+  "    ClientSize = new Size(400, 300);", // 18
+  "    Controls.Add(panel1);", // 19
+  "    panel1.ResumeLayout(false);", // 20
+  "}", // 21
+  "", // 22
+  "private Panel panel1;", // 23
+  "private Button button1;", // 24
+];
+const lineAt = (line: number) => FILE[line];
+const parsed = (): Form => {
+  const panel: Control = { ...control("panel1", "Panel"), props: [{ name: "Name", value: '"panel1"', line: 9, end: 9 }], last_line: 9, lines: [[2, 2], [4, 4], [9, 9], [19, 19], [20, 20]], block_line: 8, add_line: 8, field_line: 23 };
+  const button: Control = {
+    ...control("button1", "Button", {}, "panel1"),
+    props: [{ name: "TabIndex", value: "4", line: 13, end: 13 }],
+    events: [{ name: "Click", value: "button1_Click", line: 14, end: 14 }],
+    last_line: 13, lines: [[3, 3], [8, 8], [13, 13], [14, 14]], block_line: 13, field_line: 24,
+  };
+  return form([panel, button], { props: [{ name: "ClientSize", value: "new Size(400, 300)", line: 18, end: 18 }], last_line: 18, block_line: 18, add_line: 19, create_after: 3, field_after: 24, end_line: 21 });
+};
+/** Applies edits the way the editor does: all of them against the original lines. */
+function applied(edits: ReturnType<typeof removeControl>): string[] {
+  const out: string[] = [];
+  FILE.forEach((line, i) => {
+    const removal = edits.find((e) => e.removeTo !== undefined && i >= e.line && i <= e.removeTo);
+    const replace = edits.find((e) => !e.insert && e.removeTo === undefined && e.line === i);
+    if (!removal) out.push(replace ? replace.text : line);
+    for (const e of edits) if (e.insert && e.line === i) out.push(...e.text.split("\n"));
+  });
+  return out;
+}
+
+describe("adding and deleting controls", () => {
+  it("names a new control after its kind", () => {
+    expect(newName(parsed(), "Button")).toBe("button2");
+    expect(newName(parsed(), "CheckBox")).toBe("checkBox1");
+  });
+  it("adds a control to the form: created, described, added first, declared", () => {
+    const { name, edits } = addControl(parsed(), "Button", "", 30, 40, lineAt);
+    const out = applied(edits);
+    expect(name).toBe("button2");
+    expect(out[4]).toBe("    button2 = new Button();");
+    const heading = out.indexOf("    // button2");
+    expect(heading).toBeLessThan(out.indexOf("    // Form1"));
+    expect(heading).toBeGreaterThan(out.indexOf("    button1.Click += button1_Click;"));
+    expect(out).toContain("    button2.Location = new Point(30, 40);");
+    expect(out).toContain("    button2.TabIndex = 5;");
+    expect(out).toContain('    button2.Text = "button2";');
+    expect(out.indexOf("    Controls.Add(button2);")).toBe(out.indexOf("    Controls.Add(panel1);") - 1);
+    expect(out[out.length - 1]).toBe("private Button button2;");
+  });
+  it("adds a control into a container, in the old style when the file uses it", () => {
+    const { edits } = addControl({ ...parsed(), uses_this: true, qualified: true }, "Label", "panel1", 1, 2, lineAt);
+    const out = applied(edits);
+    expect(out).toContain("    this.label1 = new System.Windows.Forms.Label();");
+    expect(out.indexOf("    this.panel1.Controls.Add(this.label1);")).toBe(out.indexOf("    panel1.Controls.Add(button1);") - 1);
+    expect(out).toContain("    this.label1.Location = new System.Drawing.Point(1, 2);");
+    expect(out).toContain("private System.Windows.Forms.Label label1;");
+  });
+  it("deletes a container with everything inside it", () => {
+    const out = applied(removeControl(parsed(), "panel1", lineAt));
+    expect(out).toEqual(["void InitializeComponent()", "{", "    // ", "    // Form1", "    // ", "    ClientSize = new Size(400, 300);", "}", ""]);
+  });
+  it("deletes one control and leaves the rest alone", () => {
+    const out = applied(removeControl(parsed(), "button1", lineAt));
+    expect(out.join("\n")).not.toContain("button1");
+    expect(out).toContain('    panel1.Name = "panel1";');
+    expect(out).toContain("    // panel1");
+  });
+  it("removes a property line", () => {
+    const f = parsed();
+    expect(removeProp(f, f.controls[1], "TabIndex")).toEqual({ line: 13, text: "", insert: false, removeTo: 13 });
+    expect(removeProp(f, f.controls[1], "Text")).toBeNull();
+  });
+});
+
+describe("events", () => {
+  it("knows what a double click means for each kind", () => {
+    expect(defaultEvent("Button")).toBe("Click");
+    expect(defaultEvent("CheckBox")).toBe("CheckedChanged");
+    expect(defaultEvent("")).toBe("Load");
+  });
+  it("hooks a handler after the control's last property", () => {
+    const f = parsed();
+    expect(addEvent(f, f.controls[0], "Paint", "panel1_Paint", lineAt)).toEqual({ line: 9, text: "    panel1.Paint += panel1_Paint;", insert: true });
+    expect(addEvent({ ...f, uses_this: true }, null, "Load", "Form1_Load", lineAt).text).toBe("    this.Load += this.Form1_Load;");
+  });
+  it("puts a new handler at the end of the class, in both namespace styles", () => {
+    const modern = "namespace Demo;\n\npublic partial class Form1 : Form\n{\n    public Form1()\n    {\n    }\n}\n";
+    const m = handlerMethod(modern, "button1_Click", "EventArgs")!;
+    expect(m.line).toBe(7);
+    expect(m.text).toBe("\n    private void button1_Click(object sender, EventArgs e)\n    {\n        \n    }");
+    const old = "namespace Demo\n{\n    public partial class Form1 : Form\n    {\n    }\n}\n";
+    const o = handlerMethod(old, "x", "KeyEventArgs")!;
+    expect(o.line).toBe(4);
+    expect(o.text.split("\n")[0]).toBe("        private void x(object sender, KeyEventArgs e)");
+    expect(handlerMethod("no class here", "x", "EventArgs")).toBeNull();
+  });
+  it("finds an existing handler", () => {
+    expect(findHandler("class A\n{\n    private void button1_Click(object sender, EventArgs e)\n", "button1_Click")).toBe(2);
+    expect(findHandler("button1_Click();", "button1_Click")).toBe(-1);
   });
 });

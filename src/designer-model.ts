@@ -11,6 +11,14 @@ export type Control = {
   props: Prop[];
   items: string[];
   last_line: number;
+  events: Prop[];
+  /** Every statement of the control: [first line, last line]. */
+  lines: [number, number][];
+  block_line: number | null;
+  add_line: number | null;
+  field_line: number | null;
+  /** The line of its `Controls.Add`: a smaller one was added earlier and lies on top. */
+  z: number;
 };
 export type Form = {
   props: Prop[];
@@ -19,6 +27,12 @@ export type Form = {
   qualified: boolean;
   last_line: number;
   found: boolean;
+  events: Prop[];
+  block_line: number | null;
+  add_line: number | null;
+  create_after: number;
+  field_after: number;
+  end_line: number;
 };
 export type Rect = { x: number; y: number; w: number; h: number };
 
@@ -99,9 +113,12 @@ export function formSize(form: Form): { w: number; h: number } {
 /** "splitContainer1.Panel2" → "splitContainer1": the control a `Controls.Add` owner belongs to. */
 export const ownerName = (parent: string) => parent.split(".")[0];
 
-/** The controls placed directly inside `parent` ("" = the form), in the order they were added. */
+/**
+ * The controls placed directly inside `parent` ("" = the form), in the order they were added
+ * (the order of the `Controls.Add` lines, which is not always the order they were created in).
+ */
 export function childrenOf(form: Form, parent: string): Control[] {
-  return form.controls.filter((c) => c.parent !== null && ownerName(c.parent) === parent);
+  return form.controls.filter((c) => c.parent !== null && ownerName(c.parent) === parent).sort((a, b) => a.z - b.z);
 }
 
 /**
@@ -143,8 +160,11 @@ export function layout(children: Control[], width: number, height: number): Map<
 export const pointExpr = (form: Form, x: number, y: number) => `new ${form.qualified ? "System.Drawing." : ""}Point(${Math.round(x)}, ${Math.round(y)})`;
 export const sizeExpr = (form: Form, w: number, h: number) => `new ${form.qualified ? "System.Drawing." : ""}Size(${Math.round(w)}, ${Math.round(h)})`;
 
-/** One change to the text: replace a line, or add a new one after it. */
-export type Edit = { line: number; text: string; insert: boolean };
+/**
+ * One change to the text: replace a line, add new text after it (`insert`; the text may be
+ * several lines), or delete the lines from `line` to `removeTo`.
+ */
+export type Edit = { line: number; text: string; insert: boolean; removeTo?: number };
 
 /**
  * The edit that sets `name` of a control (or of the form, when `control` is null) to `value`.
@@ -162,4 +182,177 @@ export function setProp(form: Form, control: Control | null, name: string, value
   const indent = /^\s*/.exec(lineAt(after))![0];
   const owner = `${form.uses_this ? "this." : ""}${control ? `${control.name}.` : ""}`;
   return { line: after, text: `${indent}${owner}${name} = ${value};`, insert: true };
+}
+
+/** Removes a property line (the control then has the default again); null when there is none. */
+export function removeProp(form: Form, control: Control | null, name: string): Edit | null {
+  const existing = prop(control ? control.props : form.props, name);
+  return existing ? { line: existing.line, text: "", insert: false, removeTo: existing.end } : null;
+}
+
+// --- Adding and deleting controls ---
+
+/** What a fresh control gets besides its place: the lines Visual Studio would write too. */
+const NEW_PROPS: Record<string, Record<string, string>> = {
+  Button: { Text: "$name", UseVisualStyleBackColor: "true" },
+  Label: { Text: "$name", AutoSize: "true" },
+  LinkLabel: { Text: "$name", AutoSize: "true", TabStop: "true" },
+  CheckBox: { Text: "$name", AutoSize: "true", UseVisualStyleBackColor: "true" },
+  RadioButton: { Text: "$name", AutoSize: "true", TabStop: "true", UseVisualStyleBackColor: "true" },
+  GroupBox: { Text: "$name", TabStop: "false" },
+  ComboBox: { FormattingEnabled: "true" },
+  ListBox: { FormattingEnabled: "true" },
+  PictureBox: { TabStop: "false" },
+};
+
+/** The first free name of the kind: button1, button2… (like Visual Studio names them). */
+export function newName(form: Form, kind: string): string {
+  const base = kind[0].toLowerCase() + kind.slice(1);
+  const taken = new Set(form.controls.map((c) => c.name));
+  let n = 1;
+  while (taken.has(`${base}${n}`)) n++;
+  return `${base}${n}`;
+}
+
+const indentOf = (line: string) => /^\s*/.exec(line)![0];
+
+/** Several pieces of text going to the same place become one edit, in the order given. */
+function merged(edits: Edit[]): Edit[] {
+  const out: Edit[] = [];
+  for (const edit of edits) {
+    const same = edit.insert ? out.find((e) => e.insert && e.line === edit.line) : undefined;
+    if (same) same.text += `\n${edit.text}`;
+    else out.push({ ...edit });
+  }
+  return out;
+}
+
+/** Walks up from a line over the comment lines right above it (the "// button1" heading). */
+function aboveComments(line: number, lineAt: (line: number) => string): number {
+  while (line > 0 && lineAt(line - 1).trim().startsWith("//")) line--;
+  return line;
+}
+
+/**
+ * The edits that put a new control of `kind` at (x, y) inside `parent` ("" = the form):
+ * the line that creates it, its block of properties, the `Controls.Add` and the field.
+ */
+export function addControl(form: Form, kind: string, parent: string, x: number, y: number, lineAt: (line: number) => string): { name: string; edits: Edit[] } {
+  const name = newName(form, kind);
+  const self = form.uses_this ? "this." : "";
+  const type = `${form.qualified ? "System.Windows.Forms." : ""}${kind}`;
+  const indent = `${indentOf(lineAt(form.end_line))}    `;
+  const size = DEFAULT_SIZE[kind] ?? [100, 30];
+  const tabs = form.controls.map((c) => numbers(prop(c.props, "TabIndex")?.value ?? "")[0] ?? -1);
+
+  const props: Record<string, string> = {
+    Location: pointExpr(form, x, y),
+    Name: `"${name}"`,
+    Size: sizeExpr(form, size[0], size[1]),
+    TabIndex: String(Math.max(-1, ...tabs) + 1),
+  };
+  for (const [key, value] of Object.entries(NEW_PROPS[kind] ?? {})) props[key] = value === "$name" ? `"${name}"` : value;
+  const block = ["// ", `// ${name}`, "// ", ...Object.keys(props).sort().map((key) => `${self}${name}.${key} = ${props[key]};`)];
+
+  // A pane of a split container is written "split1.Panel1": the control behind it is "split1".
+  const owner = parent ? form.controls.find((c) => c.name === ownerName(parent)) : null;
+  const direct = owner?.name === parent;
+  // The form's own block comes last in the file; new blocks go right above its heading.
+  const formBlock = form.block_line ?? form.end_line;
+  const blockAt = aboveComments(formBlock, lineAt) - 1;
+  // A new control lies on top of the others, so its `Controls.Add` comes first.
+  const addBefore = owner ? ((direct ? owner.add_line : null) ?? owner.block_line ?? owner.last_line + 1) : (form.add_line ?? formBlock);
+  const field = indentOf(lineAt(form.field_after));
+
+  return {
+    name,
+    edits: merged([
+      { line: form.create_after, text: `${indent}${self}${name} = new ${type}();`, insert: true },
+      { line: blockAt, text: block.map((line) => indent + line).join("\n"), insert: true },
+      { line: addBefore - 1, text: `${indent}${self}${owner ? `${parent}.` : ""}Controls.Add(${self}${name});`, insert: true },
+      { line: form.field_after, text: `${field}private ${type} ${name};`, insert: true },
+    ]),
+  };
+}
+
+/** The control and everything placed inside it, however deep. */
+export function withDescendants(form: Form, name: string): Control[] {
+  const first = form.controls.find((c) => c.name === name);
+  if (!first) return [];
+  const out = [first];
+  for (const child of childrenOf(form, name)) out.push(...withDescendants(form, child.name));
+  return out;
+}
+
+/** The edits that delete a control with all that is inside it: every line that mentions them. */
+export function removeControl(form: Form, name: string, lineAt: (line: number) => string): Edit[] {
+  const ranges: [number, number][] = [];
+  for (const control of withDescendants(form, name)) {
+    ranges.push(...control.lines);
+    if (control.field_line !== null) ranges.push([control.field_line, control.field_line]);
+    // Its "// name" heading: the comment lines right above the block, if they are about it.
+    if (control.block_line !== null) {
+      const top = aboveComments(control.block_line, lineAt);
+      const heading = Array.from({ length: control.block_line - top }, (_, i) => lineAt(top + i).trim());
+      if (heading.includes(`// ${control.name}`)) ranges.push([top, control.block_line - 1]);
+    }
+  }
+  ranges.sort((a, b) => a[0] - b[0]);
+  const joined: [number, number][] = [];
+  for (const range of ranges) {
+    const last = joined[joined.length - 1];
+    if (last && range[0] <= last[1] + 1) last[1] = Math.max(last[1], range[1]);
+    else joined.push([...range]);
+  }
+  return joined.map(([from, to]) => ({ line: from, text: "", insert: false, removeTo: to }));
+}
+
+// --- Events ---
+
+/** The parameter type of an event's handler; everything not listed takes plain EventArgs. */
+const EVENT_ARGS: Record<string, string> = {
+  KeyDown: "KeyEventArgs", KeyUp: "KeyEventArgs", KeyPress: "KeyPressEventArgs",
+  MouseClick: "MouseEventArgs", MouseDoubleClick: "MouseEventArgs", MouseDown: "MouseEventArgs", MouseUp: "MouseEventArgs", MouseMove: "MouseEventArgs",
+  FormClosing: "FormClosingEventArgs", FormClosed: "FormClosedEventArgs", Paint: "PaintEventArgs",
+};
+export const eventArgs = (event: string) => EVENT_ARGS[event] ?? "EventArgs";
+
+/** What a double click on a control of this kind creates ("" = the form). */
+export function defaultEvent(kind: string): string {
+  const special: Record<string, string> = {
+    "": "Load", TextBox: "TextChanged", RichTextBox: "TextChanged", MaskedTextBox: "TextChanged",
+    CheckBox: "CheckedChanged", RadioButton: "CheckedChanged", ComboBox: "SelectedIndexChanged", ListBox: "SelectedIndexChanged",
+    NumericUpDown: "ValueChanged", DateTimePicker: "ValueChanged", DataGridView: "CellContentClick", LinkLabel: "LinkClicked", GroupBox: "Enter", Panel: "Paint",
+  };
+  return special[kind] ?? "Click";
+}
+
+/** The edit that hooks `handler` to an event of a control (or of the form). */
+export function addEvent(form: Form, control: Control | null, event: string, handler: string, lineAt: (line: number) => string): Edit {
+  const after = control ? control.last_line : form.last_line;
+  const self = form.uses_this ? "this." : "";
+  return { line: after, text: `${indentOf(lineAt(after))}${self}${control ? `${control.name}.` : ""}${event} += ${self}${handler};`, insert: true };
+}
+
+/**
+ * Where a new handler method goes in the form's code file (Form1.cs): above the closing brace
+ * of the class. Returns the line of that brace and the method's text, or null when no class is found.
+ */
+export function handlerMethod(code: string, handler: string, args: string): { line: number; text: string } | null {
+  const lines = code.split(/\r?\n/);
+  const braces = lines.map((line, i) => (line.trim() === "}" ? i : -1)).filter((i) => i >= 0);
+  // With `namespace X { … }` the last brace closes the namespace and the one before it the class;
+  // with `namespace X;` (or none) the last brace is the class.
+  const block = /^\s*namespace\s+[\w.]+\s*(\{|$)/m.test(code);
+  const line = braces[braces.length - (block ? 2 : 1)];
+  if (line === undefined) return null;
+  const indent = `${indentOf(lines[line])}    `;
+  const blank = lines[line - 1]?.trim() === "{" ? [] : [""];
+  const text = [...blank, `${indent}private void ${handler}(object sender, ${args} e)`, `${indent}{`, `${indent}    `, `${indent}}`].join("\n");
+  return { line, text };
+}
+
+/** The line where `handler` is defined in the code, or -1. */
+export function findHandler(code: string, handler: string): number {
+  return code.split(/\r?\n/).findIndex((line) => new RegExp(`\\bvoid\\s+${handler}\\s*\\(`).test(line));
 }

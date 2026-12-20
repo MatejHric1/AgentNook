@@ -33,6 +33,19 @@ pub struct Control {
     pub items: Vec<String>,
     /// The line of its last statement: a new property is inserted right after it.
     pub last_line: usize,
+    /// Event handlers: `button1.Click += button1_Click;` → name "Click", value "button1_Click".
+    pub events: Vec<Prop>,
+    /// Every statement that belongs to this control (first and last line of each) – what has
+    /// to go when the control is deleted.
+    pub lines: Vec<(usize, usize)>,
+    /// The first line of its block of properties (a child's `Controls.Add` goes right there).
+    pub block_line: Option<usize>,
+    /// The first `Controls.Add` of this control – a new child is put in front of it.
+    pub add_line: Option<usize>,
+    /// The line that declares it (`private Button button1;`).
+    pub field_line: Option<usize>,
+    /// Its turn among the `Controls.Add` calls: the one added first lies on top of the others.
+    pub z: usize,
 }
 
 #[derive(Serialize, Debug, PartialEq, Default)]
@@ -48,6 +61,35 @@ pub struct Form {
     pub last_line: usize,
     /// False when the text has no `InitializeComponent` – then it is not a designer file.
     pub found: bool,
+    /// Event handlers of the form itself (`Load += Form1_Load;`).
+    pub events: Vec<Prop>,
+    /// The first line of the form's own block, and its first `Controls.Add`.
+    pub block_line: Option<usize>,
+    pub add_line: Option<usize>,
+    /// A new `x = new Button();` goes after this line, a new field after `field_after`.
+    pub create_after: usize,
+    pub field_after: usize,
+    /// The closing brace of `InitializeComponent`.
+    pub end_line: usize,
+}
+
+/// `button1_Click` out of `button1_Click`, `this.button1_Click` or
+/// `new System.EventHandler(this.button1_Click)`.
+fn handler_name(value: &str) -> String {
+    let inner = if value.starts_with("new ") { arguments(value).unwrap_or(value) } else { value };
+    inner.trim().trim_start_matches("this.").to_string()
+}
+
+/// Who a method call is about: `panel1.SuspendLayout()` → `panel1`, and also
+/// `((System.ComponentModel.ISupportInitialize)grid1).BeginInit()` → `grid1`.
+fn call_subject(statement: &str) -> &str {
+    if let Some(rest) = statement.strip_prefix("((") {
+        // Skip the cast: the name sits between the first and the second `)`.
+        if let Some((_, after)) = rest.split_once(')') {
+            return after.split(')').next().unwrap_or("").trim().trim_start_matches('(').trim_start_matches("this.");
+        }
+    }
+    statement.split('.').next().unwrap_or("")
 }
 
 /// True for names like `button1` or `_grid` (letters, digits, underscores; not starting with a digit).
@@ -102,6 +144,8 @@ pub fn parse(text: &str) -> Form {
         return form;
     };
     form.found = true;
+    form.create_after = start + 1;
+    form.end_line = lines.len().saturating_sub(1);
 
     // Collect whole statements: most are one line, a few (long lists) run over several.
     let mut statements: Vec<(String, usize, usize)> = Vec::new();
@@ -115,12 +159,16 @@ pub fn parse(text: &str) -> Form {
                 continue;
             }
             if line == "{" {
+                if depth == 0 {
+                    form.create_after = index;
+                }
                 depth += 1;
                 continue;
             }
             if line == "}" {
                 depth -= 1;
                 if depth <= 0 {
+                    form.end_line = index;
                     break; // the end of InitializeComponent
                 }
                 continue;
@@ -158,7 +206,14 @@ pub fn parse(text: &str) -> Form {
                         props: Vec::new(),
                         items: Vec::new(),
                         last_line: end,
+                        events: Vec::new(),
+                        lines: vec![(line, end)],
+                        block_line: None,
+                        add_line: None,
+                        field_line: None,
+                        z: 0,
                     });
+                    form.create_after = end;
                     continue;
                 }
             }
@@ -169,6 +224,8 @@ pub fn parse(text: &str) -> Form {
                     if let Some(control) = form.controls.iter_mut().find(|c| c.name == owner) {
                         control.props.push(prop(name));
                         control.last_line = end;
+                        control.lines.push((line, end));
+                        control.block_line.get_or_insert(line);
                     }
                 }
                 // The form's own properties start with a capital letter (`ClientSize`); a lowercase
@@ -176,6 +233,28 @@ pub fn parse(text: &str) -> Form {
                 None if is_identifier(left) && left.starts_with(char::is_uppercase) => {
                     form.props.push(prop(left));
                     form.last_line = end;
+                    form.block_line.get_or_insert(line);
+                }
+                None => {}
+            }
+            continue;
+        }
+
+        // An event: `button1.Click += button1_Click;` (or just `Load += …` for the form).
+        if let Some((left, right)) = statement.split_once("+=") {
+            let left = left.trim();
+            let event = |name: &str| Prop { name: name.to_string(), value: handler_name(right.trim()), line, end };
+            match left.rsplit_once('.') {
+                Some((owner, name)) => {
+                    if let Some(control) = form.controls.iter_mut().find(|c| c.name == owner) {
+                        control.events.push(event(name));
+                        control.lines.push((line, end));
+                        control.block_line.get_or_insert(line);
+                    }
+                }
+                None if is_identifier(left) => {
+                    form.events.push(event(left));
+                    form.block_line.get_or_insert(line);
                 }
                 None => {}
             }
@@ -191,6 +270,15 @@ pub fn parse(text: &str) -> Form {
             let child = args.split(',').next().unwrap_or("").trim().trim_start_matches("this.");
             if let Some(control) = form.controls.iter_mut().find(|c| c.name == child) {
                 control.parent = Some(owner.to_string());
+                control.lines.push((line, end)); // deleting the child takes this line with it
+                control.z = line;
+            }
+            if owner.is_empty() {
+                form.add_line.get_or_insert(line);
+                form.block_line.get_or_insert(line);
+            } else if let Some(control) = form.controls.iter_mut().find(|c| c.name == owner) {
+                control.add_line.get_or_insert(line);
+                control.block_line.get_or_insert(line);
             }
         } else if let Some(owner) = call.strip_suffix(".Items.AddRange").or_else(|| call.strip_suffix(".DropDownItems.AddRange")) {
             // `menuStrip1.Items.AddRange(new ToolStripItem[] { fileMenu, editMenu })`
@@ -204,7 +292,36 @@ pub fn parse(text: &str) -> Form {
             };
             if let Some(control) = form.controls.iter_mut().find(|c| c.name == owner) {
                 control.items = names;
+                control.block_line.get_or_insert(line);
             }
+        } else {
+            // `panel1.SuspendLayout()`, `((ISupportInitialize)grid1).EndInit()` and the like.
+            let subject = call_subject(statement);
+            if let Some(control) = form.controls.iter_mut().find(|c| c.name == subject) {
+                control.lines.push((line, end));
+            }
+        }
+    }
+
+    // The fields below the method: `private Button button1;`.
+    form.field_after = form.end_line;
+    let mut seen_field = false;
+    for (index, raw) in lines.iter().enumerate().skip(form.end_line + 1) {
+        let line = raw.trim();
+        if line == "#endregion" && !seen_field {
+            form.field_after = index;
+            continue;
+        }
+        let Some(declaration) = line.strip_prefix("private ").and_then(|rest| rest.strip_suffix(';')) else { continue };
+        // `rsplit_once` at the last space: ("System.Windows.Forms.Button", "button1").
+        let Some((_, name)) = declaration.trim().rsplit_once(' ') else { continue };
+        if !is_identifier(name) {
+            continue;
+        }
+        seen_field = true;
+        form.field_after = index;
+        if let Some(control) = form.controls.iter_mut().find(|c| c.name == name) {
+            control.field_line = Some(index);
         }
     }
     form
@@ -305,6 +422,37 @@ mod tests {
         assert_eq!(location.line, location.end);
         // The last statement of the button is its `Controls.Add`-free block's last property.
         assert_eq!(lines[control(&form, "button1").last_line].trim(), "button1.Text = \"OK = go\";");
+    }
+
+    #[test]
+    fn knows_events_and_what_belongs_to_a_control() {
+        let form = parse(MODERN);
+        let lines: Vec<&str> = MODERN.lines().collect();
+        let button = control(&form, "button1");
+        assert_eq!(value(&button.events, "Click"), "button1_Click");
+        assert_eq!(lines[button.field_line.unwrap()].trim(), "private Button button1;");
+        // Its own statements, and the line that puts it into the panel.
+        let owned: Vec<&str> = button.lines.iter().map(|(from, _)| lines[*from].trim()).collect();
+        assert!(owned.contains(&"button1 = new Button();"));
+        assert!(owned.contains(&"button1.Click += button1_Click;"));
+        assert!(owned.contains(&"panel1.Controls.Add(button1);"));
+        let panel = control(&form, "panel1");
+        assert!(panel.lines.iter().any(|(from, _)| lines[*from].trim() == "panel1.SuspendLayout();"));
+        assert_eq!(lines[panel.add_line.unwrap()].trim(), "panel1.Controls.Add(button1);");
+        assert!(control(&form, "panel1").z < control(&form, "menuStrip1").z);
+
+        assert_eq!(lines[form.create_after].trim(), "fileMenu = new ToolStripMenuItem();");
+        assert_eq!(lines[form.block_line.unwrap()].trim(), "ClientSize = new Size(800, 450);");
+        assert_eq!(lines[form.add_line.unwrap()].trim(), "Controls.Add(panel1);");
+        assert_eq!(lines[form.end_line].trim(), "}");
+        assert_eq!(form.field_after, button.field_line.unwrap());
+    }
+
+    #[test]
+    fn reads_old_style_event_handlers_and_casts() {
+        assert_eq!(handler_name("new System.EventHandler(this.button1_Click)"), "button1_Click");
+        assert_eq!(call_subject("((System.ComponentModel.ISupportInitialize)(this.grid1)).BeginInit()"), "grid1");
+        assert_eq!(call_subject("((System.ComponentModel.ISupportInitialize)grid1).BeginInit()"), "grid1");
     }
 
     #[test]

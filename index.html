@@ -52,10 +52,19 @@
           <div class="code-head">
             <span id="file-name" class="file-name"></span>
             <button id="design-btn" class="icon" type="button" aria-pressed="false" title="Switch between the form designer and its code" data-i18n data-i18n-attrs="title" hidden>Design</button>
+            <button id="run-btn" class="icon" type="button" title="Build and start the project (F5)" data-i18n data-i18n-attrs="title">▶ Run</button>
             <button id="file-save" class="icon" type="button" title="Save the file (Ctrl+S)" data-i18n data-i18n-attrs="title" disabled>Save</button>
           </div>
           <div id="code-host" class="code-host"></div>
           <div id="design-host" class="design-host" hidden></div>
+          <!-- What the build and the started program print (the Run button). -->
+          <div id="run-out" class="run-out" hidden>
+            <div class="run-head">
+              <span id="run-status"></span>
+              <button id="run-close" class="icon" type="button" title="Close" data-i18n-attrs="title">✕</button>
+            </div>
+            <pre id="run-log" class="run-log"></pre>
+          </div>
         </div>
       </div>
 

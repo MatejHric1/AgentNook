@@ -2,7 +2,9 @@
 // It takes the place of the conversation (the input box stays, so you can keep talking to the agent).
 
 import { invoke } from "@tauri-apps/api/core";
+import { listen } from "@tauri-apps/api/event";
 import { mountDesigner } from "./designer";
+import { findHandler, handlerMethod } from "./designer-model";
 import { appEl } from "./dom";
 import { t } from "./i18n";
 import { active } from "./state";
@@ -59,26 +61,57 @@ function showDesign(on: boolean) {
   if (!design || !file) return;
   const model = file.model;
   // The designer works on the editor's text: its changes are ordinary edits there (Ctrl+Z undoes them).
+  const Range = lib!.monaco.Range;
   designer = mountDesigner(designHost, {
     text: () => model.getValue(),
     line: (index) => model.getLineContent(index + 1),
+    name: file.path.split("/").pop()!.replace(/\.designer\.cs$/i, ""),
+    openHandler: (handler, args) => void openHandler(file.path.replace(/\.designer\.cs$/i, ".cs"), handler, args),
+    showCode(line) {
+      showDesign(false);
+      reveal(line);
+    },
     apply(edits) {
-      // From the bottom up, so adding a line does not shift the lines still to be changed.
-      const ops = [...edits]
-        .sort((a, b) => b.line - a.line)
-        .map((edit) => {
-          const row = edit.line + 1;
-          const end = model.getLineMaxColumn(row);
-          return edit.insert
-            ? { range: new lib!.monaco.Range(row, end, row, end), text: `\n${edit.text}` }
-            : { range: new lib!.monaco.Range(row, 1, row, end), text: edit.text };
-        });
+      // All edits are given against the text as it is now; the editor applies them in one go.
+      const ops = edits.map((edit) => {
+        const row = edit.line + 1;
+        const end = model.getLineMaxColumn(row);
+        if (edit.removeTo !== undefined) return { range: new Range(row, 1, edit.removeTo + 2, 1), text: "" }; // whole lines
+        return edit.insert ? { range: new Range(row, end, row, end), text: `\n${edit.text}` } : { range: new Range(row, 1, row, end), text: edit.text };
+      });
       model.pushStackElement();
       model.pushEditOperations([], ops, () => null);
       model.pushStackElement();
     },
   });
   void designer.refresh();
+}
+
+/** Puts the cursor on a line of the code editor (counted from 0) and scrolls to it. */
+function reveal(line: number, column = 1) {
+  editor?.setPosition({ lineNumber: line + 1, column });
+  editor?.revealLineInCenter(line + 1);
+  editor?.focus();
+}
+
+/** Opens the form's code file at a handler; writes an empty method first when it is missing. */
+async function openHandler(path: string, handler: string, args: string) {
+  await openFile(path);
+  const file = current;
+  if (!file || file.path !== path) return; // the form has no code file next to it
+  let line = findHandler(file.model.getValue(), handler);
+  if (line < 0) {
+    const method = handlerMethod(file.model.getValue(), handler, args);
+    if (!method) return;
+    const at = new lib!.monaco.Range(method.line + 1, 1, method.line + 1, 1);
+    file.model.pushStackElement();
+    file.model.pushEditOperations([], [{ range: at, text: `${method.text}\n` }], () => null);
+    file.model.pushStackElement();
+    line = findHandler(file.model.getValue(), handler);
+  }
+  // Two lines below the method's first line is its empty body: that is where you type.
+  const body = Math.min(line + 2, file.model.getLineCount() - 1);
+  reveal(body, file.model.getLineMaxColumn(body + 1));
 }
 
 function showNote(text: string) {
@@ -147,17 +180,88 @@ async function openFile(path: string) {
   for (const row of tree.querySelectorAll<HTMLElement>("[data-path]")) row.toggleAttribute("data-current", row.dataset.path === path);
 }
 
+async function saveFile(file: OpenFile) {
+  if (!isDirty(file)) return;
+  await invoke("write_text_file", { root: file.root, path: file.path, text: file.model.getValue() });
+  file.savedVersion = file.model.getAlternativeVersionId();
+}
+
 async function save() {
-  const file = current;
-  if (!file || !isDirty(file)) return;
+  if (!current) return;
   try {
-    await invoke("write_text_file", { root: file.root, path: file.path, text: file.model.getValue() });
-    file.savedVersion = file.model.getAlternativeVersionId();
+    await saveFile(current);
     renderHead();
   } catch (error) {
     showNote(t(String(error)));
   }
 }
+
+// --- Run: build and start the project, and show what it prints ---
+
+type Run = { lines: string[]; running: boolean; stopped: boolean; status: string };
+const runs = new Map<string, Run>(); // by project folder
+const MAX_LINES = 2000;
+const runBtn = document.querySelector<HTMLButtonElement>("#run-btn")!;
+const runOut = document.querySelector<HTMLElement>("#run-out")!;
+const runLog = document.querySelector<HTMLElement>("#run-log")!;
+const runStatus = document.querySelector<HTMLElement>("#run-status")!;
+
+function renderRun(scroll = true) {
+  const run = runs.get(root);
+  runBtn.textContent = run?.running ? t("■ Stop") : t("▶ Run");
+  runBtn.toggleAttribute("data-running", !!run?.running);
+  if (!run) {
+    runOut.hidden = true;
+    return;
+  }
+  runStatus.textContent = run.status;
+  runLog.textContent = run.lines.join("\n");
+  if (scroll) runLog.scrollTop = runLog.scrollHeight;
+}
+
+/** The Run button: starts the project, or stops it when it is running. */
+async function runProject() {
+  const where = root;
+  if (!where) return;
+  const running = runs.get(where);
+  if (running?.running) {
+    running.stopped = true;
+    await invoke("stop_project", { root: where });
+    return;
+  }
+  const run: Run = { lines: [], running: true, stopped: false, status: t("Building…") };
+  runs.set(where, run);
+  runOut.hidden = false;
+  renderRun();
+  try {
+    // The build reads the files from disk, so everything edited in this project is saved first.
+    for (const file of files.values()) if (file.root === where) await saveFile(file);
+    renderHead();
+    const project = await invoke<string>("run_project", { root: where });
+    if (run.running) run.status = t("Running {0}", project);
+  } catch (error) {
+    run.running = false;
+    run.status = t(String(error));
+  }
+  if (root === where) renderRun();
+}
+
+void listen<{ root: string; line: string }>("run-output", ({ payload }) => {
+  const run = runs.get(payload.root);
+  if (!run) return;
+  run.lines.push(payload.line);
+  if (run.lines.length > MAX_LINES) run.lines.splice(0, run.lines.length - MAX_LINES);
+  if (payload.root === root && !runOut.hidden) renderRun();
+});
+void listen<{ root: string; code: number | null }>("run-exit", ({ payload }) => {
+  const run = runs.get(payload.root);
+  if (!run) return;
+  run.running = false;
+  run.status = run.stopped ? t("Stopped.") : payload.code === 0 ? t("Finished.") : t("Ended with an error (code {0}).", String(payload.code ?? "?"));
+  if (payload.root === root) renderRun();
+});
+runBtn.addEventListener("click", () => void runProject());
+document.querySelector("#run-close")!.addEventListener("click", () => (runOut.hidden = true));
 
 /** Fills `list` with the contents of one folder. Folders open on a click and load only then. */
 async function fillFolder(list: HTMLElement, path: string, depth: number) {
@@ -214,6 +318,8 @@ export function refreshFiles() {
     current = null;
     editor?.setModel(null);
     showDesign(false);
+    runOut.hidden = !runs.get(root)?.running;
+    renderRun();
   }
   void fillFolder(tree, "", 0);
   const last = shown.get(root);
@@ -244,12 +350,17 @@ designHost.addEventListener("keydown", (event) => {
     if (event.shiftKey) (current.model as unknown as { redo(): void }).redo();
     else (current.model as unknown as { undo(): void }).undo();
   }
-  const passes = event.key === "F11" || (event.ctrlKey && event.key.toLowerCase() === "e");
+  const passes = event.key === "F11" || event.key === "F5" || (event.ctrlKey && event.key.toLowerCase() === "e");
   if (!passes) event.stopPropagation();
 });
 
 // Ctrl+E switches between the conversation and the files.
 document.addEventListener("keydown", (event) => {
+  // F5 starts the project, as in Visual Studio (and must not reload our own window).
+  if (event.key === "F5" && isOpen()) {
+    event.preventDefault();
+    void runProject();
+  }
   if (event.ctrlKey && !event.altKey && event.key.toLowerCase() === "e") {
     event.preventDefault();
     toggleFiles();
@@ -258,7 +369,7 @@ document.addEventListener("keydown", (event) => {
 // Keys pressed inside the editor belong to the editor: Ctrl+D, Ctrl+N or Esc must not delete
 // a chat or hide the window while you are typing code. (Ctrl+E and F11 still get through.)
 host.addEventListener("keydown", (event) => {
-  const passes = event.key === "F11" || (event.ctrlKey && event.key.toLowerCase() === "e");
+  const passes = event.key === "F11" || event.key === "F5" || (event.ctrlKey && event.key.toLowerCase() === "e");
   if (!passes) event.stopPropagation();
 });
 // Coming back to the window: the agent may have changed the open file meanwhile.

@@ -4,6 +4,7 @@
 mod acp;
 mod designer;
 mod files;
+mod run;
 mod settings;
 mod setup;
 
@@ -804,6 +805,7 @@ pub fn run() {
             None,
         ))
         .manage(AppState::default())
+        .manage(run::Runs::default())
         .setup(|app| {
             build_tray(app)?;
             place_pet(app.handle())?;
@@ -864,7 +866,9 @@ pub fn run() {
             files::list_dir,
             files::read_text_file,
             files::write_text_file,
-            designer::parse_designer
+            designer::parse_designer,
+            run::run_project,
+            run::stop_project
         ])
         .run(tauri::generate_context!())
         .expect("Agent Nook failed to start");
