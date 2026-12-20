@@ -2314,3 +2314,6 @@ button.prop-head:hover { color: var(--text); }
 .web-frame { flex: 1; min-height: 0; width: 100%; border: 0; background: #fff; }
 /* While a panel edge is dragged, the page must not swallow the mouse. */
 body.resizing iframe { pointer-events: none; }
+
+#run-pick { padding: 2px 4px; margin-left: -6px; }
+.run-link { color: var(--accent); }

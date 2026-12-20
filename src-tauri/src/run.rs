@@ -1,14 +1,17 @@
 //! Starting the user's own project from the Files view (the "Run" button).
 //!
-//! For now this knows .NET projects: it finds the `.csproj` and starts `dotnet run`, which
-//! builds the project and launches it. Everything the build and the program print is sent to
-//! the window line by line (event `run-output`), and `run-exit` tells it when it is over.
+//! It looks at what the folder holds and offers what can be started (`run_targets`): a .NET
+//! project (`dotnet run`), npm scripts from `package.json` (`npm run dev`…), a Rust crate
+//! (`cargo run`), a Go module (`go run .`) or a Python entry file. Everything the build and the
+//! program print is sent to the window line by line (event `run-output`), and `run-exit`
+//! tells it when it is over.
 
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 use std::process::Stdio;
 use std::sync::Mutex;
 
+use serde::Serialize;
 use serde_json::json;
 use tauri::{AppHandle, Emitter, Manager, State};
 use tokio::io::{AsyncBufReadExt, AsyncRead, BufReader};
@@ -26,7 +29,7 @@ pub struct Runs(Mutex<HashMap<String, u32>>);
 
 const PROJECT_KINDS: [&str; 3] = ["csproj", "vbproj", "fsproj"];
 /// Folders that never hold the project we are looking for.
-const SKIPPED: [&str; 6] = ["bin", "obj", "node_modules", ".git", ".vs", "packages"];
+const SKIPPED: [&str; 9] = ["bin", "obj", "node_modules", ".git", ".vs", "packages", "target", "dist", "__pycache__"];
 
 /// All project files in `dir` and up to `depth` folders below it.
 fn collect_projects(dir: &Path, depth: u32, found: &mut Vec<PathBuf>) {
@@ -35,7 +38,7 @@ fn collect_projects(dir: &Path, depth: u32, found: &mut Vec<PathBuf>) {
         let path = entry.path();
         let name = entry.file_name().to_string_lossy().to_lowercase();
         if path.is_dir() {
-            if depth > 0 && !SKIPPED.contains(&name.as_str()) {
+            if depth > 0 && !name.starts_with('.') && !SKIPPED.contains(&name.as_str()) {
                 collect_projects(&path, depth - 1, found);
             }
         } else if path.extension().is_some_and(|ext| PROJECT_KINDS.iter().any(|kind| ext.eq_ignore_ascii_case(kind))) {
@@ -44,18 +47,142 @@ fn collect_projects(dir: &Path, depth: u32, found: &mut Vec<PathBuf>) {
     }
 }
 
+/// How deep below the project folder .NET projects are looked for ("backend/src/App/App.csproj").
+const DEPTH: u32 = 4;
+
+/// Does this project file build something that can be started? A program says so with
+/// `<OutputType>Exe`; a web app or a background service by the SDK it uses.
+fn is_program(project: &Path) -> bool {
+    let text = std::fs::read_to_string(project).unwrap_or_default();
+    text.contains("Exe</OutputType>") || text.contains("Microsoft.NET.Sdk.Web") || text.contains("Microsoft.NET.Sdk.Worker")
+}
+
 /// The project to start: one that builds a program (`<OutputType>Exe` or `WinExe`) wins over
 /// libraries and tests; among equals the one closest to the project folder.
 pub fn find_project(root: &Path) -> Option<PathBuf> {
     let mut found = Vec::new();
-    collect_projects(root, 2, &mut found);
+    collect_projects(root, DEPTH, &mut found);
     // `sort_by_key` with a tuple sorts by the first value, then by the second.
-    found.sort_by_key(|path| {
-        let text = std::fs::read_to_string(path).unwrap_or_default();
-        let runnable = text.contains("Exe</OutputType>");
-        (!runnable, path.components().count(), path.clone())
-    });
+    found.sort_by_key(|path| (!is_program(path), path.components().count(), path.clone()));
     found.into_iter().next()
+}
+
+/// Something that can be started: what to call it, where, and the command line.
+#[derive(Serialize, Clone, Debug, PartialEq)]
+pub struct Target {
+    /// Stable name of the choice (the window remembers which one was picked last).
+    id: String,
+    /// What the user sees: "npm run dev — frontend".
+    label: String,
+    #[serde(skip)]
+    dir: PathBuf,
+    #[serde(skip)]
+    program: String,
+    #[serde(skip)]
+    args: Vec<String>,
+}
+
+fn target(root: &Path, dir: &Path, program: &str, args: &[&str], shown: &str) -> Target {
+    // The folder relative to the project, for the label and the id ("" = the project itself).
+    let place = dir.strip_prefix(root).map(|p| p.to_string_lossy().replace('\\', "/")).unwrap_or_default();
+    let label = if place.is_empty() { shown.to_string() } else { format!("{shown} — {place}") };
+    Target { id: format!("{shown}|{place}"), label, dir: dir.to_path_buf(), program: program.into(), args: args.iter().map(|a| a.to_string()).collect() }
+}
+
+/// What one folder offers (without looking into the folders below it).
+fn targets_in(root: &Path, dir: &Path, found: &mut Vec<Target>) {
+    // npm scripts: the ones that start something. `npm` is a .cmd file on Windows, so it is
+    // started through `cmd /C`.
+    if let Ok(text) = std::fs::read_to_string(dir.join("package.json")) {
+        let scripts = serde_json::from_str::<serde_json::Value>(&text).ok().and_then(|json| json.get("scripts").cloned());
+        if let Some(scripts) = scripts {
+            if scripts.get("tauri").is_some() {
+                found.push(target(root, dir, "cmd", &["/C", "npm", "run", "tauri", "dev"], "npm run tauri dev"));
+            }
+            for script in ["dev", "start", "serve"] {
+                if scripts.get(script).is_some() {
+                    found.push(target(root, dir, "cmd", &["/C", "npm", "run", script], &format!("npm run {script}")));
+                }
+            }
+        }
+    }
+    // A Rust crate that builds a program (a Tauri app's crate is started through npm above).
+    if dir.join("Cargo.toml").is_file() && dir.join("src").join("main.rs").is_file() && !dir.join("tauri.conf.json").is_file() {
+        found.push(target(root, dir, "cargo", &["run"], "cargo run"));
+    }
+    if dir.join("go.mod").is_file() {
+        found.push(target(root, dir, "go", &["run", "."], "go run ."));
+    }
+    if dir.join("manage.py").is_file() {
+        found.push(target(root, dir, "python", &["manage.py", "runserver"], "python manage.py runserver"));
+    } else if let Some(entry) = ["main.py", "app.py"].iter().find(|name| dir.join(name).is_file()) {
+        found.push(target(root, dir, "python", &["-u", entry], &format!("python {entry}")));
+    }
+}
+
+fn walk_targets(root: &Path, dir: &Path, depth: u32, found: &mut Vec<Target>) {
+    targets_in(root, dir, found);
+    if depth == 0 {
+        return;
+    }
+    let Ok(entries) = std::fs::read_dir(dir) else { return };
+    let mut folders: Vec<PathBuf> = entries.flatten().map(|entry| entry.path()).filter(|path| path.is_dir()).collect();
+    folders.sort();
+    for folder in folders {
+        let name = folder.file_name().map(|n| n.to_string_lossy().to_lowercase()).unwrap_or_default();
+        // Hidden folders (.next, .venv) and build output hold copies, not the project.
+        if !name.starts_with('.') && !SKIPPED.contains(&name.as_str()) {
+            walk_targets(root, &folder, depth - 1, found);
+        }
+    }
+}
+
+/// Everything in the project that can be started, the most likely choice first.
+pub fn find_targets(root: &Path) -> Vec<Target> {
+    let mut found = Vec::new();
+    // .NET: programs only (a library cannot be started), the same order as `find_project`.
+    let mut projects = Vec::new();
+    collect_projects(root, DEPTH, &mut projects);
+    projects.retain(|path| is_program(path));
+    projects.sort_by_key(|path| (path.components().count(), path.clone()));
+    if projects.is_empty() {
+        projects.extend(find_project(root)); // no program among them: offer the nearest project anyway
+    }
+    for project in projects {
+        let name = project.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
+        let dir = project.parent().unwrap_or(root);
+        let mut one = target(root, dir, "dotnet", &["run", "--project", &project.to_string_lossy()], &format!("dotnet run {name}"));
+        one.dir = root.to_path_buf(); // as before: the program starts in the project folder
+        found.push(one);
+    }
+    walk_targets(root, root, 2, &mut found);
+    found
+}
+
+/// What the Run button can start in this project.
+#[tauri::command]
+pub fn run_targets(root: String) -> Vec<Target> {
+    find_targets(Path::new(&root))
+}
+
+/// Removes colour codes (ESC [ … letter) – dev servers print them even into a pipe.
+fn plain(text: &str) -> String {
+    let mut out = String::with_capacity(text.len());
+    let mut chars = text.chars().peekable();
+    while let Some(c) = chars.next() {
+        if c == '\u{1b}' && chars.peek() == Some(&'[') {
+            chars.next();
+            // Skip the parameters up to and including the final letter.
+            for code in chars.by_ref() {
+                if code.is_ascii_alphabetic() {
+                    break;
+                }
+            }
+        } else {
+            out.push(c);
+        }
+    }
+    out
 }
 
 /// Forwards everything read from `stream` to the window, one line at a time.
@@ -71,21 +198,21 @@ async fn forward<R: AsyncRead + Unpin>(stream: R, app: AppHandle, root: String) 
             Ok(0) | Err(_) => break, // the program closed its output
             Ok(_) => {
                 let line = String::from_utf8_lossy(&buffer);
-                let _ = app.emit("run-output", json!({ "root": root, "line": line.trim_end() }));
+                let _ = app.emit("run-output", json!({ "root": root, "line": plain(line.trim_end()) }));
             }
         }
     }
 }
 
-fn dotnet(program: &str, project: &Path, root: &str) -> Command {
+fn command_for(program: &str, target: &Target) -> Command {
     let mut command = Command::new(program);
     command
-        .arg("run")
-        .arg("--project")
-        .arg(project)
-        .current_dir(root)
+        .args(&target.args)
+        .current_dir(&target.dir)
         .env("DOTNET_NOLOGO", "1")
         .env("DOTNET_CLI_UI_LANGUAGE", "en")
+        .env("NO_COLOR", "1")
+        .env("FORCE_COLOR", "0")
         .stdin(Stdio::null())
         .stdout(Stdio::piped())
         .stderr(Stdio::piped())
@@ -93,23 +220,32 @@ fn dotnet(program: &str, project: &Path, root: &str) -> Command {
     command
 }
 
-/// Builds and starts the project in `root`. Returns the name of the project file it picked.
+/// Builds and starts the project in `root`: the target with the given id, or the first one.
+/// Returns the label of what was started.
 #[tauri::command]
-pub async fn run_project(app: AppHandle, runs: State<'_, Runs>, root: String) -> Result<String, String> {
+pub async fn run_project(app: AppHandle, runs: State<'_, Runs>, root: String, target: Option<String>) -> Result<String, String> {
     if runs.0.lock().unwrap().contains_key(&root) {
         return Err("The project is already running.".into());
     }
-    let project = find_project(Path::new(&root)).ok_or("No .NET project (.csproj) was found in this folder.")?;
+    let targets = find_targets(Path::new(&root));
+    // The ids come from `find_targets` itself; an unknown one simply falls back to the first target.
+    let picked = targets
+        .iter()
+        .find(|one| Some(&one.id) == target.as_ref())
+        .or(targets.first())
+        .cloned()
+        .ok_or("Nothing to run was found in this folder.")?;
 
-    // `dotnet` is normally on PATH; if not, try the place where the installer puts it.
-    let mut child = match dotnet("dotnet", &project, &root).spawn() {
+    let mut child = match command_for(&picked.program, &picked).spawn() {
         Ok(child) => child,
-        Err(_) => {
+        // `dotnet` is normally on PATH; if not, try the place where the installer puts it.
+        Err(_) if picked.program == "dotnet" => {
             let fallback = PathBuf::from(std::env::var("ProgramFiles").unwrap_or_default()).join("dotnet").join("dotnet.exe");
-            dotnet(&fallback.to_string_lossy(), &project, &root)
+            command_for(&fallback.to_string_lossy(), &picked)
                 .spawn()
                 .map_err(|_| "The .NET SDK (dotnet) was not found.".to_string())?
         }
+        Err(_) => return Err(format!("{}: the program was not found – is it installed?", picked.program)),
     };
     if let Some(pid) = child.id() {
         runs.0.lock().unwrap().insert(root.clone(), pid);
@@ -131,7 +267,7 @@ pub async fn run_project(app: AppHandle, runs: State<'_, Runs>, root: String) ->
         let _ = app_done.emit("run-exit", json!({ "root": root_done, "code": code }));
     });
 
-    Ok(project.file_name().map(|name| name.to_string_lossy().into_owned()).unwrap_or_default())
+    Ok(picked.label)
 }
 
 /// Stops the running project. `dotnet run` starts the program as its child, so the whole
@@ -169,5 +305,34 @@ mod tests {
         assert_eq!(find_project(&dir.join("Lib")), Some(dir.join("Lib").join("Lib.csproj")));
         std::fs::remove_dir_all(&dir).unwrap();
         assert_eq!(find_project(&dir), None);
+    }
+
+    #[test]
+    fn other_kinds_of_projects_are_offered_too() {
+        let dir = std::env::temp_dir().join(format!("agentnook-targets-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        for sub in ["frontend/node_modules/x", "frontend/.next", "backend/src", "tool", "api/src/Shop.Api", "api/src/Shop.Domain"] {
+            std::fs::create_dir_all(dir.join(sub)).unwrap();
+        }
+        std::fs::write(dir.join("frontend/package.json"), r#"{ "scripts": { "dev": "next dev", "build": "next build", "start": "next start" } }"#).unwrap();
+        std::fs::write(dir.join("frontend/node_modules/x/package.json"), r#"{ "scripts": { "dev": "x" } }"#).unwrap();
+        std::fs::write(dir.join("frontend/.next/package.json"), r#"{ "scripts": { "dev": "x" } }"#).unwrap();
+        std::fs::write(dir.join("backend/Cargo.toml"), "[package]").unwrap();
+        std::fs::write(dir.join("backend/src/main.rs"), "fn main() {}").unwrap();
+        std::fs::write(dir.join("tool/main.py"), "print(1)").unwrap();
+        // A web API has no <OutputType>; its SDK says it can be started. The library beside it cannot.
+        std::fs::write(dir.join("api/src/Shop.Api/Shop.Api.csproj"), r#"<Project Sdk="Microsoft.NET.Sdk.Web"></Project>"#).unwrap();
+        std::fs::write(dir.join("api/src/Shop.Domain/Shop.Domain.csproj"), r#"<Project Sdk="Microsoft.NET.Sdk"></Project>"#).unwrap();
+
+        let labels: Vec<String> = find_targets(&dir).into_iter().map(|one| one.label).collect();
+        assert_eq!(labels, ["dotnet run Shop.Api.csproj — api/src/Shop.Api", "cargo run — backend", "npm run dev — frontend", "npm run start — frontend", "python main.py — tool"]);
+        std::fs::remove_dir_all(&dir).unwrap();
+        assert!(find_targets(&dir).is_empty());
+    }
+
+    #[test]
+    fn colour_codes_are_removed() {
+        assert_eq!(plain("\u{1b}[32m✓\u{1b}[0m Ready on \u{1b}[1mhttp://localhost:3000\u{1b}[22m"), "✓ Ready on http://localhost:3000");
+        assert_eq!(plain("plain [text]"), "plain [text]");
     }
 }

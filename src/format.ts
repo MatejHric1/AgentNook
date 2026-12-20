@@ -287,3 +287,13 @@ export function previewAddress(typed: string): string | null {
   const local = /^(localhost|127\.0\.0\.1|\[::1\]|\d+\.\d+\.\d+\.\d+)(:|\/|$)/i.test(text);
   return `${local ? "http" : "https"}://${text}`;
 }
+
+/**
+ * An address on this computer mentioned in a line of output ("Local: http://localhost:3000") –
+ * where a started dev server can be looked at. "0.0.0.0" means "every address", so localhost.
+ */
+export function localUrl(line: string): string | null {
+  const match = /https?:\/\/(localhost|127\.0\.0\.1|0\.0\.0\.0|\[::1?\])(:\d+)?(\/[^\s"'<>)\]]*)?/i.exec(line);
+  if (!match) return null;
+  return match[0].replace(/\/\/(0\.0\.0\.0|\[::\])/, "//localhost").replace(/[.,;]+$/, "");
+}

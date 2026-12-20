@@ -51,4 +51,5 @@ export const core: Record<string, string> = {
   "This file cannot be shown as text.": "Tento súbor sa nedá ukázať ako text.",
   "Git could not be installed – get it from git-scm.com.": "Git sa nepodarilo nainštalovať – stiahni ho z git-scm.com.",
   "The terminal is closed.": "Terminál je zavretý.",
+  "Nothing to run was found in this folder.": "V tomto priečinku sa nenašlo nič na spustenie (.NET, npm, Cargo, Go, Python).",
 };

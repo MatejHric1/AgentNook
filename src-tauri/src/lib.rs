@@ -882,6 +882,7 @@ pub fn run() {
             files::search_text,
             designer::parse_designer,
             run::run_project,
+            run::run_targets,
             run::stop_project,
             files::import_files,
             files::read_picture,

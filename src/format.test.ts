@@ -4,7 +4,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 // do not depend on the machine running the tests. (Hoisted above the imports below.)
 vi.hoisted(() => vi.stubGlobal("navigator", { language: "en" }));
 
-import { canSleep, dropIndex, elapsed, fuzzyScore, matchesQuery, parseBuildLine, pendingPrefs, pinnedFirst, relativeTo, shortCount, pendingChanges, fileRef, resolveFile, mentionQuery, quoteCode, previewAddress, isWebPage } from "./format";
+import { canSleep, dropIndex, elapsed, fuzzyScore, matchesQuery, parseBuildLine, pendingPrefs, pinnedFirst, relativeTo, shortCount, pendingChanges, fileRef, resolveFile, mentionQuery, quoteCode, previewAddress, isWebPage, localUrl } from "./format";
 import { filterCommands, folderName, mergeSettings, quotaSummary, timeAgo, uniqueMeters } from "./format";
 
 describe("folderName", () => {
@@ -302,5 +302,17 @@ describe("previewAddress", () => {
   it("knows pages", () => {
     expect(isWebPage("site/Index.HTML")).toBe(true);
     expect(isWebPage("a.cs")).toBe(false);
+  });
+});
+
+describe("localUrl", () => {
+  it("finds the address a dev server announces", () => {
+    expect(localUrl("   - Local:        http://localhost:3000")).toBe("http://localhost:3000");
+    expect(localUrl("Now listening on: http://0.0.0.0:5080/api.")).toBe("http://localhost:5080/api");
+    expect(localUrl("  ➜  Local:   http://127.0.0.1:5173/")).toBe("http://127.0.0.1:5173/");
+  });
+  it("leaves other lines alone", () => {
+    expect(localUrl("see https://example.com/docs")).toBeNull();
+    expect(localUrl("Build succeeded.")).toBeNull();
   });
 });

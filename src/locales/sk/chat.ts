@@ -261,6 +261,9 @@ export const chat: Record<string, string> = {
   "Open in the browser": "Otvoriť v prehliadači",
   "localhost:5173 or an address": "localhost:5173 alebo adresa",
 
+  "Choose what Run starts": "Vybrať, čo Spustiť spúšťa",
+  "Show in the preview": "Ukázať v náhľade",
+
   // Sending a prompt (src/prompt.ts)
   "Working…": "Pracuje…",
   "Stopped": "Zastavené",

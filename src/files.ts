@@ -5,7 +5,7 @@ import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
 import { mountDesigner } from "./designer";
 import { findHandler, formTemplate, handlerMethod, namespaceOf, renamed } from "./designer-model";
-import { isChatFolder, parseBuildLine, quoteCode, relativeTo } from "./format";
+import { isChatFolder, localUrl, parseBuildLine, quoteCode, relativeTo } from "./format";
 import { registerCSharp } from "./csharp";
 import { iconKind, iconUrl } from "./file-icons";
 import { saveChat } from "./export";
@@ -596,6 +596,15 @@ function logLine(text: string): HTMLElement {
   const line = document.createElement("div");
   line.textContent = text || " ";
   const problem = parseBuildLine(text);
+  // A started web server says where it listens: a click shows that address in the preview.
+  const address = problem ? null : localUrl(text);
+  if (address) {
+    line.className = "run-problem run-link";
+    line.title = t("Show in the preview");
+    line.addEventListener("click", () => {
+      if (!getSelection()?.toString()) window.dispatchEvent(new CustomEvent("nook-preview", { detail: address }));
+    });
+  }
   if (!problem) return line;
   line.className = `run-problem run-${problem.kind}`;
   line.title = t("Open in the editor");
@@ -605,6 +614,40 @@ function logLine(text: string): HTMLElement {
   });
   return line;
 }
+
+// What can be started in a project (a .NET program, npm scripts, cargo…) and which one was picked.
+type Target = { id: string; label: string };
+const TARGET_KEY = "agentnook.run.target"; // JSON: project folder → id of the target picked last
+const runPick = document.querySelector<HTMLButtonElement>("#run-pick")!;
+const targets = new Map<string, Target[]>();
+function pickedIds(): Record<string, string> {
+  try {
+    return JSON.parse(localStorage.getItem(TARGET_KEY) ?? "{}") as Record<string, string>;
+  } catch {
+    return {};
+  }
+}
+/** The target the Run button starts: the one picked last, or the first offered. */
+const targetOf = (where: string) => targets.get(where)?.find((one) => one.id === pickedIds()[where]) ?? targets.get(where)?.[0];
+
+/** Asks what the project offers; with more than one thing the small arrow beside Run lets you choose. */
+async function loadTargets(where: string) {
+  targets.set(where, await invoke<Target[]>("run_targets", { root: where }).catch(() => []));
+  if (where !== root) return;
+  const list = targets.get(where) ?? [];
+  runPick.hidden = list.length < 2 || isChatFolder(where);
+  const first = targetOf(where);
+  runBtn.title = first ? `${first.label} (F5)` : t("Build and start the project (F5)");
+}
+runPick.addEventListener("click", (event) => {
+  const where = root;
+  const current = targetOf(where)?.id;
+  showTreeMenu(event, (targets.get(where) ?? []).map((one) => [`${one.id === current ? "● " : ""}${one.label}`, () => {
+    remember(TARGET_KEY, JSON.stringify({ ...pickedIds(), [where]: one.id }));
+    void loadTargets(where);
+    if (!runs.get(where)?.running) void runProject();
+  }]));
+});
 
 /** The Run button: starts the project, or stops it when it is running. */
 async function runProject() {
@@ -624,7 +667,8 @@ async function runProject() {
     // The build reads the files from disk, so everything edited in this project is saved first.
     for (const file of files.values()) if (file.root === where) await saveFile(file);
     renderHead();
-    const project = await invoke<string>("run_project", { root: where });
+    if (!targets.has(where)) await loadTargets(where);
+    const project = await invoke<string>("run_project", { root: where, target: targetOf(where)?.id ?? null });
     if (run.running) run.status = t("Running {0}", project);
   } catch (error) {
     run.running = false;
@@ -934,6 +978,8 @@ export function refreshFiles() {
   runBtn.hidden = isChatFolder(root); // a chat without a project has nothing to build and start
   syncTerminal();
   tell("project");
+  runPick.hidden = true;
+  void loadTargets(root);
   void fillFolder(tree, "", 0);
   const last = shown.get(root);
   if (opensItself) renderHead();

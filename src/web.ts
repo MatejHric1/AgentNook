@@ -94,6 +94,13 @@ onFilesChange((what) => {
 });
 
 railBtn.addEventListener("click", () => show(!isShown()));
+// A click on an address in the Run output ("Local: http://localhost:3000") shows it here.
+window.addEventListener("nook-preview", (event) => {
+  const url = previewAddress((event as CustomEvent<string>).detail);
+  if (!url || !filesOpen()) return;
+  show(true, false);
+  go(url);
+});
 pageBtn.addEventListener("click", () => {
   const file = currentFile();
   if (file) void showPage(file);
