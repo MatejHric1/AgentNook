@@ -2287,3 +2287,6 @@ button.prop-head:hover { color: var(--text); }
 .tool[data-path] > .tool-head > span:hover { text-decoration: underline; color: var(--text); }
 .msg.agent code.file-ref { cursor: pointer; text-decoration: underline; text-decoration-style: dotted; text-underline-offset: 3px; }
 .msg.agent code.file-ref:hover { color: var(--accent); }
+.term .run-head { padding-left: 6px; gap: 6px; }
+.term .file-tabs { flex: 1; min-width: 0; }
+.term .run-head > span { flex: none; }
