@@ -1,0 +1,115 @@
+// Preview: a web page right beside the code, for trying things out. It shows an HTML file of
+// the project (through a small local server on the Rust side, so styles and scripts load), or
+// any address you type – typically the project's own dev server, e.g. localhost:5173.
+// After a save the page of a project file loads again by itself.
+
+import { invoke } from "@tauri-apps/api/core";
+import { currentFile, currentRoot, filesOpen, onFilesChange } from "./files";
+import { isWebPage, previewAddress } from "./format";
+import { t } from "./i18n";
+import { splitter } from "./splitter";
+import { remember } from "./store";
+
+const panel = document.querySelector<HTMLElement>("#web")!;
+const edge = document.querySelector<HTMLElement>("#web-edge")!;
+const frame = document.querySelector<HTMLIFrameElement>("#web-frame")!;
+const address = document.querySelector<HTMLInputElement>("#web-address")!;
+const railBtn = document.querySelector<HTMLButtonElement>("#rail-web")!;
+const pageBtn = document.querySelector<HTMLButtonElement>("#preview-btn")!;
+const OPEN_KEY = "agentnook.web.open";
+const LAST_KEY = "agentnook.web.last"; // the address each project showed last (JSON by folder)
+const isShown = () => !panel.hidden;
+let own = ""; // "http://127.0.0.1:<port>/" of the shown project's own server
+
+function lastAddresses(): Record<string, string> {
+  try {
+    return JSON.parse(localStorage.getItem(LAST_KEY) ?? "{}") as Record<string, string>;
+  } catch {
+    return {};
+  }
+}
+
+/** Shows an address in the panel (and remembers it for the project). */
+function go(url: string) {
+  address.value = url;
+  // Setting \`src\` again loads the page again, also when the address did not change.
+  frame.src = url;
+  const root = currentRoot();
+  if (root) remember(LAST_KEY, JSON.stringify({ ...lastAddresses(), [root]: url }));
+}
+
+async function serverOf(root: string): Promise<string> {
+  const port = await invoke<number>("preview_serve", { root });
+  return `http://127.0.0.1:${port}/`;
+}
+
+/** Shows a file of the project as a page. */
+async function showPage(path: string) {
+  const root = currentRoot();
+  if (!root) return;
+  show(true, false);
+  own = await serverOf(root);
+  if (root === currentRoot()) go(own + path.split("/").map(encodeURIComponent).join("/"));
+}
+
+/** Opens or closes the panel. Opening it shows what the project showed last, or its open page. */
+function show(on: boolean, load = true) {
+  if (on && !filesOpen()) return;
+  panel.hidden = edge.hidden = !on;
+  railBtn.setAttribute("aria-pressed", String(on));
+  remember(OPEN_KEY, on ? "1" : "0");
+  if (!on) return void (frame.src = "about:blank");
+  if (load) void restore();
+}
+
+async function restore() {
+  const root = currentRoot();
+  if (!root) return;
+  own = await serverOf(root).catch(() => "");
+  if (root !== currentRoot()) return;
+  const last = lastAddresses()[root];
+  const file = currentFile();
+  // The local server gets a new port every time the app starts: an old address of it is stale.
+  if (last && !/^http:\/\/127\.0\.0\.1:\d+\//.test(last)) go(last);
+  else if (file && isWebPage(file)) go(own + file.split("/").map(encodeURIComponent).join("/"));
+  else if (last) go(own + last.replace(/^http:\/\/127\.0\.0\.1:\d+\//, ""));
+  else {
+    address.value = "";
+    frame.src = "about:blank";
+  }
+}
+
+// The Files view tells us what goes on: another project, another file, a save.
+onFilesChange((what) => {
+  const file = currentFile();
+  pageBtn.hidden = !file || !isWebPage(file);
+  if (what === "project") {
+    const on = filesOpen() && localStorage.getItem(OPEN_KEY) === "1";
+    panel.hidden = edge.hidden = !on;
+    railBtn.setAttribute("aria-pressed", String(on));
+    if (on) void restore();
+  }
+  // A page served from the project's files is stale after a save; a dev server reloads itself.
+  if (what === "saved" && isShown() && own && frame.src.startsWith(own)) frame.src = address.value;
+});
+
+railBtn.addEventListener("click", () => show(!isShown()));
+pageBtn.addEventListener("click", () => {
+  const file = currentFile();
+  if (file) void showPage(file);
+});
+document.querySelector("#web-form")!.addEventListener("submit", (event) => {
+  event.preventDefault();
+  const url = previewAddress(address.value);
+  if (url) go(url);
+});
+document.querySelector("#web-reload")!.addEventListener("click", () => address.value && go(address.value));
+document.querySelector("#web-outside")!.addEventListener("click", () => {
+  if (/^https?:\/\//i.test(address.value)) void invoke("open_link", { url: address.value }).catch(() => {});
+});
+document.querySelector("#web-close")!.addEventListener("click", () => show(false));
+// Typing an address must not trigger the window's own shortcuts (Esc hides the window, Ctrl+D…).
+address.addEventListener("keydown", (event) => event.stopPropagation());
+address.placeholder = t("localhost:5173 or an address");
+
+splitter(edge, panel, "agentnook.web.width", { edge: "left", min: 220, max: 1400, initial: 480 });

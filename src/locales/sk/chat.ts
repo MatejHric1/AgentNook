@@ -253,6 +253,14 @@ export const chat: Record<string, string> = {
   "mention a file of the project in the message": "spomenúť súbor projektu v správe",
   "Describe what needs doing…  ( / shows commands, @ files )": "Napíš, čo treba spraviť…  ( / ponúkne príkazy, @ súbory )",
 
+  // The page preview (src/web.ts)
+  "Preview": "Náhľad",
+  "Show this page in the preview": "Ukázať túto stránku v náhľade",
+  "Page preview beside the code": "Náhľad stránky vedľa kódu",
+  "Load the page again": "Načítať stránku znova",
+  "Open in the browser": "Otvoriť v prehliadači",
+  "localhost:5173 or an address": "localhost:5173 alebo adresa",
+
   // Sending a prompt (src/prompt.ts)
   "Working…": "Pracuje…",
   "Stopped": "Zastavené",

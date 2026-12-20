@@ -271,3 +271,19 @@ export function quoteCode(path: string, from: number, to: number, code: string):
   const lines = from === to ? `line ${from}` : `lines ${from}–${to}`;
   return `${mentionPath(path)} (${lines}):\n${fence}${kind}\n${code.replace(/\n$/, "")}\n${fence}\n`;
 }
+
+/** Files a browser shows as a page. */
+export const isWebPage = (path: string) => /\.(html?|svg)$/i.test(path);
+
+/**
+ * What was typed into the preview's address box as a full address: "localhost:5173" and
+ * "example.com/x" get "http://" or "https://" in front. Only web addresses are let through.
+ */
+export function previewAddress(typed: string): string | null {
+  const text = typed.trim();
+  if (!text || /\s/.test(text)) return null;
+  if (/^https?:\/\//i.test(text)) return text;
+  if (/^[a-z][a-z0-9+.-]*:(?!\d)/i.test(text)) return null; // file:, javascript: and the like
+  const local = /^(localhost|127\.0\.0\.1|\[::1\]|\d+\.\d+\.\d+\.\d+)(:|\/|$)/i.test(text);
+  return `${local ? "http" : "https"}://${text}`;
+}

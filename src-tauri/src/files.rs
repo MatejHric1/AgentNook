@@ -14,7 +14,7 @@ const MAX_SIZE: u64 = 2 * 1024 * 1024;
 ///
 /// `canonicalize` turns a path into its real, absolute form (it resolves `..` and links),
 /// so comparing the two afterwards cannot be tricked. It only works for paths that exist.
-fn inside(root: &str, path: &str) -> Result<PathBuf, String> {
+pub(crate) fn inside(root: &str, path: &str) -> Result<PathBuf, String> {
     let root = Path::new(root)
         .canonicalize()
         .map_err(|_| "The project folder does not exist.".to_string())?;

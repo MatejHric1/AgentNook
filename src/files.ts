@@ -88,6 +88,13 @@ const anyDirty = () => [...files.values()].some((file) => file.root === root && 
 // Closing a tab or quitting the app asks before unsaved edits are lost (tabs.ts, window.ts).
 setUnsavedCounter((where) => [...files.values()].filter((file) => (!where || file.root === where) && isDirty(file)).length);
 export const currentRoot = () => root;
+/** The path of the file shown in the editor (inside the project), or null. */
+export const currentFile = () => (current && current.root === root ? current.path : null);
+// Other panels (the page preview) follow what happens here: another project, another file, a save.
+type FilesEvent = "project" | "file" | "saved";
+const watchers: ((what: FilesEvent) => void)[] = [];
+export const onFilesChange = (watcher: (what: FilesEvent) => void) => void watchers.push(watcher);
+const tell = (what: FilesEvent) => watchers.forEach((watcher) => watcher(what));
 export const filesOpen = () => isOpen();
 const under = (path: string, folder: string) => path === folder || path.startsWith(`${folder}/`);
 
@@ -317,6 +324,7 @@ function renderHead() {
   renderLsp();
   conflictBar.hidden = current?.conflict === undefined;
   designBtn.hidden = !current || !isFormFile(current.path);
+  tell("file");
   if (!current) return showNote(t("Pick a file on the left."));
   nameEl.textContent = ""; // the tabs say which file is shown; this place is for notes and errors
   // Save writes every edited file of the project (the designer also edits the form's code file).
@@ -436,6 +444,7 @@ async function saveFile(file: OpenFile) {
   await invoke("write_text_file", { root: file.root, path: file.path, text });
   file.savedVersion = file.model.getAlternativeVersionId();
   file.disk = text;
+  if (file.root === root) tell("saved");
 }
 
 /** Opens a file of the active tab's project in the editor (and the Files view, when it is closed). `line` counts from 1. */
@@ -924,6 +933,7 @@ export function refreshFiles() {
   }
   runBtn.hidden = isChatFolder(root); // a chat without a project has nothing to build and start
   syncTerminal();
+  tell("project");
   void fillFolder(tree, "", 0);
   const last = shown.get(root);
   if (opensItself) renderHead();
@@ -938,6 +948,7 @@ export function toggleFiles(open = !isOpen()) {
   filesBtn.setAttribute("aria-pressed", String(open));
   chatEdge.hidden = !open || !appEl.hasAttribute("data-chat-side");
   if (open) refreshFiles();
+  else tell("project");
 }
 
 filesBtn.hidden = !isEditorOn();

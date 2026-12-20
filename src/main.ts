@@ -30,6 +30,7 @@ import "./drop";
 import "./terminal";
 import "./links";
 import "./mention";
+import "./web";
 
 // Translate the static HTML and label the tray menu before anything else is rendered.
 initLang(true);

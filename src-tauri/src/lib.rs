@@ -6,6 +6,7 @@ mod checkpoints;
 mod designer;
 mod files;
 mod lsp;
+mod preview;
 mod run;
 mod settings;
 mod setup;
@@ -812,6 +813,7 @@ pub fn run() {
         .manage(lsp::Servers::default())
         .manage(checkpoints::Lock::default())
         .manage(terminal::Terminals::default())
+        .manage(preview::Servers::default())
         .setup(|app| {
             build_tray(app)?;
             place_pet(app.handle())?;
@@ -891,6 +893,7 @@ pub fn run() {
             checkpoints::checkpoint_restore,
             checkpoints::git_status,
             checkpoints::git_install,
+            preview::preview_serve,
             terminal::term_open,
             terminal::term_write,
             terminal::term_resize,

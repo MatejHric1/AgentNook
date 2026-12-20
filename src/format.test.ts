@@ -4,7 +4,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 // do not depend on the machine running the tests. (Hoisted above the imports below.)
 vi.hoisted(() => vi.stubGlobal("navigator", { language: "en" }));
 
-import { canSleep, dropIndex, elapsed, fuzzyScore, matchesQuery, parseBuildLine, pendingPrefs, pinnedFirst, relativeTo, shortCount, pendingChanges, fileRef, resolveFile, mentionQuery, quoteCode } from "./format";
+import { canSleep, dropIndex, elapsed, fuzzyScore, matchesQuery, parseBuildLine, pendingPrefs, pinnedFirst, relativeTo, shortCount, pendingChanges, fileRef, resolveFile, mentionQuery, quoteCode, previewAddress, isWebPage } from "./format";
 import { filterCommands, folderName, mergeSettings, quotaSummary, timeAgo, uniqueMeters } from "./format";
 
 describe("folderName", () => {
@@ -283,5 +283,24 @@ describe("quoteCode", () => {
   });
   it("is just the place when nothing is selected", () => {
     expect(quoteCode("src/a.cs", 12, 12, "")).toBe("src/a.cs:12 ");
+  });
+});
+
+describe("previewAddress", () => {
+  it("completes what was typed", () => {
+    expect(previewAddress("localhost:5173")).toBe("http://localhost:5173");
+    expect(previewAddress(" 127.0.0.1:8080/app ")).toBe("http://127.0.0.1:8080/app");
+    expect(previewAddress("example.com/docs")).toBe("https://example.com/docs");
+    expect(previewAddress("http://x.test")).toBe("http://x.test");
+  });
+  it("lets only web addresses through", () => {
+    expect(previewAddress("javascript:alert(1)")).toBeNull();
+    expect(previewAddress("file:///C:/x.html")).toBeNull();
+    expect(previewAddress("two words")).toBeNull();
+    expect(previewAddress("")).toBeNull();
+  });
+  it("knows pages", () => {
+    expect(isWebPage("site/Index.HTML")).toBe(true);
+    expect(isWebPage("a.cs")).toBe(false);
   });
 });

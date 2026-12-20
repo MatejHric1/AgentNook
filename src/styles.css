@@ -2292,3 +2292,25 @@ button.prop-head:hover { color: var(--text); }
 .term .run-head > span { flex: none; }
 .term { position: relative; }
 .term-menu { top: 26px; right: 56px; left: auto; }
+
+/* --- The page preview beside the code --- */
+.web { flex: none; width: 480px; max-width: 60%; display: flex; flex-direction: column; border-left: 1px solid var(--line); }
+.web[hidden], #web-edge[hidden] { display: none; }
+.web-bar { display: flex; align-items: center; gap: 2px; padding: 4px 6px; border-bottom: 1px solid var(--line); }
+.web-bar input {
+  flex: 1;
+  min-width: 0;
+  height: 24px;
+  padding: 0 8px;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  background: var(--bg);
+  color: var(--text);
+  font: inherit;
+  font-size: 12.5px;
+}
+.web-bar input:focus { outline: none; border-color: var(--accent); }
+/* A page brings its own colours; where it sets none, white is what a browser would show. */
+.web-frame { flex: 1; min-height: 0; width: 100%; border: 0; background: #fff; }
+/* While a panel edge is dragged, the page must not swallow the mouse. */
+body.resizing iframe { pointer-events: none; }
