@@ -1,5 +1,6 @@
 // Rendering into a tab: messages, thoughts, tool rows and their bodies.
 
+import { invoke } from "@tauri-apps/api/core";
 import DOMPurify from "dompurify";
 import { marked } from "marked";
 import { diffLines, stripFence } from "./diff";
@@ -79,6 +80,16 @@ export function renderMarkdown(text: string): string {
   const html = marked.parse(text, { async: false, gfm: true, breaks: true });
   return DOMPurify.sanitize(html);
 }
+
+// Links in the chat open in the browser. Left alone, a click would load the page inside
+// this window and replace the whole app with it.
+document.addEventListener("click", (event) => {
+  const link = (event.target as Element | null)?.closest?.("a[href]");
+  if (!link) return;
+  event.preventDefault();
+  const url = link.getAttribute("href") ?? "";
+  if (/^https?:\/\//i.test(url)) void invoke("open_link", { url }).catch(() => {});
+});
 
 /** An agent's thought: a collapsed row "Thought for 3 s"; a click expands the full text. */
 export function addThought(tab: Tab): HTMLElement {

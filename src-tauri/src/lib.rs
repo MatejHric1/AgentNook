@@ -438,6 +438,22 @@ fn chat_folder(app: AppHandle) -> Result<String, String> {
     Ok(dir.to_string_lossy().into_owned())
 }
 
+/// Opens a web link from the chat in the user's default browser.
+#[tauri::command]
+fn open_link(url: String) -> Result<(), String> {
+    // Only web addresses: a link in an agent's reply must never start a program or open a file.
+    if !(url.starts_with("https://") || url.starts_with("http://")) {
+        return Err("Only web links can be opened.".into());
+    }
+    // This is how Windows itself opens an address. The link is passed as one argument,
+    // not through a command line, so odd characters in it cannot run anything.
+    std::process::Command::new("rundll32")
+        .args(["url.dll,FileProtocolHandler", &url])
+        .spawn()
+        .map(|_| ())
+        .map_err(|_| "The link could not be opened.".to_string())
+}
+
 /// Starts the Windows screen snip (the same as Win+Shift+S). The cut-out lands in the
 /// clipboard; the window watches `clipboard_seq` to learn when.
 #[tauri::command]
@@ -832,6 +848,7 @@ pub fn run() {
             quit_app,
             chat_folder,
             screen_clip,
+            open_link,
             clipboard_seq,
             set_tray_labels,
             check_update,

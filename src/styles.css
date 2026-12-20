@@ -1494,3 +1494,15 @@ button.danger:hover {
 /* The paperclip takes the free space, so the send button sits right next to it. */
 #attach + #send { margin-left: 0; }
 #snip + #attach { margin-left: 0; }
+
+/* Links in the chat: they open in the browser (messages.ts). */
+.msg a {
+  color: var(--accent);
+  text-decoration: underline;
+  text-underline-offset: 2px;
+  cursor: pointer;
+  overflow-wrap: anywhere;
+}
+.msg a:hover {
+  text-decoration-thickness: 2px;
+}

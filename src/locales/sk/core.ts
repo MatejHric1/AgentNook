@@ -10,6 +10,8 @@ export const core: Record<string, string> = {
   "The Antigravity CLI did not install – it can be installed manually from antigravity.google.": "Antigravity CLI sa nenainštaloval – dá sa nainštalovať ručne z antigravity.google.",
   "The Google sign-in did not finish.": "Prihlásenie účtom Google sa nedokončilo.",
   "The Google sign-in took too long – try again.": "Prihlásenie účtom Google trvalo pridlho – skús to znova.",
+  "Only web links can be opened.": "Otvoriť sa dajú len webové odkazy.",
+  "The link could not be opened.": "Odkaz sa nepodarilo otvoriť.",
   "The agent is not installed – type /setup to install it.": "Agent nie je nainštalovaný – napíš /setup a doinštaluj ho.",
   "The agent did not return a session id.": "Agent nevrátil číslo relácie.",
   "Node.js is missing – type /setup to install it.": "Chýba Node.js – napíš /setup a doinštaluj ho.",
