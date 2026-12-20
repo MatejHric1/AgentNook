@@ -25,6 +25,7 @@ import {
   itemOwner,
   layout,
   lookOf,
+  paintsItself,
   numbers,
   ownerName,
   pointExpr,
@@ -306,14 +307,14 @@ export function mountDesigner(host: HTMLElement, doc: Doc, rails: Rails) {
       node.style.justifyContent = { left: "flex-start", center: "center", right: "flex-end" }[align.h];
       if (kind !== "TextBox") node.style.alignItems = { top: "flex-start", middle: "center", bottom: "flex-end" }[align.v];
       // Their buttons know only left / centre / right; the text is always in the middle of the height.
-      if (vendor && kind === "Button") node.style.alignItems = "center";
+      if (paintsItself(control.kind) && kind === "Button") node.style.alignItems = "center";
       node.style.textAlign = align.h;
       // A label with a fixed size wraps its text; an AutoSize one grows instead.
       if (/Label$/.test(kind) && prop(control.props, "AutoSize")?.value !== "true") node.style.whiteSpace = "normal";
     }
     if (vendor) {
-      // These libraries paint themselves: a fill colour (one or a gradient of two), rounded corners, their own border.
-      node.classList.add("wf-vendor");
+      // Libraries paint themselves: a fill colour (one or a gradient of two), rounded corners, their own border.
+      if (paintsItself(control.kind)) node.classList.add("wf-vendor");
       if (/Circle/.test(control.kind)) node.style.borderRadius = "50%";
       const fill = cssColor(prop(control.props, "FillColor")?.value);
       const fill2 = cssColor(prop(control.props, "FillColor2")?.value);

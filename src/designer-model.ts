@@ -88,21 +88,47 @@ const DRAWN = [
   "ToggleSwitch", "DataGridView", "RadioButton", "RichTextBox", "ProgressBar", "TabControl", "PictureBox", "LinkLabel", "Separator",
   "GroupBox", "ComboBox", "CheckBox", "TreeView", "ListView", "TextBox", "ListBox", "TabPage", "Button", "Label", "Panel",
 ];
-/** The names libraries of controls put in front of theirs (Guna2Button, BunifuTextBox, MetroLabel…). */
-const VENDOR = /^(Guna2|Guna|Siticone|Bunifu|Metro|Material|Krypton|Poison|Cue)(?=[A-Z])/;
+/** Kinds the designer handles by their own name although they are not in `DRAWN`. */
+const OWN = new Set(["MenuStrip", "ToolStrip", "StatusStrip", "ContextMenuStrip", "MonthCalendar", "PropertyGrid", "WebBrowser", "WebView2", "UserControl", "DomainUpDown"]);
+/** Names that say what the control is in other words (DevExpress, Telerik, Syncfusion…), tried in this order. */
+const ALIASES: [RegExp, string][] = [
+  [/Switch/, "ToggleSwitch"],
+  [/^(Simple|Drop ?Down|Split)Button/, "Button"],
+  [/DropDownList|LookUpEdit|ComboBoxEdit|ComboDropDown|AutoComplete|MultiSelect/, "ComboBox"],
+  [/CheckEdit/, "CheckBox"],
+  [/RadioGroup/, "GroupBox"],
+  [/DateEdit|TimeEdit|DateTimeEdit|TimePicker|DatePicker/, "DateTimePicker"],
+  [/SpinEdit|SpinEditor|NumericTextBox|NumericUpDown|(Integer|Double|Currency|Percent)TextBox|CalcEdit/, "NumericUpDown"],
+  [/MemoEdit|RichEdit|RichText/, "RichTextBox"],
+  [/TextEdit|ButtonEdit|MaskedEdit|TextBox|TextInput/, "TextBox"],
+  [/DataGrid|GridView|GridControl|PivotGrid|^Grid$|GridGrouping|Spreadsheet/, "DataGridView"],
+  [/TreeList|TreeView/, "TreeView"],
+  [/ListView|ListControl|ListBox/, "ListBox"],
+  [/TabPage|PageViewPage/, "TabPage"],
+  [/TabControl|PageView$/, "TabControl"],
+  [/GroupControl|GroupBox|CollapsiblePanel/, "GroupBox"],
+  [/Panel|ContainerControl|ScrollableControl/, "Panel"],
+  [/PictureEdit|PictureBox|ImageBox/, "PictureBox"],
+  [/ProgressBar|ProgressIndicator|ProgressBarControl|WaitingBar/, "ProgressBar"],
+  [/Separator|^Line$/, "Separator"],
+  [/LinkLabel|HyperLink|HyperlinkLabel/, "LinkLabel"],
+  [/Label/, "Label"],
+];
 
 /**
  * Which standard control a control looks like. Our own kinds stay as they are; a control of
- * a library (Guna, Bunifu, Metro…) is drawn as the standard one its name ends with:
- * `Guna2GradientButton` → `Button`, `Guna2HtmlLabel` → `Label`. Unknown names are returned unchanged.
+ * a library (Guna, Syncfusion, DevExpress, Telerik, Bunifu, Metro…) or the project's own
+ * class is drawn as the standard one its name speaks of: `Guna2GradientButton` → `Button`,
+ * `SfDataGrid` → `DataGridView`, `TextBoxExt` → `TextBox`. Names that say nothing are returned unchanged.
  */
 export function lookOf(kind: string): string {
-  const rest = kind.replace(VENDOR, "");
-  if (rest === kind) return kind;
-  if (/^(ContainerControl|CustomGradientPanel)$/.test(rest)) return "Panel";
-  if (/Switch$/.test(rest)) return "ToggleSwitch";
-  return DRAWN.find((known) => rest.endsWith(known)) ?? kind;
+  if (DRAWN.includes(kind) || OWN.has(kind) || kind in COMPONENTS || /^ToolStrip|Strip$|Dialog$|Provider$/.test(kind)) return kind;
+  for (const [pattern, look] of ALIASES) if (pattern.test(kind)) return look;
+  return DRAWN.find((known) => kind.includes(known)) ?? kind;
 }
+
+/** Does the library paint its controls flat, in its own colours (Guna and its twin Siticone)? */
+export const paintsItself = (kind: string) => /^(Guna|Siticone)/.test(kind);
 
 /** How big a control is when the file does not say (the toolbox defaults). */
 const DEFAULT_SIZE: Record<string, [number, number]> = {

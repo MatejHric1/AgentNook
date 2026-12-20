@@ -70,10 +70,32 @@ describe("lookOf", () => {
     expect(lookOf("Guna2ToggleSwitch")).toBe("ToggleSwitch");
     expect(lookOf("BunifuTextBox")).toBe("TextBox");
   });
+  it("understands Syncfusion, DevExpress and Telerik names", () => {
+    expect(lookOf("SfButton")).toBe("Button");
+    expect(lookOf("ButtonAdv")).toBe("Button");
+    expect(lookOf("TextBoxExt")).toBe("TextBox");
+    expect(lookOf("SfDataGrid")).toBe("DataGridView");
+    expect(lookOf("ComboBoxAdv")).toBe("ComboBox");
+    expect(lookOf("SfComboBox")).toBe("ComboBox");
+    expect(lookOf("AutoLabel")).toBe("Label");
+    expect(lookOf("GradientPanel")).toBe("Panel");
+    expect(lookOf("TabControlAdv")).toBe("TabControl");
+    expect(lookOf("TabPageAdv")).toBe("TabPage");
+    expect(lookOf("IntegerTextBox")).toBe("NumericUpDown");
+    expect(lookOf("CheckBoxAdv")).toBe("CheckBox");
+    expect(lookOf("RadioButtonAdv")).toBe("RadioButton");
+    expect(lookOf("SfDateTimeEdit")).toBe("DateTimePicker");
+    expect(lookOf("SimpleButton")).toBe("Button");
+    expect(lookOf("LabelControl")).toBe("Label");
+    expect(lookOf("RadGridView")).toBe("DataGridView");
+    expect(lookOf("RadDropDownList")).toBe("ComboBox");
+    expect(lookOf("MyButton")).toBe("Button"); // the project's own class
+  });
   it("leaves the standard and the unknown alone", () => {
     expect(lookOf("Button")).toBe("Button");
+    expect(lookOf("ToolStripTextBox")).toBe("ToolStripTextBox");
+    expect(lookOf("Timer")).toBe("Timer");
     expect(lookOf("MetroCalendarThing")).toBe("MetroCalendarThing");
-    expect(lookOf("MyButton")).toBe("MyButton");
   });
 });
 
