@@ -67,6 +67,9 @@ fn problems(output: &[u8]) -> Vec<String> {
         .lines()
         .map(|line| line.trim().to_string())
         .filter(|line| line.contains(": error ") || line.contains(": warning "))
+        // "Could not copy the .dll" only means the program is running right now and holds
+        // its file. The code was compiled all the same, so this is no problem of the code.
+        .filter(|line| !["MSB3026", "MSB3027", "MSB3021"].iter().any(|code| line.contains(code)))
         .collect();
     lines.dedup();
     lines.truncate(MAX_LINES);
@@ -96,7 +99,7 @@ pub async fn check_project(app: AppHandle, root: String) -> Result<Vec<Checked>,
     crate::run::collect_projects(&base, crate::run::DEPTH, &mut dotnet);
     for project in dotnet {
         let mut command = Command::new("dotnet");
-        command.arg("build").arg(&project).args(["-nologo", "-v:q", "-clp:NoSummary"]).env("DOTNET_CLI_UI_LANGUAGE", "en");
+        command.arg("build").arg(&project).args(["-nologo", "-v:q", "-clp:NoSummary", "-p:CopyRetryCount=0"]).env("DOTNET_CLI_UI_LANGUAGE", "en");
         let dir = project.parent().unwrap_or(&base).to_path_buf();
         let lines = run(command, &dir).await.map_err(|_| "The .NET SDK (dotnet) was not found.".to_string())?;
         done.push(Checked { dir: place(&dir), tool: "dotnet build".into(), lines });
