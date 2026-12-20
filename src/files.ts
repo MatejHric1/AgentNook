@@ -8,6 +8,7 @@ import { findHandler, formTemplate, handlerMethod, namespaceOf, renamed } from "
 import { isChatFolder, parseBuildLine, relativeTo } from "./format";
 import { registerCSharp } from "./csharp";
 import { iconKind, iconUrl } from "./file-icons";
+import { saveChat } from "./export";
 import { installLsp, lspState, setupLsp, startLsp } from "./lsp";
 import { setUnsavedCounter } from "./unsaved";
 import { splitter } from "./splitter";
@@ -583,6 +584,17 @@ async function fillFolder(list: HTMLElement, path: string, depth: number) {
     empty.style.paddingLeft = `${8 + depth * 12}px`;
     empty.textContent = t("empty");
     list.append(empty);
+    // An empty chat folder: say what belongs here and offer the most likely first file.
+    if (depth === 0 && isChatFolder(root) && active) {
+      const tab = active;
+      empty.textContent = t("Nothing here yet. Drop files into the window, or keep the conversation:");
+      const keep = document.createElement("button");
+      keep.type = "button";
+      keep.className = "tree-row tree-action";
+      keep.textContent = t("Save the chat here");
+      keep.addEventListener("click", () => void saveChat(tab, ""));
+      list.append(keep);
+    }
   }
 }
 
@@ -739,6 +751,10 @@ tree.addEventListener("contextmenu", (event) => {
     [t("New folder"), () => createIn(into, "dir", anchor)],
     [t("New form (WinForms)"), () => createIn(into, "form", anchor)],
   ];
+  if (active) {
+    const tab = active;
+    entries.push([t("Save the chat here"), () => void saveChat(tab, into)]);
+  }
   // Anything can be handed to Windows: a PDF opens in its reader, a folder in File Explorer.
   const outside = (reveal: boolean) => void invoke("open_outside", { root, path: path ?? "", reveal }).catch((error) => showNote(t(String(error))));
   if (file) entries.push([t("Open in its program"), () => outside(false)]);

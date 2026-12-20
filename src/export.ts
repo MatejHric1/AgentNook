@@ -3,8 +3,8 @@
 
 import { invoke } from "@tauri-apps/api/core";
 import { save } from "@tauri-apps/plugin-dialog";
-import { refreshFiles } from "./files";
-import { folderName, transcriptMarkdown, type TranscriptEntry } from "./format";
+import { currentRoot, filesOpen, openAt, refreshFiles } from "./files";
+import { folderName, isChatFolder, transcriptMarkdown, type TranscriptEntry } from "./format";
 import { t } from "./i18n";
 import { addMessage, rawText } from "./messages";
 import { Tab } from "./types";
@@ -29,12 +29,34 @@ function entriesOf(tab: Tab): TranscriptEntry[] {
 
 const two = (n: number) => String(n).padStart(2, "0");
 
-export async function saveChat(tab: Tab) {
+/**
+ * Saves the conversation. With `folder` (a folder of the tab's project, "" = the project itself)
+ * it goes straight there, without asking – and shows up in the Files view at once. A chat
+ * without a project always saves into its own folder that way. Otherwise "Save as" asks where.
+ */
+export async function saveChat(tab: Tab, folder: string | null = isChatFolder(tab.cwd) ? "" : null) {
   const entries = entriesOf(tab);
   if (!entries.some((entry) => entry.kind !== "tool")) return void addMessage(tab, "note", t("There is nothing to save yet."));
   const now = new Date();
   const stamp = `${now.getFullYear()}-${two(now.getMonth() + 1)}-${two(now.getDate())} ${two(now.getHours())}${two(now.getMinutes())}`;
   const name = folderName(tab.cwd);
+  const text = transcriptMarkdown(`${name} – ${stamp}`, tab.provider, entries);
+  if (folder !== null) {
+    const base = `${folder ? folder + "/" : ""}${name} ${stamp}`;
+    // Saved twice within a minute: the second file gets the seconds in its name.
+    for (const path of [`${base}.md`, `${base}${two(now.getSeconds())}.md`]) {
+      try {
+        await invoke("create_file", { root: tab.cwd, path, text });
+        addMessage(tab, "note", t("The chat was saved to {0}", path));
+        refreshFiles();
+        if (filesOpen() && currentRoot() === tab.cwd) void openAt(path, 0);
+        return;
+      } catch (error) {
+        if (String(error) !== "Something with that name already exists.") return void addMessage(tab, "note", t(String(error)));
+      }
+    }
+    return;
+  }
   // The dialog opens in the tab's own folder: a chat without a project keeps its files there.
   const path = await save({
     defaultPath: `${tab.cwd.replace(/[\\/]$/, "")}\\${name} ${stamp}.md`,
@@ -42,7 +64,7 @@ export async function saveChat(tab: Tab) {
   }).catch(() => null);
   if (!path) return;
   try {
-    await invoke("save_text", { path, text: transcriptMarkdown(`${name} – ${stamp}`, tab.provider, entries) });
+    await invoke("save_text", { path, text });
     addMessage(tab, "note", t("The chat was saved to {0}", path));
     refreshFiles();
   } catch (error) {

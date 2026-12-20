@@ -11,6 +11,8 @@ export const chat: Record<string, string> = {
   "There is nothing to save yet.": "Zatiaľ nie je čo uložiť.",
   "The chat was saved to {0}": "Rozhovor je uložený v {0}",
   "Plain text": "Obyčajný text",
+  "Save the chat here": "Uložiť rozhovor sem",
+  "Nothing here yet. Drop files into the window, or keep the conversation:": "Zatiaľ tu nič nie je. Pretiahni súbory do okna, alebo si odlož rozhovor:",
   "Open in its program": "Otvoriť v jeho programe",
   "Show in File Explorer": "Ukázať v Prieskumníkovi",
   "Sleeping": "Spí",

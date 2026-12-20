@@ -1570,7 +1570,9 @@ button.danger:hover {
 .tree-row[data-dir]::before { content: "▸"; color: var(--muted); font-weight: 400; }
 .tree-row[data-dir="open"]::before { content: "▾"; }
 .tree-row[data-dir] { font-weight: 600; }
-.tree-empty { padding: 2px 8px; color: var(--muted); font-style: italic; }
+.tree-empty { padding: 2px 8px; color: var(--muted); font-style: italic; white-space: normal; }
+.tree-action { color: var(--accent); }
+.tree-action::before { display: none; }
 .code {
   flex: 1;
   min-width: 0;
