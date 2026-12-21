@@ -88,4 +88,5 @@ export const core: Record<string, string> = {
   "The place for the project does not exist.": "Miesto pre projekt neexistuje.",
   "A folder with this name is already there.": "Priečinok s týmto menom tam už je.",
   "This name cannot be used for a file.": "Toto meno sa pre súbor nedá použiť.",
+  "This is not a valid configuration name.": "Toto nie je platné meno konfigurácie.",
 };

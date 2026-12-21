@@ -2,6 +2,7 @@
 
 import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
+import { showPictures } from "./attachments";
 import { refreshChangesSoon } from "./changes";
 import { petSay, renderChrome, setStatus } from "./chrome";
 import { t } from "./i18n";
@@ -30,6 +31,15 @@ export function onSessionUpdate(tab: Tab, update: SessionUpdate) {
     case "user_message_chunk":
       // Arrives only when replaying an older chat – live messages we draw ourselves.
       if (chunkText(update)) addChunk(tab, "user", chunkText(update)!);
+      else {
+        // A picture the message was sent with: back into its bubble as a thumbnail.
+        const block = Array.isArray(update.content) ? undefined : (update.content as { type?: string; data?: string; mimeType?: string } | undefined);
+        if (block?.type === "image" && block.data) {
+          addChunk(tab, "user", ""); // makes the bubble when the picture comes before the text
+          const mimeType = block.mimeType || "image/png";
+          showPictures(tab.streaming!.el, [{ data: block.data, mimeType, url: `data:${mimeType};base64,${block.data}` }]);
+        }
+      }
       break;
     case "config_option_update":
       if (update.configOptions) applySession(tab, { configOptions: update.configOptions });

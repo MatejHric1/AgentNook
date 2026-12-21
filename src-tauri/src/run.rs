@@ -212,6 +212,72 @@ async fn forward<R: AsyncRead + Unpin>(stream: R, app: AppHandle, root: String, 
     }
 }
 
+/// A configuration name is handed to `dotnet` as an argument: letters, digits, spaces and
+/// `_ . -` only, and never a leading dash (that would be read as an option).
+pub(crate) fn config_name(name: &str) -> Result<&str, String> {
+    let fine = !name.starts_with('-') && name.len() <= 60 && name.chars().all(|c| c.is_alphanumeric() || " _.-".contains(c));
+    if fine { Ok(name) } else { Err("This is not a valid configuration name.".into()) }
+}
+
+/// The configurations a project file or a solution file speaks of. Three places name them:
+/// `<Configurations>Debug;Release;Release_Fox</Configurations>`, conditions such as
+/// `'$(Configuration)|$(Platform)'=='Release_Fox|AnyCPU'`, and a solution's `Debug|Any CPU = …` lines.
+fn configurations(text: &str, found: &mut Vec<String>) {
+    let mut add = |name: &str| {
+        let name = name.trim();
+        if !name.is_empty() && config_name(name).is_ok() && !found.iter().any(|known| known.eq_ignore_ascii_case(name)) {
+            found.push(name.to_string());
+        }
+    };
+    for piece in text.split("<Configurations>").skip(1) {
+        for name in piece.split("</Configurations>").next().unwrap_or("").split(';') {
+            add(name);
+        }
+    }
+    for piece in text.split("$(Configuration)").skip(1) {
+        // After the variable comes `'=='Name'` or `|$(Platform)'=='Name|AnyCPU'`.
+        if let Some(value) = piece.split("=='").nth(1).filter(|_| piece.trim_start_matches("|$(Platform)").trim_start().starts_with("'")) {
+            add(value.split(['\'', '|']).next().unwrap_or(""));
+        }
+    }
+    let mut inside = false;
+    for line in text.lines().map(str::trim) {
+        if line.starts_with("GlobalSection(SolutionConfigurationPlatforms)") {
+            inside = true;
+        } else if line.starts_with("EndGlobalSection") {
+            inside = false;
+        } else if inside {
+            add(line.split('|').next().unwrap_or(""));
+        }
+    }
+}
+
+/// The build configurations of a .NET target: Debug and Release always, then whatever the
+/// project file and the solution files beside or above it (up to the project folder) add.
+#[tauri::command]
+pub fn run_configs(root: String, target: String) -> Vec<String> {
+    let base = Path::new(&root);
+    let Some(project) = find_targets(base).iter().find(|one| one.id == target).and_then(Target::project) else {
+        return Vec::new();
+    };
+    let mut found = vec!["Debug".to_string(), "Release".to_string()];
+    let project = PathBuf::from(project);
+    configurations(&std::fs::read_to_string(&project).unwrap_or_default(), &mut found);
+    let mut at = project.parent();
+    while let Some(dir) = at {
+        for entry in std::fs::read_dir(dir).into_iter().flatten().flatten() {
+            if entry.path().extension().is_some_and(|e| e.eq_ignore_ascii_case("sln")) {
+                configurations(&std::fs::read_to_string(entry.path()).unwrap_or_default(), &mut found);
+            }
+        }
+        if dir == base {
+            break;
+        }
+        at = dir.parent();
+    }
+    found
+}
+
 fn command_for(program: &str, target: &Target) -> Command {
     let mut command = Command::new(program);
     command
@@ -231,15 +297,41 @@ fn command_for(program: &str, target: &Target) -> Command {
 /// Builds and starts the project in `root`: the target with the given id, or the first one.
 /// Returns what was started (its id and label).
 #[tauri::command]
-pub async fn run_project(app: AppHandle, runs: State<'_, Runs>, root: String, target: Option<String>) -> Result<Target, String> {
+pub async fn run_project(
+    app: AppHandle,
+    runs: State<'_, Runs>,
+    root: String,
+    target: Option<String>,
+    config: Option<String>,
+    action: Option<String>,
+) -> Result<Target, String> {
     let targets = find_targets(Path::new(&root));
     // The ids come from `find_targets` itself; an unknown one simply falls back to the first target.
-    let picked = targets
+    let mut picked = targets
         .iter()
         .find(|one| Some(&one.id) == target.as_ref())
         .or(targets.first())
         .cloned()
         .ok_or("Nothing to run was found in this folder.")?;
+    // A .NET program can be built in a chosen configuration (Debug, Release, the project's own),
+    // and instead of starting it can be only built, built from scratch, or cleaned.
+    if let Some(project) = picked.project() {
+        let name = Path::new(&project).file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
+        match action.as_deref() {
+            None | Some("run") => {}
+            Some("build") => picked.args = vec!["build".into(), project.clone()],
+            Some("rebuild") => picked.args = vec!["build".into(), project.clone(), "--no-incremental".into()],
+            Some("clean") => picked.args = vec!["clean".into(), project.clone()],
+            Some(_) => return Err("Unknown action.".into()),
+        }
+        if let Some(action) = action.as_deref().filter(|a| *a != "run") {
+            picked.label = format!("dotnet {action} {name}");
+        }
+        if let Some(config) = config.as_deref().filter(|c| !c.is_empty()) {
+            picked.args.push("-c".into());
+            picked.args.push(config_name(config)?.to_string());
+        }
+    }
     let key = format!("{root}\n{}", picked.id);
     if runs.0.lock().unwrap().contains_key(&key) {
         return Err("The project is already running.".into());
@@ -298,6 +390,15 @@ pub async fn stop_project(runs: State<'_, Runs>, root: String, target: String) -
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn configurations_are_found_in_all_three_spellings() {
+        let mut found = vec!["Debug".to_string(), "Release".to_string()];
+        configurations("<Project><PropertyGroup><Configurations>Debug;Release;Release_Fox</Configurations></PropertyGroup>\n<PropertyGroup Condition=\"'$(Configuration)|$(Platform)'=='Test Build|AnyCPU'\">\n<PropertyGroup Condition=\" '$(Configuration)' == 'Demo' \"></Project>", &mut found);
+        configurations("Global\n\tGlobalSection(SolutionConfigurationPlatforms) = preSolution\n\t\tDebug|Any CPU = Debug|Any CPU\n\t\tStaging|Any CPU = Staging|Any CPU\n\tEndGlobalSection\nEndGlobal", &mut found);
+        assert_eq!(found, ["Debug", "Release", "Release_Fox", "Test Build", "Staging"]);
+        assert!(config_name("-o").is_err());
+    }
 
     #[test]
     fn the_program_wins_over_a_library_and_build_folders_are_skipped() {

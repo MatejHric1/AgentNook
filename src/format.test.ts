@@ -5,7 +5,19 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 vi.hoisted(() => vi.stubGlobal("navigator", { language: "en" }));
 
 import { canSleep, dropIndex, elapsed, fuzzyScore, matchesQuery, parseBuildLine, pendingPrefs, pinnedFirst, relativeTo, shortCount, pendingChanges, fileRef, resolveFile, mentionQuery, quoteCode, previewAddress, isWebPage, localUrl } from "./format";
-import { buildTrouble, filterCommands, fixRequest, folderName, mergeSettings, quotaSummary, timeAgo, uniqueMeters } from "./format";
+import { buildTrouble, nestedFiles, filterCommands, fixRequest, folderName, mergeSettings, quotaSummary, timeAgo, uniqueMeters } from "./format";
+
+describe("nestedFiles", () => {
+  it("tucks a form's files under the form", () => {
+    const nested = nestedFiles(["Form1.cs", "Form1.Designer.cs", "Form1.resx", "Form1.sk.resx", "Program.cs", "Other.resx", "appsettings.json", "appsettings.Development.json"]);
+    expect(nested.get("Form1.Designer.cs")).toBe("Form1.cs");
+    expect(nested.get("Form1.resx")).toBe("Form1.cs");
+    expect(nested.get("Form1.sk.resx")).toBe("Form1.cs");
+    expect(nested.get("appsettings.Development.json")).toBe("appsettings.json");
+    expect(nested.has("Other.resx")).toBe(false);
+    expect(nested.has("Program.cs")).toBe(false);
+  });
+});
 
 describe("folderName", () => {
   it("handles Windows and forward slashes, and a trailing slash", () => {

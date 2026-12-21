@@ -121,7 +121,10 @@ export function addChunk(tab: Tab, kind: string, text: string) {
     el.firstElementChild!.textContent = tab.replaying ? t("Thought") : seconds ? t("Thought for {0} s", seconds) : t("Thought for a moment");
     el.lastElementChild!.textContent = tab.streaming.text;
   } else {
+    // Thumbnails of the message's pictures (a replayed chat) stay under the text.
+    const thumbs = [...el.children].filter((child) => child.classList.contains("thumbs"));
     el.textContent = tab.streaming.text;
+    el.append(...thumbs);
   }
   if (stick) tab.pane.scrollTop = tab.pane.scrollHeight;
 }

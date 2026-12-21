@@ -227,4 +227,9 @@ export const tools: Record<string, string> = {
   "Where the new project's folder should be": "Kde má byť priečinok nového projektu",
   "create a new project (a new folder)": "vytvoriť nový projekt (nový priečinok)",
   "Pictures": "Obrázky",
+  "Choose what Run starts; build, rebuild, clean": "Vybrať, čo Spustiť spúšťa; zostaviť, zostaviť nanovo, vyčistiť",
+  "Build configuration (Debug, Release…)": "Konfigurácia zostavenia (Debug, Release…)",
+  "Build {0} ({1})": "Zostaviť {0} ({1})",
+  "Rebuild (from scratch)": "Zostaviť nanovo (od začiatku)",
+  "Clean (delete what was built)": "Vyčistiť (zmazať, čo sa zostavilo)",
 };

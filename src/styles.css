@@ -1570,6 +1570,10 @@ button.danger:hover {
 .tree-row[data-dir]::before { content: "▸"; color: var(--muted); font-weight: 400; }
 .tree-row[data-dir="open"]::before { content: "▾"; }
 .tree-row[data-dir] { font-weight: 600; }
+/* A file with others tucked under it (Form1.cs → Form1.Designer.cs): the same little arrow. */
+.tree-row[data-nest]::before { content: "▸"; color: var(--muted); }
+.tree-row[data-nest="open"]::before { content: "▾"; }
+.tree-row[hidden] { display: none; }
 .tree-empty { padding: 2px 8px; color: var(--muted); font-style: italic; white-space: normal; }
 .tree-action { color: var(--accent); }
 .tree-action::before { display: none; }
@@ -2411,6 +2415,7 @@ body.resizing iframe { pointer-events: none; }
 .problem-row:hover { background: var(--raised); }
 .problem-row span { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .problem-row small { flex: none; color: var(--muted); max-width: 45%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.run-config { max-width: 130px; padding: 2px 4px; border: 1px solid var(--line); border-radius: 6px; background: var(--bg); color: var(--text); font: inherit; font-size: 12px; }
 /* NuGet: a wider pop-up with a search, the results and what the project already uses. */
 .popup.nuget { width: min(620px, 100%); max-height: calc(100vh - 70px); }
 .nuget-pick, .nuget-search { width: 100%; }

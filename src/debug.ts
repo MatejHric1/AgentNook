@@ -7,7 +7,7 @@
 
 import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
-import { currentRoot, filesOpen, onEditorReady, onFilesChange, openAt, runTargetOf, saveProject } from "./files";
+import { currentRoot, filesOpen, onEditorReady, onFilesChange, openAt, runConfigOf, runTargetOf, saveProject } from "./files";
 import { relativeTo } from "./format";
 import { t } from "./i18n";
 import { splitter } from "./splitter";
@@ -246,7 +246,7 @@ async function start() {
   render(false);
   try {
     await saveProject(); // the build reads the disk
-    const built = await invoke<{ program: string; cwd: string }>("debug_prepare", { root, target: target.id });
+    const built = await invoke<{ program: string; cwd: string }>("debug_prepare", { root, target: target.id, config: runConfigOf(root) || null });
     if (mine.state === "ended") return;
     await invoke("dap_start", { id: mine.id, cwd: built.cwd });
     const hello = await request(mine, "initialize", { clientID: "agentnook", adapterID: "coreclr", linesStartAt1: true, columnsStartAt1: true, pathFormat: "path" });

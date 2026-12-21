@@ -201,6 +201,24 @@ export function transcriptMarkdown(title: string, agent: string, entries: Transc
 export const isChatFolder = (cwd: string) => /[\\/]sk\.agent(nook|bar)\.app[\\/]Chat$/i.test(cwd);
 
 /** Is this a picture the agents can look at (by the file's ending)? */
+/**
+ * Which files of a folder belong under another one, the way Visual Studio shows them:
+ * `Form1.Designer.cs` and `Form1.resx` (also `Form1.sk.resx`) under `Form1.cs`,
+ * `appsettings.Development.json` under `appsettings.json`. Child name → parent name.
+ */
+export function nestedFiles(names: string[]): Map<string, string> {
+  const byLower = new Map(names.map((name) => [name.toLowerCase(), name]));
+  const nested = new Map<string, string>();
+  for (const name of names) {
+    const code = /^(.+)\.designer\.(cs|vb)$/i.exec(name) ?? /^(.+?)(?:\.[a-z]{2}(?:-[a-z]{2,4})?)?\.resx$/i.exec(name);
+    const parent = code
+      ? (byLower.get(`${code[1]}.cs`.toLowerCase()) ?? byLower.get(`${code[1]}.vb`.toLowerCase()))
+      : /^appsettings\..+\.json$/i.test(name) ? byLower.get("appsettings.json") : undefined;
+    if (parent && parent !== name) nested.set(name, parent);
+  }
+  return nested;
+}
+
 export const isPicturePath = (path: string) => /\.(png|jpe?g|gif|webp|bmp)$/i.test(path);
 
 /** A file's path as written into a message: in quotes when it has spaces, so it reads as one thing. */

@@ -6,7 +6,7 @@ import { listen } from "@tauri-apps/api/event";
 import { mountDesigner } from "./designer";
 import { findHandler, formTemplate, handlerMethod, namespaceOf, renamed } from "./designer-model";
 import { openPicture } from "./popup";
-import { buildTrouble, isChatFolder, isPicturePath, localUrl, parseBuildLine, quoteCode, relativeTo } from "./format";
+import { buildTrouble, isChatFolder, isPicturePath, localUrl, nestedFiles, parseBuildLine, quoteCode, relativeTo } from "./format";
 import { registerCSharp } from "./csharp";
 import { iconKind, iconUrl } from "./file-icons";
 import { saveChat } from "./export";
@@ -528,7 +528,10 @@ async function openFile(path: string) {
   // A form opens in the designer straight away; "Design" switches to its code and back.
   if (reopened && designer) void designer.refresh();
   else showDesign(isFormFile(path));
-  for (const row of tree.querySelectorAll<HTMLElement>("[data-path]")) row.toggleAttribute("data-current", row.dataset.path === path);
+  for (const row of tree.querySelectorAll<HTMLElement>("[data-path]")) {
+    row.toggleAttribute("data-current", row.dataset.path === path);
+    if (row.dataset.path === path) row.hidden = false; // a tucked-away file shows while it is open
+  }
 }
 
 async function saveFile(file: OpenFile) {
@@ -806,6 +809,37 @@ function keepRunSet(where: string) {
   remember(SET_KEY, JSON.stringify({ ...all, [where]: together }));
 }
 
+// The build configuration of a .NET program (Debug, Release, the project's own): a small list
+// beside Run. Remembered for each target of each project.
+const CONFIG_KEY = "agentnook.run.config"; // JSON: "folder|target id" → name
+const runConfig = document.querySelector<HTMLSelectElement>("#run-config")!;
+const isDotnet = (target?: Target) => !!target && target.id.startsWith("dotnet run ");
+function pickedConfigs(): Record<string, string> {
+  try {
+    return JSON.parse(localStorage.getItem(CONFIG_KEY) ?? "{}") as Record<string, string>;
+  } catch {
+    return {};
+  }
+}
+/** The configuration Run, Debug and Build use for a project's picked target ("" = not a .NET program). */
+export function runConfigOf(where: string, target = targetOf(where)): string {
+  return isDotnet(target) ? (pickedConfigs()[`${where}|${target!.id}`] ?? "Debug") : "";
+}
+async function loadConfigs(where: string) {
+  const target = targetOf(where);
+  const names = isDotnet(target) ? await invoke<string[]>("run_configs", { root: where, target: target!.id }).catch(() => []) : [];
+  if (where !== root) return;
+  runConfig.hidden = !names.length || isChatFolder(where);
+  const picked = runConfigOf(where);
+  runConfig.replaceChildren(...names.map((name) => new Option(name, name)));
+  // A configuration that is gone from the project falls back to the first one.
+  runConfig.value = names.includes(picked) ? picked : (names[0] ?? "");
+}
+runConfig.addEventListener("change", () => {
+  const target = targetOf(root);
+  if (target) remember(CONFIG_KEY, JSON.stringify({ ...pickedConfigs(), [`${root}|${target.id}`]: runConfig.value }));
+});
+
 /** What Run would start in a project (the debugger offers itself for .NET programs). */
 export const runTargetOf = (where: string): Target | undefined => targetOf(where);
 
@@ -814,7 +848,9 @@ async function loadTargets(where: string) {
   targets.set(where, await invoke<Target[]>("run_targets", { root: where }).catch(() => []));
   if (where !== root) return;
   const list = targets.get(where) ?? [];
-  runPick.hidden = list.length < 2 || isChatFolder(where);
+  // The arrow is there to choose among several things, and for a .NET program also to build or clean it.
+  runPick.hidden = (list.length < 2 && !list.some(isDotnet)) || isChatFolder(where);
+  void loadConfigs(where);
   const first = targetOf(where);
   runBtn.title = first ? `${first.label} (F5)` : t("Build and start the project (F5)");
   tell("targets");
@@ -835,6 +871,13 @@ runPick.addEventListener("click", (event) => {
   }
   const going = runsOf(where).filter((run) => run.running);
   if (going.length > 1) entries.push([t("■ Stop everything ({0})", String(going.length)), () => void Promise.all(going.map(stopRun))]);
+  const picked = targetOf(where);
+  if (isDotnet(picked) && !runs.get(runKey(where, picked!.id))?.running) {
+    const name = short(picked!.label).replace(/^dotnet run /, "");
+    entries.push([t("Build {0} ({1})", name, runConfigOf(where)), () => void runProject(false, picked, "build")]);
+    entries.push([t("Rebuild (from scratch)"), () => void runProject(false, picked, "rebuild")]);
+    entries.push([t("Clean (delete what was built)"), () => void runProject(false, picked, "clean")]);
+  }
   showTreeMenu(event, entries.concat((targets.get(where) ?? []).map((one): [string, () => void] => {
     const running = runs.get(runKey(where, one.id))?.running;
     return [`${running ? "▶ " : one.id === current ? "● " : ""}${one.label}`, () => {
@@ -854,7 +897,7 @@ async function stopRun(run: Run) {
 }
 
 /** The Run button: starts the picked target of the project, or stops it when it is running. */
-async function runProject(toggle = true, wanted?: Target) {
+async function runProject(toggle = true, wanted?: Target, action: "run" | "build" | "rebuild" | "clean" = "run") {
   const where = root;
   if (!where) return;
   if (!targets.has(where)) await loadTargets(where);
@@ -871,9 +914,10 @@ async function runProject(toggle = true, wanted?: Target) {
     // The build reads the files from disk, so everything edited in this project is saved first.
     for (const file of files.values()) if (file.root === where) await saveFile(file);
     renderHead();
-    const started = await invoke<Target>("run_project", { root: where, target: target?.id ?? null });
-    if (run.running) run.status = t("Running {0}", started.label);
-    keepRunSet(where);
+    const config = runConfigOf(where, target);
+    const started = await invoke<Target>("run_project", { root: where, target: target?.id ?? null, config: config || null, action });
+    if (run.running) run.status = t("Running {0}", config ? `${started.label} · ${config}` : started.label);
+    if (action === "run") keepRunSet(where);
   } catch (error) {
     run.running = false;
     run.status = t(String(error));
@@ -966,12 +1010,21 @@ async function fillFolder(list: HTMLElement, path: string, depth: number) {
   }
   list.replaceChildren();
   const names = entries.map((entry) => entry.name);
+  // Files that belong to another one (Form1.Designer.cs, Form1.resx) are tucked under it.
+  const nested = nestedFiles(entries.filter((entry) => !entry.dir).map((entry) => entry.name));
+  const ordered: [Entry, number][] = [];
   for (const entry of entries) {
+    if (nested.has(entry.name)) continue;
+    ordered.push([entry, depth]);
+    for (const child of entries) if (nested.get(child.name) === entry.name) ordered.push([child, depth + 1]);
+  }
+  const parents = new Set(nested.values());
+  for (const [entry, at] of ordered) {
     const full = path ? `${path}/${entry.name}` : entry.name;
     const row = document.createElement("button");
     row.type = "button";
     row.className = "tree-row";
-    row.style.paddingLeft = `${8 + depth * 12}px`;
+    row.style.paddingLeft = `${8 + at * 12}px`;
     row.textContent = entry.name;
     row.title = full;
     // The picture is drawn by CSS (::before), so the row's text stays just the name.
@@ -980,6 +1033,27 @@ async function fillFolder(list: HTMLElement, path: string, depth: number) {
     if (!entry.dir) {
       row.dataset.path = full;
       row.toggleAttribute("data-current", current?.root === root && current.path === full);
+      const under = nested.get(entry.name);
+      if (under) {
+        // Shown only while its parent is unfolded – or while it is the open file.
+        const parentFull = path ? `${path}/${under}` : under;
+        row.dataset.under = parentFull;
+        row.hidden = !expandedIn().has(`nest:${parentFull}`) && !row.hasAttribute("data-current");
+      }
+      if (parents.has(entry.name)) {
+        const key = `nest:${full}`;
+        row.dataset.nest = expandedIn().has(key) ? "open" : "closed";
+        row.addEventListener("click", (event) => {
+          // A click on the little arrow folds and unfolds; anywhere else opens the file.
+          if (event.clientX - row.getBoundingClientRect().left > 8 + at * 12 + 14) return void openFile(full);
+          const on = row.dataset.nest !== "open";
+          row.dataset.nest = on ? "open" : "closed";
+          if (on) expandedIn().add(key);
+          else expandedIn().delete(key);
+          for (const child of list.querySelectorAll<HTMLElement>("[data-under]")) if (child.dataset.under === full) child.hidden = !on;
+        });
+        continue;
+      }
       row.addEventListener("click", () => void openFile(full));
       continue;
     }

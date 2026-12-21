@@ -899,6 +899,7 @@ pub fn run() {
             designer::parse_designer,
             run::run_project,
             run::run_targets,
+            run::run_configs,
             run::stop_project,
             files::import_files,
             files::read_picture,

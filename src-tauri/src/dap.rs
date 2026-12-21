@@ -96,18 +96,22 @@ async fn dotnet(args: &[&str]) -> Result<std::process::Output, String> {
 /// Builds a .NET target of the project (the same list as Run offers) and says where the
 /// built program is. A failed build returns its error lines.
 #[tauri::command]
-pub async fn debug_prepare(root: String, target: String) -> Result<Prepared, String> {
+pub async fn debug_prepare(root: String, target: String, config: Option<String>) -> Result<Prepared, String> {
+    // The configuration picked beside Run (Debug when none): both the build and the question
+    // "where is the program?" must use the same one.
+    let config = crate::run::config_name(config.as_deref().filter(|c| !c.is_empty()).unwrap_or("Debug"))?.to_string();
+    let property = format!("-p:Configuration={config}");
     let found = crate::run::find_targets(Path::new(&root));
     let picked = found.iter().find(|one| one.id == target).ok_or("This cannot be debugged.")?;
     let project = picked.project().ok_or("Debugging works for .NET programs only (for now).")?;
-    let built = dotnet(&["build", &project, "-nologo", "-v:q", "-clp:NoSummary"]).await?;
+    let built = dotnet(&["build", &project, "-nologo", "-v:q", "-clp:NoSummary", "-c", &config]).await?;
     if !built.status.success() {
         let text = String::from_utf8_lossy(&built.stdout);
         let errors: Vec<&str> = text.lines().filter(|line| line.contains(": error ")).take(30).collect();
         return Err(if errors.is_empty() { "The build failed.".into() } else { errors.join("\n") });
     }
     // MSBuild itself tells where the result lands (bin\Debug\net10.0-windows\App.dll).
-    let asked = dotnet(&["msbuild", &project, "-nologo", "-getProperty:TargetPath"]).await?;
+    let asked = dotnet(&["msbuild", &project, "-nologo", "-getProperty:TargetPath", &property]).await?;
     let program = String::from_utf8_lossy(&asked.stdout).trim().to_string();
     if program.is_empty() || !Path::new(&program).is_file() {
         return Err("The built program was not found.".into());
