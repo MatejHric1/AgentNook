@@ -4,7 +4,12 @@
 
 import { t } from "./i18n";
 import {
+  FRAMEWORKS,
   SETTING_TYPES,
+  namesSystem,
+  splitFramework,
+  withFramework,
+  withWindows,
   projectProp,
   readSettings,
   setProjectProp,
@@ -54,7 +59,7 @@ const SECTIONS: { title: string; fields: Field[] }[] = [
     title: "Application",
     fields: [
       { prop: "OutputType", label: "Output type", hint: "What is built.", choices: [["", "(default: class library)"], ["WinExe", "Windows application"], ["Exe", "Console application"], ["Library", "Class library"]] },
-      { prop: "TargetFramework", label: "Target framework", hint: "The version of .NET the program is made for.", offer: ["net10.0-windows", "net9.0-windows", "net8.0-windows", "net10.0", "net9.0", "net8.0", "net48"] },
+      { prop: "TargetFramework", label: "Target framework", hint: "The version of .NET the program is made for. It has to be installed on this computer." },
       { prop: "UseWindowsForms", label: "Windows Forms", check: "Enable Windows Forms for this project" },
       { prop: "UseWPF", label: "WPF", check: "Enable WPF for this project" },
       { prop: "StartupObject", label: "Startup object", hint: "The class whose Main starts the program. Empty = the only one.", placeholder: "(not set)" },
@@ -123,6 +128,39 @@ export function mountProject(host: HTMLElement, doc: ProjectDoc) {
         if (value) head.classList.add("written");
         row.append(head);
         if (field.hint) row.append(el("span", "project-hint", t(field.hint)));
+        if (field.prop === "TargetFramework") {
+          // Two choices over one value: "net10.0-windows" = .NET 10.0 + Windows.
+          const { base, os } = splitFramework(value);
+          const version = el("select");
+          version.dataset.key = field.prop;
+          const offered = FRAMEWORKS.some(([known]) => known === base) ? FRAMEWORKS : [[base, base || t("(not set)")] as [string, string], ...FRAMEWORKS];
+          for (const [known, text] of offered) {
+            const option = el("option", "", text);
+            option.value = known;
+            option.selected = known === base;
+            version.append(option);
+          }
+          version.addEventListener("change", () => set(field.prop, withFramework(value, version.value)));
+          row.append(version);
+          page.append(row);
+
+          const osRow = el("label", "project-row");
+          osRow.append(el("span", "project-label", t("Target OS")), el("span", "project-hint", t("Windows Forms and WPF need Windows.")));
+          const system = el("select");
+          system.dataset.key = "TargetOS";
+          for (const [known, text] of [["", "(any)"], ["windows", "Windows"]]) {
+            const option = el("option", "", known ? text : t(text));
+            option.value = known;
+            option.selected = (known === "windows") === os.startsWith("-windows");
+            system.append(option);
+          }
+          // Older .NET has no such choice: it is written without the system.
+          system.disabled = !namesSystem(base);
+          system.addEventListener("change", () => set(field.prop, withWindows(value, system.value === "windows")));
+          osRow.append(system);
+          page.append(osRow);
+          continue;
+        }
         if (field.check) {
           const line = el("span", "project-check");
           const box = el("input");

@@ -102,18 +102,67 @@ export type Setting = { name: string; type: string; scope: "User" | "Application
 export type SettingsFile = { namespace: string; className: string; items: Setting[] };
 
 /** The types offered for a setting, with the name C# has for each. Others are kept as they are. */
+// The same list, in the same order, as Visual Studio's settings table.
 export const SETTING_TYPES: [type: string, label: string][] = [
-  ["System.String", "string"],
   ["System.Boolean", "bool"],
+  ["System.Byte", "byte"],
+  ["System.Decimal", "decimal"],
+  ["System.Double", "double"],
+  ["System.Single", "float"],
+  ["System.Char", "char"],
   ["System.Int32", "int"],
   ["System.Int64", "long"],
-  ["System.Double", "double"],
-  ["System.Decimal", "decimal"],
+  ["System.SByte", "sbyte"],
+  ["System.Int16", "short"],
+  ["System.String", "string"],
+  ["System.Collections.Specialized.StringCollection", "System.Collections.Specialized.StringCollection"],
   ["System.DateTime", "System.DateTime"],
   ["System.Drawing.Color", "System.Drawing.Color"],
+  ["System.Drawing.Font", "System.Drawing.Font"],
   ["System.Drawing.Point", "System.Drawing.Point"],
   ["System.Drawing.Size", "System.Drawing.Size"],
+  ["System.Guid", "System.Guid"],
+  ["System.TimeSpan", "System.TimeSpan"],
+  ["System.UInt32", "uint"],
+  ["System.UInt64", "ulong"],
+  ["System.UInt16", "ushort"],
 ];
+
+// --- Target framework: "net10.0-windows7.0" = the version of .NET + the system it is for ---
+
+/** The versions of .NET offered, newest first: [what is written, what is shown]. */
+export const FRAMEWORKS: [value: string, label: string][] = [
+  ["net11.0", ".NET 11.0"],
+  ["net10.0", ".NET 10.0"],
+  ["net9.0", ".NET 9.0"],
+  ["net8.0", ".NET 8.0"],
+  ["net7.0", ".NET 7.0"],
+  ["net6.0", ".NET 6.0"],
+  ["net5.0", ".NET 5.0"],
+  ["netcoreapp3.1", ".NET Core 3.1"],
+  ["netcoreapp3.0", ".NET Core 3.0"],
+  ["net48", ".NET Framework 4.8"],
+  ["net472", ".NET Framework 4.7.2"],
+];
+
+/** Splits a target framework into the version of .NET and the system part ("-windows7.0" or ""). */
+export function splitFramework(value: string): { base: string; os: string } {
+  const dash = value.indexOf("-");
+  return dash < 0 ? { base: value, os: "" } : { base: value.slice(0, dash), os: value.slice(dash) };
+}
+
+/** Only .NET 5 and newer name the system in the target framework; older ones are for Windows as they are. */
+export const namesSystem = (base: string) => /^net\d+\.\d/.test(base);
+
+/** The target framework after another version of .NET is picked: the system part stays where it can. */
+export const withFramework = (value: string, base: string) => base + (namesSystem(base) ? splitFramework(value).os : "");
+
+/** The target framework for Windows (`true`) or for any system. A version of Windows already written is kept. */
+export function withWindows(value: string, windows: boolean): string {
+  const { base, os } = splitFramework(value);
+  if (!base || !namesSystem(base)) return value;
+  return windows ? base + (os.startsWith("-windows") ? os : "-windows") : base;
+}
 
 const attr = (tag: string, name: string) => unescapeXml(new RegExp(`\\b${name}\\s*=\\s*"([^"]*)"`).exec(tag)?.[1] ?? "");
 

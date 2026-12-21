@@ -77,3 +77,14 @@ test("a setting's name must be a C# name and not taken", () => {
   expect(settingNameProblem("my name", [])).not.toBe("");
   expect(settingNameProblem("server", ["Server"])).not.toBe("");
 });
+
+test("the target framework keeps its system when the version changes", async () => {
+  const { splitFramework, withFramework, withWindows } = await import("./project-model");
+  expect(splitFramework("net10.0-windows7.0")).toEqual({ base: "net10.0", os: "-windows7.0" });
+  expect(withFramework("net10.0-windows", "net8.0")).toBe("net8.0-windows");
+  expect(withFramework("net10.0-windows", "net48")).toBe("net48");
+  expect(withWindows("net10.0", true)).toBe("net10.0-windows");
+  expect(withWindows("net10.0-windows10.0.19041.0", true)).toBe("net10.0-windows10.0.19041.0");
+  expect(withWindows("net10.0-windows7.0", false)).toBe("net10.0");
+  expect(withWindows("net48", true)).toBe("net48");
+});

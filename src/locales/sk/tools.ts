@@ -298,4 +298,8 @@ export const tools: Record<string, string> = {
   "Add a setting": "Pridať nastavenie",
   "A setting's name starts with a letter and has only letters, digits and _.": "Meno nastavenia začína písmenom a má len písmená, číslice a _.",
   "A setting with this name already exists.": "Nastavenie s týmto menom už existuje.",
+  "The version of .NET the program is made for. It has to be installed on this computer.": "Verzia .NET, pre ktorú je program robený. Musí byť na tomto počítači nainštalovaná.",
+  "Target OS": "Cieľový systém",
+  "Windows Forms and WPF need Windows.": "Windows Forms a WPF potrebujú Windows.",
+  "(any)": "(ľubovoľný)",
 };
