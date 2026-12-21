@@ -4,6 +4,8 @@
 import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
 import { mountDesigner } from "./designer";
+import { mountProject, mountSettings } from "./project-view";
+import { projectProp, safeNamespace, settingsCode, withSettingsItems, writeSettings } from "./project-model";
 import { findHandler, formTemplate, handlerMethod, namespaceOf, renamed } from "./designer-model";
 import { openPicture } from "./popup";
 import { buildTrouble, isChatFolder, isPicturePath, localUrl, nestedFiles, parseBuildLine, quoteCode, relativeTo } from "./format";
@@ -101,7 +103,41 @@ const under = (path: string, folder: string) => path === folder || path.startsWi
 
 // --- The form designer: a WinForms *.Designer.cs can be shown as a picture of the form ---
 
-const isFormFile = (path: string) => /\.designer\.cs$/i.test(path);
+// Settings.Designer.cs and Resources.Designer.cs are generated classes, not forms.
+const isFormFile = (path: string) => /\.designer\.cs$/i.test(path) && !/(^|\/)(settings|resources)\.designer\.cs$/i.test(path);
+/** Files shown as a page instead of their text: a form, a project's properties, application settings. */
+const pageKind = (path: string) => (isFormFile(path) ? "form" : /\.csproj$/i.test(path) ? "project" : /\.settings$/i.test(path) ? "settings" : null);
+
+/** Puts new text into a file as one edit (Ctrl+Z takes it back). */
+function replaceText(model: Model, next: string) {
+  if (next === model.getValue()) return;
+  model.pushStackElement();
+  model.pushEditOperations([], [{ range: model.getFullModelRange(), text: next }], () => null);
+  model.pushStackElement();
+}
+
+/** Opens the application settings of the project file `project`; makes them when there are none. */
+async function openSettings(project: OpenFile) {
+  const folder = project.path.includes("/") ? `${project.path.slice(0, project.path.lastIndexOf("/"))}/` : "";
+  const path = `${folder}Properties/Settings.settings`;
+  try {
+    await invoke<string>("read_text_file", { root, path });
+  } catch {
+    // None yet: the settings file, its class and the lines Visual Studio keeps in the project.
+    const name = project.path.split("/").pop()!.replace(/\.csproj$/i, "");
+    const file = { namespace: `${projectProp(project.model.getValue(), "RootNamespace") || safeNamespace(name)}.Properties`, className: "Settings", items: [] };
+    try {
+      await invoke("create_dir", { root, path: `${folder}Properties` }).catch(() => {}); // may be there already
+      await invoke("create_file", { root, path, text: writeSettings(file) });
+      await invoke("create_file", { root, path: `${folder}Properties/Settings.Designer.cs`, text: settingsCode(file) }).catch(() => {});
+    } catch (error) {
+      return showNote(t(String(error)));
+    }
+    replaceText(project.model, withSettingsItems(project.model.getValue()));
+    refreshFiles();
+  }
+  await openFile(path);
+}
 let designer: { refresh(): Promise<void> } | null = null;
 let refreshTimer = 0;
 
@@ -109,15 +145,37 @@ let refreshTimer = 0;
 function showDesign(on: boolean) {
   hideDiff(); // whatever is shown next takes the comparison's place
   const file = current;
-  const design = on && !!file && isFormFile(file.path);
-  designHost.hidden = !design;
-  host.hidden = design;
-  designBtn.setAttribute("aria-pressed", String(design));
+  const kind = on && file ? pageKind(file.path) : null;
+  const design = kind === "form";
+  designHost.hidden = !kind;
+  host.hidden = !!kind;
+  designBtn.setAttribute("aria-pressed", String(!!kind));
   // The toolbox and the properties belong to the designer: their icons show only with it.
   railTools.hidden = railRight.hidden = !design;
   designer = null;
-  if (!design || !file) return;
+  if (!kind || !file) return;
   const model = file.model;
+  if (kind !== "form") {
+    // A project's properties or its settings: a page of fields over the file's text.
+    const mount = kind === "project" ? mountProject : mountSettings;
+    designer = mount(designHost, {
+      text: () => model.getValue(),
+      replace: (next) => replaceText(model, next),
+      name: file.path.split("/").pop()!.replace(/\.[^.]+$/, ""),
+      openSettings: () => void openSettings(file),
+      async writeClass(code) {
+        const path = file.path.replace(/\.settings$/i, ".Designer.cs");
+        try {
+          replaceText((await load(path)).model, code);
+        } catch {
+          await invoke("create_file", { root, path, text: code }).catch(() => {});
+          refreshFiles();
+        }
+        renderHead();
+      },
+    });
+    return;
+  }
   // The designer works on the editor's text: its changes are ordinary edits there (Ctrl+Z undoes them).
   const Range = lib!.monaco.Range;
   designer = mountDesigner(designHost, {
@@ -377,7 +435,9 @@ function renderHead() {
   renderTabs();
   renderLsp();
   conflictBar.hidden = current?.conflict === undefined;
-  designBtn.hidden = !current || !isFormFile(current.path);
+  const page = current ? pageKind(current.path) : null;
+  designBtn.hidden = !page;
+  designBtn.textContent = page === "project" ? t("Properties") : page === "settings" ? t("Table") : t("Design");
   tell("file");
   if (!current) return showNote(t("Pick a file on the left."));
   nameEl.textContent = ""; // the tabs say which file is shown; this place is for notes and errors
@@ -527,7 +587,7 @@ async function openFile(path: string) {
   renderHead();
   // A form opens in the designer straight away; "Design" switches to its code and back.
   if (reopened && designer) void designer.refresh();
-  else showDesign(isFormFile(path));
+  else showDesign(!!pageKind(path));
   for (const row of tree.querySelectorAll<HTMLElement>("[data-path]")) {
     row.toggleAttribute("data-current", row.dataset.path === path);
     if (row.dataset.path === path) row.hidden = false; // a tucked-away file shows while it is open
@@ -604,7 +664,7 @@ export const shownDiff = () => (diffPlain ? null : diffPath);
 /** Back from the comparison to the plain file. */
 export function closeDiff() {
   if (diffPath === null) return;
-  showDesign(!!current && isFormFile(current.path));
+  showDesign(!!current && !!pageKind(current.path));
 }
 
 /**

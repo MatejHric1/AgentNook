@@ -640,12 +640,20 @@ button.primary {
 }
 .popup.picture { width: auto; max-width: 100%; }
 .popup.picture .popup-body { padding: 10px; align-items: center; }
+/* The whole picture fits the window; a click shows it in its real size (then it scrolls). */
+.popup.picture .popup-body { overflow: auto; display: block; min-height: 0; }
 .popup.picture img {
   display: block;
+  margin: 0 auto;
   max-width: 100%;
+  max-height: calc(100vh - 140px);
+  width: auto;
   height: auto;
+  object-fit: contain;
   border-radius: 6px;
+  cursor: zoom-in;
 }
+.popup.picture.full img { max-width: none; max-height: none; cursor: zoom-out; }
 .popup-body .setup { margin: 0; border: 0; padding: 0; background: transparent; }
 .usage { cursor: pointer; }
 .usage:hover { color: var(--text); }
@@ -1597,6 +1605,68 @@ button.danger:hover {
 /* A dot after the name = edits that are not saved yet. */
 .file-name[data-dirty]::after { content: " ●"; color: var(--accent); }
 .code-host { flex: 1; min-height: 0; }
+
+/* --- Project properties and application settings (project-view.ts) --- */
+.project-page {
+  flex: 1;
+  min-height: 0;
+  overflow: auto;
+  padding: 14px 22px 28px;
+  font-size: 13px;
+  color: var(--text);
+}
+.project-page h2 { margin: 0 0 4px; font-size: 16px; font-weight: 600; }
+.project-page h3 {
+  margin: 20px 0 8px;
+  padding-bottom: 5px;
+  font-size: 13px;
+  font-weight: 600;
+  border-bottom: 1px solid var(--line);
+}
+.project-row { display: flex; flex-direction: column; gap: 3px; max-width: 520px; margin: 0 0 12px; }
+.project-label { color: var(--text); }
+.project-label.written { font-weight: 600; }
+.project-hint { margin: 0; color: var(--muted); font-size: 12px; line-height: 1.4; }
+.project-note {
+  margin: 8px 0;
+  padding: 7px 10px;
+  max-width: 520px;
+  border: 1px solid var(--line);
+  border-radius: 7px;
+  background: var(--raised);
+  font-size: 12px;
+}
+.project-page :is(input[type="text"], select) {
+  height: 26px;
+  padding: 0 7px;
+  max-width: 320px;
+  font: inherit;
+  color: var(--text);
+  background: var(--bg);
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  outline: none;
+}
+.project-page :is(input[type="text"], select):focus { border-color: var(--accent); }
+.project-check { display: flex; align-items: center; gap: 7px; }
+.project-check input { margin: 0; accent-color: var(--accent); }
+.project-button {
+  align-self: flex-start;
+  margin-top: 4px;
+  padding: 5px 11px;
+  font: inherit;
+  color: var(--text);
+  background: var(--raised);
+  border: 1px solid var(--line);
+  border-radius: 7px;
+  cursor: pointer;
+}
+.project-button:hover { border-color: var(--accent); }
+.settings-table { margin: 12px 0 10px; max-width: 860px; display: flex; flex-direction: column; gap: 4px; }
+.settings-row { display: grid; grid-template-columns: minmax(110px, 1.1fr) 150px 120px minmax(120px, 2fr) 26px; gap: 6px; align-items: center; }
+.settings-row :is(input[type="text"], select) { max-width: none; width: 100%; min-width: 0; }
+.settings-head { color: var(--muted); font-size: 12px; padding: 0 2px; }
+.settings-remove { padding: 2px 6px; }
 
 /* --- Form designer (designer.ts): a WinForms form drawn from its Designer.cs --- */
 .code-host[hidden],

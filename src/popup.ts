@@ -49,6 +49,8 @@ export function openPicture(url: string) {
   const img = document.createElement("img");
   img.src = url;
   img.alt = t("Attached image");
+  img.title = t("Click: real size / fit the window");
+  img.addEventListener("click", () => body.parentElement!.classList.toggle("full"));
   body.append(img);
 }
 

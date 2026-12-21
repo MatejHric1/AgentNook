@@ -214,7 +214,10 @@ export function nestedFiles(names: string[]): Map<string, string> {
     const parent = code
       ? (byLower.get(`${code[1]}.cs`.toLowerCase()) ?? byLower.get(`${code[1]}.vb`.toLowerCase()))
       : /^appsettings\..+\.json$/i.test(name) ? byLower.get("appsettings.json") : undefined;
-    if (parent && parent !== name) nested.set(name, parent);
+    // Settings.Designer.cs is made from Settings.settings and sits under it.
+    const made = code && /\.designer\./i.test(name) ? byLower.get(`${code[1]}.settings`.toLowerCase()) : undefined;
+    const owner = made ?? parent;
+    if (owner && owner !== name) nested.set(name, owner);
   }
   return nested;
 }
