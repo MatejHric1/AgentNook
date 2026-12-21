@@ -226,4 +226,5 @@ export const tools: Record<string, string> = {
   "In: {0}": "V: {0}",
   "Where the new project's folder should be": "Kde má byť priečinok nového projektu",
   "create a new project (a new folder)": "vytvoriť nový projekt (nový priečinok)",
+  "Pictures": "Obrázky",
 };

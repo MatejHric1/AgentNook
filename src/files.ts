@@ -5,7 +5,8 @@ import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
 import { mountDesigner } from "./designer";
 import { findHandler, formTemplate, handlerMethod, namespaceOf, renamed } from "./designer-model";
-import { buildTrouble, isChatFolder, localUrl, parseBuildLine, quoteCode, relativeTo } from "./format";
+import { openPicture } from "./popup";
+import { buildTrouble, isChatFolder, isPicturePath, localUrl, parseBuildLine, quoteCode, relativeTo } from "./format";
 import { registerCSharp } from "./csharp";
 import { iconKind, iconUrl } from "./file-icons";
 import { saveChat } from "./export";
@@ -497,6 +498,16 @@ async function load(path: string): Promise<OpenFile> {
 }
 
 async function openFile(path: string) {
+  // A picture is not text: it is shown large over the window instead of in the editor.
+  if (isPicturePath(path)) {
+    try {
+      const bytes = await invoke<ArrayBuffer>("read_picture", { path: `${root}\\${path.replace(/\//g, "\\")}` });
+      openPicture(URL.createObjectURL(new Blob([bytes])));
+    } catch (error) {
+      showNote(t(String(error)));
+    }
+    return;
+  }
   let file: OpenFile;
   try {
     file = await load(path);

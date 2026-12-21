@@ -890,6 +890,7 @@ pub fn run() {
             files::create_file,
             files::create_dir,
             files::projects_home,
+            files::save_picture,
             files::create_project,
             files::rename_path,
             files::delete_path,

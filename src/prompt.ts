@@ -88,6 +88,8 @@ async function runPrompt(tab: Tab, text: string, pictures: Picture[], queued?: H
     return nextQueued(tab);
   }
 
+  // In a plain chat the pictures are also kept as files of the chat (drop.ts does it).
+  if (pictures.length) window.dispatchEvent(new CustomEvent("nook-pictures", { detail: { tab, pictures } }));
   tab.streaming = null;
   let bubble = queued;
   if (queued) {

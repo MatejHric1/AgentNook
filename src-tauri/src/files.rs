@@ -188,6 +188,22 @@ pub fn import_files(root: String, folder: String, sources: Vec<String>) -> Resul
     Ok(imported)
 }
 
+/// Saves a picture sent in a chat into a folder of the project (made if missing) under a
+/// free name, and returns its path inside the project.
+#[tauri::command(async)]
+pub fn save_picture(root: String, folder: String, name: String, bytes: Vec<u8>) -> Result<String, String> {
+    let base = inside(&root, "")?;
+    let into = inside_new(&root, &folder)?;
+    std::fs::create_dir_all(&into).map_err(|e| e.to_string())?;
+    // Only a plain file name: no folders, nothing Windows forbids.
+    if name.is_empty() || name.chars().any(|c| c.is_control() || "\\/:*?\"<>|".contains(c)) {
+        return Err("This name cannot be used for a file.".into());
+    }
+    let target = free_name(&into, &name);
+    std::fs::write(&target, bytes).map_err(|e| e.to_string())?;
+    Ok(target.strip_prefix(&base).map(|p| p.to_string_lossy().replace('\\', "/")).unwrap_or_default())
+}
+
 /// The bytes of a picture anywhere on the computer (one the user dropped or picked), so the
 /// window can attach it to a message. `Response` hands the bytes over as they are, without
 /// turning them into JSON numbers.

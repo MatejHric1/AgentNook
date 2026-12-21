@@ -19,7 +19,7 @@ import { refreshFiles } from "./files";
 import { isChatFolder, isPicturePath, mentionPath } from "./format";
 import { t } from "./i18n";
 import { active } from "./state";
-import { Tab } from "./types";
+import { Picture, Tab } from "./types";
 
 const isChat = (tab: Tab) => isChatFolder(tab.cwd);
 
@@ -79,4 +79,21 @@ document.querySelector("#attach")!.addEventListener("click", async () => {
   if (!tab) return;
   const picked = await open({ multiple: true }).catch(() => null);
   if (picked) await takeFiles(tab, Array.isArray(picked) ? picked : [picked], null);
+});
+
+// A chat without a project keeps what it was shown: pictures sent in a message are saved
+// into the chat's folder ("Pictures"), so they can be found and looked at in the Files view.
+const two = (n: number) => String(n).padStart(2, "0");
+window.addEventListener("nook-pictures", async (event) => {
+  const { tab, pictures } = (event as CustomEvent<{ tab: Tab; pictures: Picture[] }>).detail;
+  if (!isChat(tab)) return;
+  const now = new Date();
+  const stamp = `${now.getFullYear()}-${two(now.getMonth() + 1)}-${two(now.getDate())} ${two(now.getHours())}.${two(now.getMinutes())}`;
+  for (const picture of pictures) {
+    const ending = picture.mimeType === "image/png" ? "png" : picture.mimeType === "image/webp" ? "webp" : picture.mimeType === "image/gif" ? "gif" : "jpg";
+    // The picture travels as base64 text; the file needs its bytes.
+    const bytes = Array.from(atob(picture.data), (c) => c.charCodeAt(0));
+    await invoke("save_picture", { root: tab.cwd, folder: t("Pictures"), name: `${stamp}.${ending}`, bytes }).catch(() => {});
+  }
+  if (tab === active) refreshFiles();
 });
