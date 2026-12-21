@@ -3,7 +3,7 @@
   "private": true,
   "description": "AI coding agents (Claude Code, Codex) in a window that lives on your Windows taskbar",
   "license": "MIT",
-  "version": "0.3.2",
+  "version": "0.3.3",
   "type": "module",
   "scripts": {
     "dev": "vite",

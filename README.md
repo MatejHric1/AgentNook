@@ -53,6 +53,8 @@ whatever else you use: the agent edits files, your editor reloads them.
 - **A WinForms designer** that reads `*.Designer.cs` and edits it visually; controls of
   libraries (Guna, Syncfusion, DevExpress, Telerik…) are drawn as the standard ones they resemble.
 - **NuGet packages**: search nuget.org, add, update and remove.
+- **Build configurations** (Debug, Release and the project's own) beside Run, with Build / Rebuild / Clean.
+- **Project properties and application settings**: a `.csproj` opens as a page of properties, `Settings.settings` as a table (its C# class is regenerated on every change).
 
 The language servers, the debugger and Git are not bundled; the app offers to download each
 one the first time it is needed.
