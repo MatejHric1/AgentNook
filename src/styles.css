@@ -653,6 +653,9 @@ button.primary {
   border-radius: 6px;
   cursor: zoom-in;
 }
+.picture-nav { display: flex; align-items: center; gap: 4px; margin-left: auto; margin-right: 6px; font-weight: 400; }
+.picture-nav .icon { padding: 0 8px; font-size: 17px; line-height: 22px; }
+.picture-count { min-width: 40px; text-align: center; color: var(--muted); font-size: 12px; font-variant-numeric: tabular-nums; }
 .popup.picture.full img { max-width: none; max-height: none; cursor: zoom-out; }
 .popup-body .setup { margin: 0; border: 0; padding: 0; background: transparent; }
 .usage { cursor: pointer; }

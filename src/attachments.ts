@@ -51,7 +51,10 @@ function zoomable(img: HTMLImageElement, picture: Picture) {
   img.title = t("Click to enlarge");
   img.addEventListener("click", (event) => {
     event.stopPropagation(); // a queued message would otherwise take the click as "cancel"
-    openPicture(picture.url);
+    // The pictures of the same message (or waiting in the same row) can be paged through.
+    const group = img.closest(".thumbs") ?? img.closest(".attachment")?.parentElement;
+    const all = [...(group?.querySelectorAll("img") ?? [])].map((other) => other.src);
+    openPicture(picture.url, all.includes(picture.url) ? all : [picture.url]);
   });
 }
 

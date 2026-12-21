@@ -302,4 +302,6 @@ export const tools: Record<string, string> = {
   "Target OS": "Cieľový systém",
   "Windows Forms and WPF need Windows.": "Windows Forms a WPF potrebujú Windows.",
   "(any)": "(ľubovoľný)",
+  "Previous picture (←)": "Predošlý obrázok (←)",
+  "Next picture (→)": "Ďalší obrázok (→)",
 };

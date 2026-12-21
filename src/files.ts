@@ -561,8 +561,17 @@ async function openFile(path: string) {
   // A picture is not text: it is shown large over the window instead of in the editor.
   if (isPicturePath(path)) {
     try {
-      const bytes = await invoke<ArrayBuffer>("read_picture", { path: `${root}\\${path.replace(/\//g, "\\")}` });
-      openPicture(URL.createObjectURL(new Blob([bytes])));
+      // The other pictures of the same folder come along: the arrows page through them.
+      const where = root;
+      const folder = path.includes("/") ? path.slice(0, path.lastIndexOf("/") + 1) : "";
+      const reader = (one: string) => async () =>
+        URL.createObjectURL(new Blob([await invoke<ArrayBuffer>("read_picture", { path: `${where}\\${one.replace(/\//g, "\\")}` })]));
+      const beside = [...tree.querySelectorAll<HTMLElement>("[data-path]")]
+        .map((row) => row.dataset.path!)
+        .filter((one) => isPicturePath(one) && one.startsWith(folder) && !one.slice(folder.length).includes("/"));
+      const names = beside.includes(path) ? beside : [path];
+      const all = names.map(reader);
+      openPicture(all[names.indexOf(path)], all);
     } catch (error) {
       showNote(t(String(error)));
     }

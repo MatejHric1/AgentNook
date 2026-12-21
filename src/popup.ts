@@ -43,11 +43,51 @@ export function openPopup(title: string): HTMLElement {
 }
 
 /** Shows a picture large (a click on a thumbnail). */
-export function openPicture(url: string) {
+/** A picture to show: its address, or a way to get it when its turn comes (a file read on demand). */
+export type PictureSource = string | (() => Promise<string>);
+
+/**
+ * Shows a picture large (a click on a thumbnail). With `all` (the pictures it came with)
+ * the arrows in the title and the ← → keys move between them; `url` is the one to start at.
+ */
+export function openPicture(url: PictureSource, all: PictureSource[] = [url]) {
   const body = openPopup(t("Image"));
-  body.parentElement!.classList.add("picture");
+  const box = body.parentElement!;
+  box.classList.add("picture");
   const img = document.createElement("img");
-  img.src = url;
+  let at = Math.max(0, all.indexOf(url));
+  const mine = backdrop; // to notice that the pop-up was closed while a picture was loading
+  const count = document.createElement("span");
+  count.className = "picture-count";
+  async function show(index: number) {
+    at = (index + all.length) % all.length;
+    count.textContent = `${at + 1} / ${all.length}`;
+    box.classList.remove("full");
+    const source = all[at];
+    const address = typeof source === "string" ? source : await source().catch(() => "");
+    if (backdrop === mine && address) img.src = address;
+  }
+  if (all.length > 1) {
+    const nav = document.createElement("span");
+    nav.className = "picture-nav";
+    const step = (by: number, sign: string, title: string) => {
+      const button = document.createElement("button");
+      button.type = "button";
+      button.className = "icon";
+      button.textContent = sign;
+      button.title = title;
+      button.addEventListener("click", () => void show(at + by));
+      return button;
+    };
+    nav.append(step(-1, "‹", t("Previous picture (←)")), count, step(1, "›", t("Next picture (→)")));
+    box.querySelector(".popup-head")!.lastElementChild!.before(nav);
+    mine!.addEventListener("keydown", (event) => {
+      if (event.key !== "ArrowLeft" && event.key !== "ArrowRight") return;
+      event.preventDefault();
+      void show(at + (event.key === "ArrowLeft" ? -1 : 1));
+    });
+  }
+  void show(at);
   img.alt = t("Attached image");
   img.title = t("Click: real size / fit the window");
   img.addEventListener("click", () => body.parentElement!.classList.toggle("full"));
