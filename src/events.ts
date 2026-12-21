@@ -37,7 +37,10 @@ export function onSessionUpdate(tab: Tab, update: SessionUpdate) {
         if (block?.type === "image" && block.data) {
           addChunk(tab, "user", ""); // makes the bubble when the picture comes before the text
           const mimeType = block.mimeType || "image/png";
-          showPictures(tab.streaming!.el, [{ data: block.data, mimeType, url: `data:${mimeType};base64,${block.data}` }]);
+          const picture = { data: block.data, mimeType, url: `data:${mimeType};base64,${block.data}` };
+          showPictures(tab.streaming!.el, [picture]);
+          // A plain chat keeps its pictures in its folder; ones sent before that are added now.
+          window.dispatchEvent(new CustomEvent("nook-pictures", { detail: { tab, pictures: [picture], replayed: true } }));
         }
       }
       break;

@@ -66,7 +66,8 @@ export function takePictures(tab: Tab): Picture[] {
 /** Thumbnails inside a message bubble. */
 export function showPictures(el: HTMLElement, pictures: Picture[]) {
   if (!pictures.length) return;
-  const box = document.createElement("div");
+  // One row per message: pictures that come one by one (a replayed chat) join the same row.
+  const box = el.querySelector<HTMLElement>(":scope > .thumbs") ?? document.createElement("div");
   box.className = "thumbs";
   for (const picture of pictures) {
     const img = document.createElement("img");

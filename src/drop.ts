@@ -83,9 +83,16 @@ document.querySelector("#attach")!.addEventListener("click", async () => {
 
 // A chat without a project keeps what it was shown: pictures sent in a message are saved
 // into the chat's folder ("Pictures"), so they can be found and looked at in the Files view.
+let looking = 0;
 const two = (n: number) => String(n).padStart(2, "0");
-window.addEventListener("nook-pictures", async (event) => {
-  const { tab, pictures } = (event as CustomEvent<{ tab: Tab; pictures: Picture[] }>).detail;
+// One after another: two pictures saved at the same moment would pick the same free name.
+let saving: Promise<unknown> = Promise.resolve();
+window.addEventListener("nook-pictures", (event) => {
+  const detail = (event as CustomEvent<{ tab: Tab; pictures: Picture[]; replayed?: boolean }>).detail;
+  saving = saving.then(() => keepPictures(detail.tab, detail.pictures, detail.replayed)).catch(() => {});
+});
+
+async function keepPictures(tab: Tab, pictures: Picture[], replayed?: boolean) {
   if (!isChat(tab)) return;
   const now = new Date();
   const stamp = `${now.getFullYear()}-${two(now.getMonth() + 1)}-${two(now.getDate())} ${two(now.getHours())}.${two(now.getMinutes())}`;
@@ -93,7 +100,11 @@ window.addEventListener("nook-pictures", async (event) => {
     const ending = picture.mimeType === "image/png" ? "png" : picture.mimeType === "image/webp" ? "webp" : picture.mimeType === "image/gif" ? "gif" : "jpg";
     // The picture travels as base64 text; the file needs its bytes.
     const bytes = Array.from(atob(picture.data), (c) => c.charCodeAt(0));
-    await invoke("save_picture", { root: tab.cwd, folder: t("Pictures"), name: `${stamp}.${ending}`, bytes }).catch(() => {});
+    // A replayed chat sends its pictures on every load: `once` skips the ones already there.
+    await invoke("save_picture", { root: tab.cwd, folder: t("Pictures"), name: `${stamp}.${ending}`, bytes, once: !!replayed }).catch(() => {});
   }
-  if (tab === active) refreshFiles();
-});
+  if (tab !== active) return;
+  // Pictures of a replayed chat come one by one: one look at the folder for all of them.
+  clearTimeout(looking);
+  looking = window.setTimeout(refreshFiles, replayed ? 400 : 0);
+}

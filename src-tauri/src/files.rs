@@ -191,13 +191,26 @@ pub fn import_files(root: String, folder: String, sources: Vec<String>) -> Resul
 /// Saves a picture sent in a chat into a folder of the project (made if missing) under a
 /// free name, and returns its path inside the project.
 #[tauri::command(async)]
-pub fn save_picture(root: String, folder: String, name: String, bytes: Vec<u8>) -> Result<String, String> {
+pub fn save_picture(root: String, folder: String, name: String, bytes: Vec<u8>, once: Option<bool>) -> Result<String, String> {
     let base = inside(&root, "")?;
-    let into = inside_new(&root, &folder)?;
+    // `inside_new` is for a place that does not exist yet and refuses one that does, so it
+    // is asked only the first time; later the folder is an ordinary place inside the project.
+    let into = if base.join(&folder).is_dir() { inside(&root, &folder)? } else { inside_new(&root, &folder)? };
     std::fs::create_dir_all(&into).map_err(|e| e.to_string())?;
     // Only a plain file name: no folders, nothing Windows forbids.
     if name.is_empty() || name.chars().any(|c| c.is_control() || "\\/:*?\"<>|".contains(c)) {
         return Err("This name cannot be used for a file.".into());
+    }
+    // `once`: the same picture may arrive again (a chat loaded a second time). If a file with
+    // exactly these bytes is already in the folder, nothing is written. `flatten` skips the
+    // entries that could not be read; the size is compared first because it is cheap.
+    if once == Some(true) {
+        for entry in std::fs::read_dir(&into).map_err(|e| e.to_string())?.flatten() {
+            let same_size = entry.metadata().map(|m| m.len() == bytes.len() as u64).unwrap_or(false);
+            if same_size && std::fs::read(entry.path()).map(|there| there == bytes).unwrap_or(false) {
+                return Ok(String::new());
+            }
+        }
     }
     let target = free_name(&into, &name);
     std::fs::write(&target, bytes).map_err(|e| e.to_string())?;
