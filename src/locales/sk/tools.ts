@@ -392,6 +392,8 @@ export const tools: Record<string, string> = {
   "Turn right": "Otočiť doprava",
   "Turn left": "Otočiť doľava",
   "Take it off the page to move it": "Odlepiť zo strany (dá sa posúvať)",
+  "Drag it where it should be. A double click on something in it (a text, a line) takes that out.": "Potiahni to, kam má ísť. Dvojklik na vec v ňom (text, čiaru) ju vyberie von.",
+  "Double click takes this out of the picture": "Dvojklik to vyberie z obrázka von",
   "Step back (Ctrl+Z)": "Krok späť (Ctrl+Z)",
   "Step forward (Ctrl+Y)": "Krok dopredu (Ctrl+Y)",
   "Nothing smaller to take out of this picture here.": "Tu v tomto obrázku nie je nič menšie, čo by sa dalo vybrať.",

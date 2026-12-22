@@ -94,6 +94,7 @@ export async function openPdfEditor(root: string, path: string) {
   let current = 0; // the page that new pictures and pages go to
   const canvases = new Map<number, HTMLCanvasElement>(); // the drawn pages of the file, by their number in it
   const lines = new Map<number, Piece[]>(); // the lines of text the file has on each of its pages
+  const nodes = new WeakMap<Item, HTMLElement>(); // where each item is drawn just now
   const shapes = new Map<number, ImageData>(); // each drawn page without its text: where shapes are looked for
   const papers = new Map<number, [number, number, number]>(); // the paper colour of each drawn page
   type Area = { x: number; y: number; w: number; h: number; paper: [number, number, number] };
@@ -359,6 +360,7 @@ export async function openPdfEditor(root: string, path: string) {
     const layer = sheet.querySelector<HTMLElement>(".pdf-layer")!;
     let frame = layer.querySelector<HTMLElement>(".pdf-hover");
     const target = event.target as HTMLElement;
+    if (target.closest(".pdf-image")) return; // a picture shows its own frame, of what is inside it
     let found = placing || event.buttons || target.closest(".pdf-item, .pdf-ghost") ? null : thingAt(page, ...pointOn(sheet, event));
     if (found && held && held.page === page && held.x === found.x && held.y === found.y) found = null; // already framed
     if (!found) return void frame?.remove();
@@ -385,11 +387,11 @@ export async function openPdfEditor(root: string, path: string) {
     const made = parts(thing);
     if (!made) return null;
     commitText();
-    thing.page.items.push(...made);
+    putLifted(thing.page, made[0], made[1]);
     picked = { page: thing.page, item: made[1] };
     editing = write && made[1].kind === "text";
     held = null;
-    say(editing ? "" : t("Drag it where it should be; Delete removes it from the page."));
+    say(editing ? "" : made[1].kind === "image" && made[1].w > 60 ? t("Drag it where it should be. A double click on something in it (a text, a line) takes that out.") : t("Drag it where it should be; Delete removes it from the page."));
     changed();
     render();
     if (!editing) box.focus({ preventScroll: true });
@@ -428,7 +430,7 @@ export async function openPdfEditor(root: string, path: string) {
     else (showHeld(), renderBar());
     box.focus({ preventScroll: true });
     let item: Item | null = null;
-    let from: [number, number] = [0, 0];
+    let move: ((dx: number, dy: number) => void) | null = null;
     let failed = false;
     drag(event, (dx, dy, done) => {
       if (failed) return;
@@ -436,80 +438,148 @@ export async function openPdfEditor(root: string, path: string) {
         if (Math.hypot(dx, dy) * zoom < 4) return; // a click with a shaky hand is not a drag
         item = lift(thing, false);
         if (!item) return void (failed = true);
-        from = [item.x, item.y];
+        move = mover(thing.page, item);
       }
-      item.x = Math.round(from[0] + dx);
-      item.y = Math.round(from[1] + dy);
-      const live = scroll.querySelector<HTMLElement>(".pdf-item[data-picked]");
-      if (live) Object.assign(live.style, { left: `${item.x}px`, top: `${item.y}px` });
+      move?.(dx, dy);
       if (done) changed();
     });
   }
 
-  /**
-   * A double click inside a picture that was taken off the page: the smaller thing under the
-   * mouse (a line, a check box, a row of words) is taken out of it as a picture of its own, and
-   * the place it had in the bigger picture is painted with the colour around it.
-   */
-  function takeOut(page: Page, item: Item & { kind: "image" }, node: HTMLElement, event: MouseEvent) {
+  /** The dots of a picture item, kept while its picture stays the same (looked into with every move of the mouse). */
+  const opened = new WeakMap<Item, { data: string; canvas: HTMLCanvasElement; pen: CanvasRenderingContext2D; picture: ImageData }>();
+  function dotsOf(item: Item & { kind: "image" }, node: HTMLElement) {
+    const kept = opened.get(item);
+    if (kept?.data === item.data) return kept;
     const shown = node.querySelector("img");
-    if (!shown?.naturalWidth) return;
+    if (!shown?.naturalWidth) return null;
     const canvas = el("canvas");
     canvas.width = shown.naturalWidth;
     canvas.height = shown.naturalHeight;
-    const pen = canvas.getContext("2d")!;
+    const pen = canvas.getContext("2d", { willReadFrequently: true })!;
     pen.drawImage(shown, 0, 0);
-    const picture = pen.getImageData(0, 0, canvas.width, canvas.height);
+    const made = { data: item.data, canvas, pen, picture: pen.getImageData(0, 0, canvas.width, canvas.height) };
+    opened.set(item, made);
+    return made;
+  }
+
+  /**
+   * The smaller thing inside a picture item under the mouse: a line of the page's text (a
+   * picture cut out of the page still knows where from) or a drawn thing. `x`…`h` is its
+   * frame on the page in points, `dots` the same in the picture's own dots.
+   */
+  function innerAt(page: Page, item: Item & { kind: "image" }, node: HTMLElement, clientX: number, clientY: number) {
+    if (item.w <= 30 || item.h <= 30) return null;
+    const got = dotsOf(item, node);
+    if (!got) return null;
+    const { canvas, picture } = got;
     const frame = node.getBoundingClientRect();
     const [sx, sy] = [canvas.width / item.w, canvas.height / item.h]; // dots of the picture per point of the page
-    const found = inkLine(picture.data, canvas.width, canvas.height, ((event.clientX - frame.left) / zoom) * sx, ((event.clientY - frame.top) / zoom) * sy, Math.round(6 * sx));
-    if (!found || found.w * found.h > canvas.width * canvas.height * 0.8) return say(t("Nothing smaller to take out of this picture here."));
+    const [px, py] = [(clientX - frame.left) / zoom, (clientY - frame.top) / zoom];
+    const found = inkLine(picture.data, canvas.width, canvas.height, px * sx, py * sy, Math.round(6 * sx));
+    if (!found || found.w * found.h > canvas.width * canvas.height * 0.8) return null;
+    const src = item.src;
+    if (src && page.from === src.from) {
+      const grown = item.w / src.w;
+      const [ox, oy] = [src.x + px / grown, src.y + py / grown];
+      const line = (lines.get(src.from) ?? []).find((one) => ox >= one.x - 1 && ox <= one.x + one.w + 1 && oy >= one.base - one.size * 0.95 && oy <= one.base + one.size * 0.35);
+      if (line) return { got, sx, sy, line, grown, x: item.x + (line.x - 1 - src.x) * grown, y: item.y + (line.base - line.size * 0.95 - src.y) * grown, w: (line.w + 2) * grown, h: line.size * 1.3 * grown, dots: found, paper: found.paper };
+    }
+    const [x, y] = [Math.max(0, found.x - 2), Math.max(0, found.y - 2)];
+    const dots = { x, y, w: Math.min(canvas.width - x, found.w + 4), h: Math.min(canvas.height - y, found.h + 4) };
+    return { got, sx, sy, line: null, grown: 1, x: item.x + dots.x / sx, y: item.y + dots.y / sy, w: dots.w / sx, h: dots.h / sy, dots, paper: found.paper };
+  }
+
+  /**
+   * A double click inside a picture that was taken off the page: the smaller thing under the
+   * mouse comes out of it – a line of text as real text to be rewritten, anything else as a
+   * picture of its own – and its place in the bigger picture is painted with the colour around it.
+   * What came out lies on the bigger picture, so it still moves along with it.
+   */
+  function takeOut(page: Page, item: Item & { kind: "image" }, node: HTMLElement, event: MouseEvent) {
+    const inner = innerAt(page, item, node, event.clientX, event.clientY);
+    if (!inner) return say(t("Nothing smaller to take out of this picture here."));
+    const { canvas, pen } = inner.got;
+    const tenth = (value: number) => Math.round(value * 10) / 10;
     const keep = () => {
       const whole = canvas.toDataURL("image/png");
       item.data = whole.slice(whole.indexOf(",") + 1);
       item.mime = "image/png";
+      opened.set(item, { ...inner.got, data: item.data, picture: pen.getImageData(0, 0, canvas.width, canvas.height) });
     };
-    // A picture cut out of the page still knows where from: a line of the page's text under the
-    // mouse comes out as real text, to be rewritten, not as a picture of it.
-    const src = item.src;
-    if (src && page.from === src.from) {
-      const grown = item.w / src.w;
-      const [ox, oy] = [src.x + (event.clientX - frame.left) / zoom / grown, src.y + (event.clientY - frame.top) / zoom / grown];
-      const line = (lines.get(src.from) ?? []).find((one) => ox >= one.x - 1 && ox <= one.x + one.w + 1 && oy >= one.base - one.size * 0.95 && oy <= one.base + one.size * 0.35);
-      if (line) {
-        const tone = colours(page, line.x - 1, line.base - line.size * 0.95, line.w + 2, line.size * 1.3);
-        const [cover, words] = liftText(line, page, tone.paper, tone.ink);
-        pen.fillStyle = tone.paper;
-        pen.fillRect((cover.x - src.x) * grown * sx, (cover.y - src.y) * grown * sy, cover.w * grown * sx, cover.h * grown * sy);
-        keep();
-        const tenth = (value: number) => Math.round(value * 10) / 10;
-        Object.assign(words, { x: tenth(item.x + (words.x - src.x) * grown), y: tenth(item.y + (words.y - src.y) * grown), w: Math.round(words.w * grown), size: tenth(words.size * grown) });
-        commitText();
-        page.items.push(words);
-        picked = { page, item: words };
-        editing = true;
-        say("");
-        changed();
-        return render();
-      }
+    commitText();
+    let out: Item;
+    if (inner.line && item.src) {
+      const [line, src, grown] = [inner.line, item.src, inner.grown];
+      const tone = colours(page, line.x - 1, line.base - line.size * 0.95, line.w + 2, line.size * 1.3);
+      const [cover, words] = liftText(line, page, tone.paper, tone.ink);
+      pen.fillStyle = tone.paper;
+      pen.fillRect((cover.x - src.x) * grown * inner.sx, (cover.y - src.y) * grown * inner.sy, cover.w * grown * inner.sx, cover.h * grown * inner.sy);
+      Object.assign(words, { x: tenth(item.x + (words.x - src.x) * grown), y: tenth(item.y + (words.y - src.y) * grown), w: Math.round(words.w * grown), size: tenth(words.size * grown) });
+      out = words;
+    } else {
+      const { x, y, w, h } = inner.dots;
+      const piece = el("canvas");
+      piece.width = w;
+      piece.height = h;
+      piece.getContext("2d")!.drawImage(canvas, x, y, w, h, 0, 0, w, h);
+      pen.fillStyle = hexOf(inner.paper);
+      pen.fillRect(x, y, w, h);
+      const part = piece.toDataURL("image/png");
+      out = { kind: "image", x: tenth(inner.x), y: tenth(inner.y), w: tenth(inner.w), h: tenth(inner.h), data: part.slice(part.indexOf(",") + 1), mime: "image/png" };
     }
-    const [x, y] = [Math.max(0, found.x - 2), Math.max(0, found.y - 2)];
-    const [w, h] = [Math.min(canvas.width - x, found.w + 4), Math.min(canvas.height - y, found.h + 4)];
-    const piece = el("canvas");
-    piece.width = w;
-    piece.height = h;
-    piece.getContext("2d")!.drawImage(canvas, x, y, w, h, 0, 0, w, h);
-    pen.fillStyle = hexOf(found.paper);
-    pen.fillRect(x, y, w, h);
     keep();
-    const part = piece.toDataURL("image/png");
-    const small: Item = { kind: "image", x: Math.round((item.x + x / sx) * 10) / 10, y: Math.round((item.y + y / sy) * 10) / 10, w: Math.round((w / sx) * 10) / 10, h: Math.round((h / sy) * 10) / 10, data: part.slice(part.indexOf(",") + 1), mime: "image/png" };
-    page.items.push(small);
-    picked = { page, item: small };
-    say(t("Taken out of the bigger picture: it moves on its own now."));
+    page.items.push(out);
+    picked = { page, item: out };
+    editing = out.kind === "text";
+    say(editing ? "" : t("Taken out of the bigger picture: it moves on its own now."));
     changed();
     render();
-    box.focus({ preventScroll: true });
+    if (!editing) box.focus({ preventScroll: true });
+  }
+
+  // --- What lies on what ---
+
+  /** A point of an item that says where it lies (near its top left: a text can be much wider than its words). */
+  const anchor = (item: Item): [number, number] => (item.kind === "text" ? [item.x + 4, item.y + item.size * 0.6] : [item.x + item.w / 2, item.y + item.h / 2]);
+  const fixedBox = (item: Item) => item.kind === "box" && !!item.fixed;
+  /** Our things lying on a picture or a box (above it, inside its frame): they move when it moves. */
+  function riders(page: Page, item: Item): Item[] {
+    if (item.kind === "text" || fixedBox(item)) return [];
+    const from = page.items.indexOf(item);
+    return page.items.filter((one, i) => {
+      if (i <= from || fixedBox(one)) return false;
+      const [x, y] = anchor(one);
+      return x >= item.x && x <= item.x + item.w && y >= item.y && y <= item.y + item.h;
+    });
+  }
+  /** Moves an item and what lies on it, from where they are now: returns the function to call with the distance. */
+  function mover(page: Page, item: Item) {
+    const all = [item, ...riders(page, item)].map((one) => ({ one, x: one.x, y: one.y }));
+    return (dx: number, dy: number) => {
+      for (const { one, x, y } of all) {
+        one.x = Math.round(x + dx);
+        one.y = Math.round(y + dy);
+        const node = nodes.get(one);
+        if (node?.isConnected) Object.assign(node.style, { left: `${one.x}px`, top: `${one.y}px` });
+      }
+    };
+  }
+  /**
+   * Puts a cover and what was lifted from under it on the page: the cover to the very bottom
+   * (it is paper now, it must not hide what was added there), the lifted picture under our
+   * things that lie on it (a text written over a band stays visible and moves with the band).
+   */
+  function putLifted(page: Page, cover: Item, piece: Item | null) {
+    const bottom = page.items.reduce((at, one, i) => (fixedBox(one) ? i + 1 : at), 0);
+    page.items.splice(bottom, 0, cover);
+    if (!piece) return;
+    const on = piece.kind === "text" ? -1 : page.items.findIndex((one, i) => {
+      if (i <= bottom || fixedBox(one)) return false;
+      const [x, y] = anchor(one);
+      return x >= piece.x && x <= piece.x + piece.w && y >= piece.y && y <= piece.y + piece.h;
+    });
+    if (on < 0) page.items.push(piece);
+    else page.items.splice(on, 0, piece);
   }
 
   /** Turns a picture a quarter of a turn (around its middle). */
@@ -612,7 +682,7 @@ export async function openPdfEditor(root: string, path: string) {
     if (!held) return;
     const made = parts(held);
     if (!made) return;
-    held.page.items.push(made[0]);
+    putLifted(held.page, made[0], null);
     held = null;
     say(t("Removed from the page."));
     changed();
@@ -824,6 +894,7 @@ export async function openPdfEditor(root: string, path: string) {
 
   function itemNode(page: Page, item: Item): HTMLElement {
     const node = el("div", `pdf-item pdf-${item.kind}`);
+    nodes.set(item, node);
     if (item.kind === "box" && item.fixed) {
       // The cover of something lifted: part of the paper now. Moving it would show the original again.
       node.classList.add("pdf-fixed");
@@ -863,6 +934,21 @@ export async function openPdfEditor(root: string, path: string) {
       });
     }
     node.addEventListener("contextmenu", (event) => itemMenu(event, page, item));
+    if (item.kind === "image") {
+      // Over a picture taken off the page: the frame of what a double click would take out of it.
+      const inside = (event: PointerEvent) => {
+        const layer = node.parentElement;
+        if (!layer) return;
+        let frame = layer.querySelector<HTMLElement>(".pdf-hover");
+        const found = placing || event.buttons ? null : innerAt(page, item, node, event.clientX, event.clientY);
+        if (!found) return void frame?.remove();
+        if (!frame) layer.append((frame = el("i", "pdf-hover")));
+        Object.assign(frame.style, { left: `${found.x}px`, top: `${found.y}px`, width: `${found.w}px`, height: `${found.h}px` });
+        node.title = t("Double click takes this out of the picture");
+      };
+      node.addEventListener("pointermove", inside);
+      node.addEventListener("pointerleave", () => node.parentElement?.querySelector(".pdf-hover")?.remove());
+    }
     node.addEventListener("dblclick", (event) => {
       if (item.kind === "image" && item.w > 30 && item.h > 30) return takeOut(page, item, node, event);
       if (item.kind !== "text" || (mine && editing)) return;
@@ -884,12 +970,9 @@ export async function openPdfEditor(root: string, path: string) {
         render();
         box.focus({ preventScroll: true });
       }
-      const [x, y] = [item.x, item.y];
+      const move = mover(page, item);
       drag(event, (dx, dy, done) => {
-        item.x = Math.round(x + dx);
-        item.y = Math.round(y + dy);
-        const live = scroll.querySelector<HTMLElement>(".pdf-item[data-picked]");
-        if (live) Object.assign(live.style, { left: `${item.x}px`, top: `${item.y}px` });
+        if (dx || dy) move(dx, dy);
         if (done && (dx || dy)) changed();
       });
     });
@@ -1074,8 +1157,7 @@ export async function openPdfEditor(root: string, path: string) {
     } else if (step[event.key]) {
       event.preventDefault();
       const by = event.shiftKey ? 10 : 1;
-      picked.item.x += step[event.key][0] * by;
-      picked.item.y += step[event.key][1] * by;
+      mover(picked.page, picked.item)(step[event.key][0] * by, step[event.key][1] * by);
       changed();
       render();
     } else if (event.key === "Enter" && picked.item.kind === "text") {
