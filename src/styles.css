@@ -609,6 +609,9 @@ button.primary {
   display: grid;
   place-items: center;
   padding: 20px;
+  /* One cell exactly as large as the room inside: without it the cell grows with what is in it,
+     and a tall pop-up (the PDF editor) would stick out under the window's edge. */
+  grid-template: minmax(0, 1fr) / minmax(0, 1fr);
   background: color-mix(in srgb, var(--bg) 55%, transparent);
   backdrop-filter: blur(1px);
   border-radius: inherit;
@@ -2735,3 +2738,4 @@ button.nuget-fold { display: block; width: 100%; text-align: left; background: n
 .pdf-ghost:hover { outline: 1px dashed rgba(59, 130, 246, 0.8); background: rgba(59, 130, 246, 0.08); }
 .pdf-scroll[data-placing] .pdf-ghost { pointer-events: none; }
 .popup.document .popup-body { overflow: clip; }
+.pdf-hover { position: absolute; box-sizing: border-box; outline: 1px dashed rgba(59, 130, 246, 0.9); background: rgba(59, 130, 246, 0.08); pointer-events: none; }

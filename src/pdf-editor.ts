@@ -89,9 +89,11 @@ export async function openPdfEditor(root: string, path: string) {
   let current = 0; // the page that new pictures and pages go to
   const canvases = new Map<number, HTMLCanvasElement>(); // the drawn pages of the file, by their number in it
   const lines = new Map<number, Piece[]>(); // the lines of text the file has on each of its pages
+  const shapes = new Map<number, ImageData>(); // each drawn page without its text: where shapes are looked for
 
   // --- The bar ---
   const bar = el("div", "pdf-bar");
+  const pointer = button(t("Select"), t("The ordinary mouse: pick, move and edit things (Esc)"));
   const addText = button(t("Text"), t("Click on the page where the text should be"));
   const addPicture = button(t("Picture"), t("Put a picture on the page (also Ctrl+V)"));
   const addBox = button(t("Cover"), t("Draw a box over something on the page, to hide it or write over it"));
@@ -114,7 +116,7 @@ export async function openPdfEditor(root: string, path: string) {
   const save = button(t("Save"), "Ctrl+S", "primary pdf-save");
   const style = el("span", "pdf-style");
   style.append(fontPick, sizeBox, bold, color, remove);
-  bar.append(addText, addPicture, addTick, addBox, addCut, addPage, style, hint, save);
+  bar.append(pointer, addText, addPicture, addTick, addBox, addCut, addPage, style, hint, save);
   const scroll = el("div", "pdf-scroll");
   body.append(bar, scroll);
   const filePick = el("input");
@@ -139,6 +141,7 @@ export async function openPdfEditor(root: string, path: string) {
     }
     if (item && item.kind !== "image") color.value = item.color;
     addText.setAttribute("aria-pressed", String(placing === "text"));
+    pointer.setAttribute("aria-pressed", String(!placing));
     addBox.setAttribute("aria-pressed", String(placing === "box"));
     addCut.setAttribute("aria-pressed", String(placing === "cut"));
     addTick.setAttribute("aria-pressed", String(placing === "tick"));
@@ -189,6 +192,18 @@ export async function openPdfEditor(root: string, path: string) {
         if (!line.bold && line.text.length > 2) line.bold = Math.abs(wide(700) - line.w) < Math.abs(wide(400) - line.w);
       }
       lines.set(page.from!, joined);
+      // For finding shapes the letters are painted over with the colour beside them: a double
+      // click next to a word should take the line under it, not one letter.
+      const picture = canvas.getContext("2d")!.getImageData(0, 0, canvas.width, canvas.height);
+      const dots = canvas.width / page.w;
+      for (const line of joined) {
+        const [x0, y0] = [Math.max(0, Math.floor((line.x - 1) * dots)), Math.max(0, Math.floor((line.base - line.size * 0.95) * dots))];
+        const [x1, y1] = [Math.min(canvas.width, Math.ceil((line.x + line.w + 1) * dots)), Math.min(canvas.height, Math.ceil((line.base + line.size * 0.35) * dots))];
+        const beside = (Math.min(canvas.height - 1, Math.round((y0 + y1) / 2)) * canvas.width + Math.max(0, x0 - 3)) * 4;
+        const paper = picture.data.slice(beside, beside + 4);
+        for (let y = y0; y < y1; y++) for (let x = x0; x < x1; x++) picture.data.set(paper, (y * canvas.width + x) * 4);
+      }
+      shapes.set(page.from!, picture);
       const layer = canvas.parentElement?.querySelector<HTMLElement>(".pdf-layer");
       if (layer) ghosts(page, layer);
     }).catch(() => {});
@@ -259,20 +274,42 @@ export async function openPdfEditor(root: string, path: string) {
     return { kind: "image", x: cover.x, y: cover.y, w: cover.w, h: cover.h, data: url.slice(url.indexOf(",") + 1), mime: "image/png" };
   }
 
+  /** The drawn thing of the file at a point of a page (in points, with one point of room around it), or null. */
+  function thingAt(page: Page, x: number, y: number): { x: number; y: number; w: number; h: number; paper: string } | null {
+    const picture = page.from === null || page.locked ? null : shapes.get(page.from);
+    if (!picture) return null;
+    const scale = picture.width / page.w;
+    // Something already lifted is not found a second time: its place is covered now.
+    const covered = page.items.some((item) => item.kind === "box" && x >= item.x && x <= item.x + item.w && y >= item.y && y <= item.y + item.h);
+    const found = covered ? null : inkBox(picture.data, picture.width, picture.height, x * scale, y * scale, Math.round(8 * scale));
+    if (!found) return null;
+    // One point of room around it, so the soft edge of the drawing is taken along too.
+    return { x: Math.floor(found.x / scale - 1), y: Math.floor(found.y / scale - 1), w: Math.ceil(found.w / scale + 2), h: Math.ceil(found.h / scale + 2), paper: hexOf(found.paper) };
+  }
+
+  /** Shows, while the mouse moves over a page, the frame of the thing a double click would pick up. */
+  function hover(event: PointerEvent, page: Page, sheet: HTMLElement) {
+    const layer = sheet.querySelector<HTMLElement>(".pdf-layer")!;
+    let frame = layer.querySelector<HTMLElement>(".pdf-hover");
+    const target = event.target as HTMLElement;
+    const found = placing || event.buttons || target.closest(".pdf-item, .pdf-ghost") ? null : thingAt(page, ...pointOn(sheet, event));
+    if (!found) return void frame?.remove();
+    if (!frame) {
+      frame = el("i", "pdf-hover");
+      layer.append(frame);
+    }
+    Object.assign(frame.style, { left: `${found.x}px`, top: `${found.y}px`, width: `${found.w}px`, height: `${found.h}px` });
+  }
+
   /**
    * A double click on something of the page that is not text (a check box, a line, a logo):
    * the thing under the mouse is found in the page's picture and lifted like a cut-out.
    */
   function liftThing(page: Page, x: number, y: number) {
-    const canvas = page.from === null ? null : canvases.get(page.from);
-    if (!canvas?.width || page.locked) return;
-    const scale = canvas.width / page.w;
-    const dots = canvas.getContext("2d")!.getImageData(0, 0, canvas.width, canvas.height);
-    const found = inkBox(dots.data, canvas.width, canvas.height, x * scale, y * scale, Math.round(9 * scale));
+    const found = thingAt(page, x, y);
     if (!found) return say(t("Nothing to pick up here – use \"Cut out\" and draw a frame around it."));
-    // One point of room around it, so the soft edge of the drawing is taken along too.
-    const cover: Item & { kind: "box" } = { kind: "box", x: Math.floor(found.x / scale - 1), y: Math.floor(found.y / scale - 1), w: Math.ceil(found.w / scale + 2), h: Math.ceil(found.h / scale + 2), color: "#ffffff" };
-    const piece = cutOut(page, cover, hexOf(found.paper));
+    const cover: Item & { kind: "box" } = { kind: "box", x: found.x, y: found.y, w: found.w, h: found.h, color: "#ffffff" };
+    const piece = cutOut(page, cover, found.paper);
     if (!piece) return;
     commitText();
     page.items.push(cover, piece);
@@ -355,6 +392,8 @@ export async function openPdfEditor(root: string, path: string) {
       for (const item of page.items) layer.append(itemNode(page, item));
       sheet.append(layer);
       sheet.addEventListener("pointerdown", (event) => onPage(event, page, index, sheet));
+      sheet.addEventListener("pointermove", (event) => hover(event, page, sheet));
+      sheet.addEventListener("pointerleave", () => sheet.querySelector(".pdf-hover")?.remove());
       sheet.addEventListener("dblclick", (event) => {
         if (placing || (event.target as HTMLElement).closest(".pdf-item, .pdf-ghost")) return;
         const frame = sheet.getBoundingClientRect();
@@ -549,7 +588,14 @@ export async function openPdfEditor(root: string, path: string) {
   addText.addEventListener("click", () => place("text", t("Click on the page where the text should be.")));
   addBox.addEventListener("click", () => place("box", t("Draw the box with the mouse over what it should cover.")));
   addCut.addEventListener("click", () => place("cut", t("Draw a frame around what you want to move.")));
-  addTick.addEventListener("click", () => place("tick", t("Click into each box you want ticked; Esc ends it.")));
+  addTick.addEventListener("click", () => place("tick", t("Click into each box you want ticked; \"Select\" or Esc ends it.")));
+  pointer.addEventListener("click", () => {
+    commitText();
+    placing = null;
+    editing = false;
+    say("");
+    render();
+  });
   addPicture.addEventListener("click", () => filePick.click());
   filePick.addEventListener("change", () => {
     const file = filePick.files?.[0];

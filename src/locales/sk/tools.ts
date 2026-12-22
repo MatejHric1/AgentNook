@@ -387,8 +387,10 @@ export const tools: Record<string, string> = {
   "Double click to move or rewrite this text": "Dvojklik: tento text sa dá posunúť alebo prepísať",
   "There is nothing of the file on this page to cut out.": "Na tejto strane nie je nič zo súboru, čo by sa dalo vystrihnúť.",
   "Put a check mark where you click (into a check box)": "Dať fajku tam, kde klikneš (do zaškrtávacieho políčka)",
-  "Click into each box you want ticked; Esc ends it.": "Klikni do každého políčka, ktoré má byť zaškrtnuté; Esc to ukončí.",
   "Nothing to pick up here – use \"Cut out\" and draw a frame around it.": "Tu sa nedá nič chytiť – použi „Vystrihnúť“ a nakresli okolo toho rámik.",
   "Drag it where it should be; Delete removes it from the page.": "Potiahni to, kam má ísť; Delete to zo strany odstráni.",
   "Double click a text, a box or a line of the page to move it; \"Cut out\" takes a whole area.": "Dvojklik na text, políčko alebo čiaru strany ich dovolí posunúť; „Vystrihnúť“ vezme celú oblasť.",
+  "Select": "Výber",
+  "The ordinary mouse: pick, move and edit things (Esc)": "Obyčajná myš: vybrať, posunúť a upraviť veci (Esc)",
+  "Click into each box you want ticked; \"Select\" or Esc ends it.": "Klikni do každého políčka, ktoré má byť zaškrtnuté; „Výber“ alebo Esc to ukončí.",
 };
