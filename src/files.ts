@@ -557,6 +557,12 @@ async function load(path: string): Promise<OpenFile> {
   return file;
 }
 
+/** Opens a PDF of a project in the PDF editor (its code is loaded on first use). */
+export async function editPdf(folder: string, path: string) {
+  const editor = await import("./pdf-editor");
+  await editor.openPdfEditor(folder, path);
+}
+
 async function openFile(path: string) {
   // A picture is not text: it is shown large over the window instead of in the editor.
   if (isPicturePath(path)) {
@@ -582,7 +588,9 @@ async function openFile(path: string) {
     try {
       const whole = `${root}\\${path.replace(/\//g, "\\")}`;
       const port = await invoke<number>("preview_serve", { root });
-      openDocument(path.split("/").pop()!, `http://127.0.0.1:${port}/${path.split("/").map(encodeURIComponent).join("/")}`, () => void invoke("reveal_file", { path: whole }));
+      const where = root;
+      // `?${Date.now()}`: after an edit the viewer must not show the copy it remembers.
+      openDocument(path.split("/").pop()!, `http://127.0.0.1:${port}/${path.split("/").map(encodeURIComponent).join("/")}?${Date.now()}`, () => void invoke("reveal_file", { path: whole }), () => void editPdf(where, path));
     } catch (error) {
       showNote(t(String(error)));
     }
@@ -1262,14 +1270,22 @@ async function guessNamespace(folder: string): Promise<string> {
   return (root.split(/[\\/]/).filter(Boolean).pop() ?? "App").replace(/\W/g, "_");
 }
 
-function createIn(folder: string, kind: "file" | "dir" | "form", row: HTMLElement | null) {
+function createIn(folder: string, kind: "file" | "dir" | "form" | "pdf", row: HTMLElement | null) {
   const depth = folder ? folder.split("/").length : 0;
   if (folder) expandedIn().add(folder);
   // The field appears right under the folder's row (or at the top, for the project itself).
   const [parent, before] = row ? [row.parentElement!, row.nextElementSibling] : [tree, tree.firstElementChild];
-  askName(before, parent, depth, kind === "form" ? "Form2" : "", (name) =>
+  askName(before, parent, depth, kind === "form" ? "Form2" : kind === "pdf" ? t("Document") : "", (name) =>
     void change(async () => {
       const at = (file: string) => (folder ? `${folder}/${file}` : file);
+      if (kind === "pdf") {
+        // One empty page to start with; the editor opens on it straight away.
+        const file = at(/\.pdf$/i.test(name) ? name : `${name}.pdf`);
+        const where = root;
+        const editor = await import("./pdf-editor");
+        await editor.createPdf(where, file);
+        return void editor.openPdfEditor(where, file);
+      }
       if (kind === "dir") return void (await invoke("create_dir", { root, path: at(name) }));
       if (kind === "file") {
         await invoke("create_file", { root, path: at(name), text: "" });
@@ -1328,6 +1344,7 @@ tree.addEventListener("contextmenu", (event) => {
     [t("New file"), () => createIn(into, "file", anchor)],
     [t("New folder"), () => createIn(into, "dir", anchor)],
     [t("New form (WinForms)"), () => createIn(into, "form", anchor)],
+    [t("New PDF document"), () => createIn(into, "pdf", anchor)],
   ];
   if (active) {
     const tab = active;
@@ -1336,6 +1353,10 @@ tree.addEventListener("contextmenu", (event) => {
   // Anything can be handed to Windows: a PDF opens in its reader, a folder in File Explorer.
   const outside = (reveal: boolean) => void invoke("open_outside", { root, path: path ?? "", reveal }).catch((error) => showNote(t(String(error))));
   if (file && /\.(cs|vb|fs)proj$/i.test(path ?? "")) entries.push([t("NuGet packages…"), () => window.dispatchEvent(new CustomEvent("nook-nuget", { detail: path }))]);
+  if (file && /\.pdf$/i.test(path ?? "")) {
+    const where = root;
+    entries.push([t("Edit the PDF"), () => void editPdf(where, path!)]);
+  }
   if (file) entries.push([t("Open in its program"), () => outside(false)]);
   entries.push([t("Show in File Explorer"), () => outside(!!path)]);
   if (path && row) {

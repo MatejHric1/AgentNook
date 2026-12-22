@@ -5,9 +5,17 @@ import { appEl } from "./dom";
 import { t } from "./i18n";
 
 let backdrop: HTMLElement | null = null;
+// Asked before the pop-up closes; false keeps it open (the PDF editor with unsaved changes).
+let guard: (() => boolean) | null = null;
+
+/** Lets the open pop-up have a say in its closing: `ask` returns false to stay open. */
+export function guardPopup(ask: () => boolean) {
+  guard = ask;
+}
 
 /** Opens a pop-up with a title and returns its (empty) body to fill in. */
 export function openPopup(title: string): HTMLElement {
+  guard = null; // another pop-up takes the place: nothing may hold the old one
   closePopup();
   backdrop = document.createElement("div");
   backdrop.className = "popup-backdrop";
@@ -44,7 +52,7 @@ export function openPopup(title: string): HTMLElement {
 
 /** Shows a picture large (a click on a thumbnail). */
 /** Shows a document (a PDF) in a large pop-up; `reveal` shows its file in File Explorer. */
-export function openDocument(title: string, url: string, reveal: () => void) {
+export function openDocument(title: string, url: string, reveal: () => void, edit?: () => void) {
   const body = openPopup(title);
   const box = body.parentElement!;
   box.classList.add("document");
@@ -54,6 +62,15 @@ export function openDocument(title: string, url: string, reveal: () => void) {
   where.textContent = t("Show in File Explorer");
   where.addEventListener("click", reveal);
   box.querySelector(".popup-head")!.lastElementChild!.before(where);
+  if (edit) {
+    const change = document.createElement("button");
+    change.type = "button";
+    change.className = "icon";
+    change.textContent = t("Edit");
+    change.title = t("Add text, pictures and pages, and save");
+    change.addEventListener("click", edit);
+    where.before(change);
+  }
   const frame = document.createElement("iframe");
   frame.src = url;
   frame.title = title;
@@ -114,6 +131,8 @@ export function openPicture(url: PictureSource, all: PictureSource[] = [url]) {
 /** Closes the pop-up. Returns true if there was one (so Esc knows it has done its job). */
 export function closePopup(): boolean {
   if (!backdrop) return false;
+  if (guard && !guard()) return true; // it stays, and Esc has been dealt with
+  guard = null;
   backdrop.remove();
   backdrop = null;
   return true;

@@ -2694,3 +2694,40 @@ button.nuget-fold { display: block; width: 100%; text-align: left; background: n
 .design-arrange:hover:not(:disabled) { background: var(--raised); }
 .design-arrange:disabled { opacity: 0.35; cursor: default; }
 .design-arrange:nth-child(4), .design-arrange:nth-child(7), .design-arrange:nth-child(10) { margin-left: 5px; }
+
+/* The PDF editor (pdf-editor.ts): a bar, then the pages one under another on a grey desk */
+.popup.pdf-edit { outline: none; }
+.popup.pdf-edit .popup-body { display: flex; flex-direction: column; gap: 0; }
+.pdf-note { margin: 24px; color: var(--muted); }
+.pdf-bar { display: flex; align-items: center; flex-wrap: wrap; gap: 6px; padding: 8px 12px; border-bottom: 1px solid var(--line); font-size: 12px; }
+.pdf-bar .icon[aria-pressed="true"] { border-color: var(--accent); color: var(--accent); }
+.pdf-style { display: flex; align-items: center; gap: 6px; padding-left: 8px; border-left: 1px solid var(--line); }
+.pdf-style[hidden], .pdf-style [hidden] { display: none; }
+.pdf-font, .pdf-size { height: 24px; padding: 0 5px; border: 1px solid var(--line); border-radius: 6px; background: var(--surface); color: var(--text); font: inherit; }
+.pdf-size { width: 52px; }
+.pdf-bold { font-weight: 700; min-width: 26px; }
+.pdf-color { width: 28px; height: 24px; padding: 0; border: 1px solid var(--line); border-radius: 6px; background: none; }
+.pdf-hint { flex: 1; min-width: 0; color: var(--muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.pdf-save { padding: 4px 14px; }
+.pdf-save:disabled { opacity: 0.45; cursor: default; }
+.pdf-scroll { flex: 1; min-height: 0; overflow: auto; padding: 14px 0 40px; background: var(--raised); border-radius: 0 0 12px 12px; }
+.pdf-scroll[data-placing] .pdf-page { cursor: crosshair; }
+.pdf-row { display: flex; flex-direction: column; align-items: center; margin-bottom: 18px; }
+.pdf-page-bar { display: flex; align-items: center; gap: 6px; margin-bottom: 6px; font-size: 12px; color: var(--muted); }
+.pdf-page-bar small { max-width: 420px; }
+.pdf-page-bar .icon { padding: 1px 7px; }
+.pdf-page-bar .icon[data-ask] { color: #e5484d; border-color: #e5484d; }
+/* The sheet is paper: white in the dark theme too, because that is how it will print. */
+.pdf-page { position: relative; flex: none; background: #fff; color: #000; box-shadow: 0 1px 8px rgba(0, 0, 0, 0.28); overflow: hidden; }
+.pdf-page[data-current] { box-shadow: 0 0 0 2px var(--accent), 0 1px 8px rgba(0, 0, 0, 0.28); }
+.pdf-back { position: absolute; inset: 0; width: 100%; height: 100%; }
+.pdf-layer { position: absolute; left: 0; top: 0; transform-origin: 0 0; }
+.pdf-item { position: absolute; box-sizing: border-box; cursor: move; user-select: none; }
+.pdf-item:hover { outline: 1px dashed rgba(59, 130, 246, 0.6); }
+.pdf-item[data-picked] { outline: 1px solid #3b82f6; }
+.pdf-text { line-height: 1.25; white-space: pre-wrap; overflow-wrap: anywhere; min-height: 1.25em; }
+.pdf-text[data-editing] { cursor: text; user-select: text; outline: 1px solid #3b82f6; background: rgba(59, 130, 246, 0.06); }
+.pdf-image img { display: block; width: 100%; height: 100%; }
+.pdf-box { outline: 1px dashed rgba(0, 0, 0, 0.18); }
+.pdf-handle { position: absolute; right: -4px; bottom: -4px; width: 8px; height: 8px; background: #fff; border: 1px solid #3b82f6; box-sizing: border-box; cursor: nwse-resize; }
+.popup.document .popup-head .icon + .icon { margin-left: 0; }

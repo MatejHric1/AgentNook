@@ -2,7 +2,7 @@
 // file name the agent wrote in `code`, or on a link to a file opens it in the Files view.
 
 import { invoke } from "@tauri-apps/api/core";
-import { showFile } from "./files";
+import { editPdf, showFile } from "./files";
 import { fileRef, isPicturePath, relativeTo, resolveFile } from "./format";
 import { openDocument, openPicture } from "./popup";
 import { active } from "./state";
@@ -39,7 +39,7 @@ async function view(root: string, path: string, line?: number) {
   if (/\.pdf$/i.test(path)) {
     // The project's own little server hands the file to the built-in PDF viewer.
     const port = await invoke<number>("preview_serve", { root });
-    return openDocument(path.split("/").pop()!, `http://127.0.0.1:${port}/${path.split("/").map(encodeURIComponent).join("/")}`, () => void invoke("reveal_file", { path: whole }));
+    return openDocument(path.split("/").pop()!, `http://127.0.0.1:${port}/${path.split("/").map(encodeURIComponent).join("/")}`, () => void invoke("reveal_file", { path: whole }), () => void editPdf(root, path));
   }
   if (NOT_TEXT.test(path)) return void invoke("reveal_file", { path: whole });
   await showFile(path, line);

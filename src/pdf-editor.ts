@@ -1,0 +1,539 @@
+// The PDF editor: a large pop-up showing the pages of a PDF, where you can put text, pictures
+// and covering boxes on a page, add, move and delete pages, and save. The rules (what a saved
+// file looks like, how the added things are found again) are in pdf-model.ts; pdf.js only
+// draws the pages of the file as a background. Loaded on first use – the libraries are big.
+
+import { invoke } from "@tauri-apps/api/core";
+import * as pdfjs from "pdfjs-dist";
+import workerUrl from "pdfjs-dist/build/pdf.worker.min.mjs?url";
+import { t } from "./i18n";
+import { A4, type FontFamily, type Item, type Page, type TextItem, fitPicture, openPdf, writePdf } from "./pdf-model";
+import { closePopup, guardPopup, openPopup } from "./popup";
+
+pdfjs.GlobalWorkerOptions.workerSrc = workerUrl;
+
+const FAMILY: Record<FontFamily, string> = { sans: "Arial, sans-serif", serif: '"Times New Roman", serif', mono: '"Courier New", monospace' };
+const FONT_NAMES: [FontFamily, string][] = [["sans", "Arial"], ["serif", "Times New Roman"], ["mono", "Courier New"]];
+
+const whole = (root: string, path: string) => `${root}\\${path.replace(/\//g, "\\")}`;
+const fontFile = async (name: string) => new Uint8Array(await invoke<ArrayBuffer>("read_font", { name }));
+
+/** Writes the bytes into the project. They travel as the raw body; the place goes in headers (escaped, headers are ASCII only). */
+function store(root: string, path: string, bytes: Uint8Array) {
+  return invoke("write_bytes", bytes, { headers: { root: encodeURIComponent(root), path: encodeURIComponent(path) } });
+}
+
+/** Creates a PDF with one empty A4 page at `path` of the project. */
+export async function createPdf(root: string, path: string) {
+  await store(root, path, await writePdf(null, [{ from: null, ...A4, items: [], locked: false }], fontFile));
+}
+
+function el<K extends keyof HTMLElementTagNameMap>(tag: K, className = "", text = ""): HTMLElementTagNameMap[K] {
+  const node = document.createElement(tag);
+  if (className) node.className = className;
+  if (text) node.textContent = text;
+  return node;
+}
+
+function button(label: string, title = "", className = "icon"): HTMLButtonElement {
+  const node = el("button", className, label);
+  node.type = "button";
+  if (title) node.title = title;
+  return node;
+}
+
+/** Reads a picture file into what a PDF can hold: PNG stays PNG (it may be see-through), the rest becomes JPEG; at most 1600 points wide or high. */
+async function readPicture(file: Blob): Promise<{ data: string; mime: "image/png" | "image/jpeg"; w: number; h: number }> {
+  const bitmap = await createImageBitmap(file);
+  const scale = Math.min(1, 1600 / Math.max(bitmap.width, bitmap.height));
+  const canvas = el("canvas");
+  canvas.width = Math.round(bitmap.width * scale);
+  canvas.height = Math.round(bitmap.height * scale);
+  canvas.getContext("2d")!.drawImage(bitmap, 0, 0, canvas.width, canvas.height);
+  const mime = file.type === "image/png" ? "image/png" : "image/jpeg";
+  const url = canvas.toDataURL(mime, 0.9);
+  return { data: url.slice(url.indexOf(",") + 1), mime, w: canvas.width, h: canvas.height };
+}
+
+/** Opens the editor on a PDF of the project (`path` inside `root`, with forward slashes). */
+export async function openPdfEditor(root: string, path: string) {
+  const name = path.split("/").pop()!;
+  const body = openPopup(name);
+  const box = body.parentElement!;
+  box.classList.add("document", "pdf-edit");
+  const note = el("p", "pdf-note", t("Opening…"));
+  body.append(note);
+
+  let base: Uint8Array | null = null;
+  let pages: Page[] = [];
+  let source: pdfjs.PDFDocumentProxy | null = null;
+  try {
+    const opened = await openPdf(new Uint8Array(await invoke<ArrayBuffer>("read_picture", { path: whole(root, path) })));
+    base = opened.base;
+    pages = opened.pages;
+    // pdf.js hands the bytes over to its worker, so it gets a copy of its own.
+    if (base) source = await pdfjs.getDocument({ data: base.slice() }).promise;
+  } catch (error) {
+    note.textContent = /encrypt/i.test(String(error)) ? t("This PDF is protected by a password and cannot be edited.") : t("This PDF could not be read.");
+    return;
+  }
+  if (!box.isConnected) return; // closed while it was loading
+  body.replaceChildren();
+
+  // --- State ---
+  let dirty = false;
+  let zoom = 1; // screen points per PDF point
+  let picked: { page: Page; item: Item } | null = null;
+  let editing = false; // the picked text is being typed into
+  let placing: "text" | "box" | null = null;
+  let current = 0; // the page that new pictures and pages go to
+  const canvases = new Map<number, HTMLCanvasElement>(); // the drawn pages of the file, by their number in it
+
+  // --- The bar ---
+  const bar = el("div", "pdf-bar");
+  const addText = button(t("Text"), t("Click on the page where the text should be"));
+  const addPicture = button(t("Picture"), t("Put a picture on the page (also Ctrl+V)"));
+  const addBox = button(t("Cover"), t("Draw a box over something on the page, to hide it or write over it"));
+  const addPage = button(t("New page"), t("Add an empty page after this one"));
+  const fontPick = el("select", "pdf-font");
+  for (const [value, label] of FONT_NAMES) fontPick.append(new Option(label, value));
+  const sizeBox = el("input", "pdf-size");
+  sizeBox.type = "number";
+  sizeBox.min = "4";
+  sizeBox.max = "200";
+  sizeBox.title = t("Size of the letters");
+  const bold = button("B", t("Bold"), "icon pdf-bold");
+  const color = el("input", "pdf-color");
+  color.type = "color";
+  color.title = t("Colour");
+  const remove = button(t("Delete"), t("Delete the selected thing (Delete)"));
+  const hint = el("span", "pdf-hint");
+  const save = button(t("Save"), "Ctrl+S", "primary pdf-save");
+  const style = el("span", "pdf-style");
+  style.append(fontPick, sizeBox, bold, color, remove);
+  bar.append(addText, addPicture, addBox, addPage, style, hint, save);
+  const scroll = el("div", "pdf-scroll");
+  body.append(bar, scroll);
+  const filePick = el("input");
+  filePick.type = "file";
+  filePick.accept = "image/png,image/jpeg,image/webp,image/gif,image/bmp";
+
+  const say = (text: string) => (hint.textContent = text);
+  const changed = () => {
+    dirty = true;
+    save.disabled = false;
+  };
+
+  function renderBar() {
+    const item = picked?.item;
+    style.hidden = !item;
+    for (const node of [fontPick, sizeBox, bold]) node.hidden = item?.kind !== "text";
+    color.hidden = !item || item.kind === "image";
+    if (item?.kind === "text") {
+      fontPick.value = item.font;
+      sizeBox.value = String(item.size);
+      bold.setAttribute("aria-pressed", String(item.bold));
+    }
+    if (item && item.kind !== "image") color.value = item.color;
+    addText.setAttribute("aria-pressed", String(placing === "text"));
+    addBox.setAttribute("aria-pressed", String(placing === "box"));
+    scroll.toggleAttribute("data-placing", !!placing);
+    save.disabled = !dirty;
+  }
+
+  // --- Drawing the pages ---
+
+  /** The page of the file as a picture behind our layer (drawn once, then kept). */
+  function background(page: Page): HTMLCanvasElement | null {
+    if (page.from === null || !source) return null;
+    const kept = canvases.get(page.from);
+    if (kept) return kept;
+    const canvas = el("canvas", "pdf-back");
+    canvases.set(page.from, canvas);
+    void source.getPage(page.from + 1).then(async (shown) => {
+      const viewport = shown.getViewport({ scale: zoom * Math.max(1, window.devicePixelRatio) * 1.5 });
+      canvas.width = viewport.width;
+      canvas.height = viewport.height;
+      await shown.render({ canvas, canvasContext: canvas.getContext("2d")!, viewport }).promise;
+    }).catch(() => {});
+    return canvas;
+  }
+
+  function render() {
+    const keptScroll = scroll.scrollTop;
+    // As wide as the window allows, but letters should not get huge on a wide screen.
+    const widest = Math.max(...pages.map((page) => page.w), 1);
+    zoom = Math.min(1.35, Math.max(0.3, (scroll.clientWidth - 60) / widest));
+    scroll.replaceChildren();
+    pages.forEach((page, index) => {
+      const row = el("div", "pdf-row");
+      const head = el("div", "pdf-page-bar");
+      const label = el("span", "", t("Page {0} of {1}", String(index + 1), String(pages.length)));
+      const up = button("↑", t("Move the page up"));
+      const down = button("↓", t("Move the page down"));
+      const gone = button("✕", t("Delete the page"));
+      up.disabled = index === 0;
+      down.disabled = index === pages.length - 1;
+      gone.disabled = pages.length === 1;
+      const swap = (to: number) => {
+        [pages[index], pages[to]] = [pages[to], pages[index]];
+        current = to;
+        changed();
+        render();
+      };
+      up.addEventListener("click", () => swap(index - 1));
+      down.addEventListener("click", () => swap(index + 1));
+      gone.addEventListener("click", () => {
+        // A page with something on it is deleted on the second click.
+        if ((page.from !== null || page.items.length) && !gone.dataset.ask) {
+          gone.dataset.ask = "1";
+          gone.textContent = t("Really delete?");
+          return;
+        }
+        pages.splice(index, 1);
+        if (picked?.page === page) picked = null;
+        current = Math.min(current, pages.length - 1);
+        changed();
+        render();
+      });
+      head.append(label, up, down, gone);
+      if (page.locked) head.append(el("small", "", t("This page is turned in the file: it can be moved or deleted, nothing can be put on it.")));
+
+      const sheet = el("div", "pdf-page");
+      sheet.style.width = `${page.w * zoom}px`;
+      sheet.style.height = `${page.h * zoom}px`;
+      sheet.toggleAttribute("data-current", index === current);
+      const back = background(page);
+      if (back) sheet.append(back);
+      const layer = el("div", "pdf-layer");
+      Object.assign(layer.style, { width: `${page.w}px`, height: `${page.h}px`, transform: `scale(${zoom})` });
+      for (const item of page.items) layer.append(itemNode(page, item));
+      sheet.append(layer);
+      sheet.addEventListener("pointerdown", (event) => onPage(event, page, index, sheet));
+      row.append(head, sheet);
+      scroll.append(row);
+    });
+    scroll.scrollTop = keptScroll;
+    renderBar();
+  }
+
+  /** Where on the page (in its points) the mouse is. */
+  function pointOn(sheet: HTMLElement, event: PointerEvent): [number, number] {
+    const frame = sheet.getBoundingClientRect();
+    return [(event.clientX - frame.left) / zoom, (event.clientY - frame.top) / zoom];
+  }
+
+  /** Follows the mouse from a press to the release; `move` gets how far it went, in page points. */
+  function drag(event: PointerEvent, move: (dx: number, dy: number, done: boolean) => void) {
+    const [startX, startY] = [event.clientX, event.clientY];
+    const delta = (e: PointerEvent): [number, number] => [(e.clientX - startX) / zoom, (e.clientY - startY) / zoom];
+    const onMove = (e: PointerEvent) => move(...delta(e), false);
+    const onUp = (e: PointerEvent) => {
+      window.removeEventListener("pointermove", onMove);
+      window.removeEventListener("pointerup", onUp);
+      move(...delta(e), true);
+    };
+    window.addEventListener("pointermove", onMove);
+    window.addEventListener("pointerup", onUp);
+  }
+
+  /** A press on the page itself (not on an item): places what the bar asked for, or drops the selection. */
+  function onPage(event: PointerEvent, page: Page, index: number, sheet: HTMLElement) {
+    if (event.button !== 0) return;
+    const wasCurrent = current === index;
+    current = index;
+    if (placing && page.locked) return say(t("Nothing can be put on this page."));
+    const [x, y] = pointOn(sheet, event);
+    if (placing === "text") {
+      const item: TextItem = { kind: "text", x: Math.round(x), y: Math.round(y - 8), w: Math.round(Math.max(80, Math.min(320, page.w - x - 24))), text: "", size: 12, bold: false, font: "sans", color: "#000000" };
+      page.items.push(item);
+      placing = null;
+      picked = { page, item };
+      editing = true;
+      say("");
+      changed();
+      return render();
+    }
+    if (placing === "box") {
+      event.preventDefault();
+      const item: Item = { kind: "box", x, y, w: 0, h: 0, color: "#ffffff" };
+      page.items.push(item);
+      const node = itemNode(page, item);
+      sheet.querySelector(".pdf-layer")!.append(node);
+      return drag(event, (dx, dy, done) => {
+        Object.assign(item, { x: Math.round(Math.min(x, x + dx)), y: Math.round(Math.min(y, y + dy)), w: Math.round(Math.abs(dx)), h: Math.round(Math.abs(dy)) });
+        Object.assign(node.style, { left: `${item.x}px`, top: `${item.y}px`, width: `${item.w}px`, height: `${item.h}px` });
+        if (!done) return;
+        // A plain click: a box of a usual size instead of nothing.
+        if (item.w < 4 || item.h < 4) Object.assign(item, { x: Math.round(x), y: Math.round(y), w: 140, h: 22 });
+        placing = null;
+        picked = { page, item };
+        say("");
+        changed();
+        render();
+      });
+    }
+    if (picked || !wasCurrent) {
+      commitText();
+      picked = null;
+      editing = false;
+      render();
+    }
+  }
+
+  /** The text being typed goes into its item; an item left empty is removed. */
+  function commitText() {
+    if (!picked || picked.item.kind !== "text" || !editing) return;
+    const node = scroll.querySelector<HTMLElement>(".pdf-item[data-picked]");
+    if (node) picked.item.text = node.innerText.replace(/\n$/, "");
+    if (!picked.item.text.trim()) picked.page.items.splice(picked.page.items.indexOf(picked.item), 1);
+  }
+
+  function itemNode(page: Page, item: Item): HTMLElement {
+    const node = el("div", `pdf-item pdf-${item.kind}`);
+    Object.assign(node.style, { left: `${item.x}px`, top: `${item.y}px`, width: `${item.w}px` });
+    if (item.kind !== "text") node.style.height = `${item.h}px`;
+    if (item.kind === "text") {
+      Object.assign(node.style, { fontSize: `${item.size}px`, fontFamily: FAMILY[item.font], fontWeight: item.bold ? "700" : "400", color: item.color });
+      node.textContent = item.text;
+    } else if (item.kind === "image") {
+      const picture = el("img");
+      picture.src = `data:${item.mime};base64,${item.data}`;
+      picture.draggable = false;
+      node.append(picture);
+    } else {
+      node.style.background = item.color;
+    }
+    const mine = picked?.item === item;
+    if (mine) node.dataset.picked = "";
+    if (mine && editing && item.kind === "text") {
+      node.contentEditable = "plaintext-only";
+      node.dataset.editing = "";
+      node.addEventListener("input", () => {
+        item.text = node.innerText.replace(/\n$/, "");
+        changed();
+      });
+      // Once it is on the page: put the cursor in it.
+      queueMicrotask(() => {
+        node.focus();
+        const range = document.createRange();
+        range.selectNodeContents(node);
+        range.collapse(false);
+        getSelection()?.removeAllRanges();
+        getSelection()?.addRange(range);
+      });
+    }
+    node.addEventListener("dblclick", () => {
+      if (item.kind !== "text" || (mine && editing)) return;
+      picked = { page, item };
+      editing = true;
+      render();
+    });
+    node.addEventListener("pointerdown", (event) => {
+      if (event.button !== 0 || placing) return;
+      event.stopPropagation();
+      if (mine && editing) return; // typing: the mouse places the cursor
+      event.preventDefault();
+      current = pages.indexOf(page);
+      if (!mine) {
+        commitText();
+        picked = { page, item };
+        editing = false;
+        render();
+        box.focus();
+      }
+      const [x, y] = [item.x, item.y];
+      drag(event, (dx, dy, done) => {
+        item.x = Math.round(x + dx);
+        item.y = Math.round(y + dy);
+        const live = scroll.querySelector<HTMLElement>(".pdf-item[data-picked]");
+        if (live) Object.assign(live.style, { left: `${item.x}px`, top: `${item.y}px` });
+        if (done && (dx || dy)) changed();
+      });
+    });
+    if (mine && !editing) {
+      // One handle in the corner: a picture keeps its proportions, a text only gets wider or narrower.
+      const handle = el("i", "pdf-handle");
+      handle.addEventListener("pointerdown", (event) => {
+        event.stopPropagation();
+        event.preventDefault();
+        const [w, h] = [item.w, item.kind === "text" ? 0 : item.h];
+        drag(event, (dx, dy, done) => {
+          item.w = Math.round(Math.max(12, w + dx));
+          if (item.kind === "image") item.h = Math.round((item.w * h) / w);
+          else if (item.kind === "box") item.h = Math.round(Math.max(4, h + dy));
+          node.style.width = `${item.w}px`;
+          if (item.kind !== "text") node.style.height = `${item.h}px`;
+          if (done) changed();
+        });
+      });
+      node.append(handle);
+    }
+    return node;
+  }
+
+  // --- The bar's buttons ---
+
+  const place = (what: "text" | "box", words: string) => {
+    commitText();
+    editing = false;
+    picked = null;
+    placing = placing === what ? null : what;
+    say(placing ? words : "");
+    render();
+  };
+  addText.addEventListener("click", () => place("text", t("Click on the page where the text should be.")));
+  addBox.addEventListener("click", () => place("box", t("Draw the box with the mouse over what it should cover.")));
+  addPicture.addEventListener("click", () => filePick.click());
+  filePick.addEventListener("change", () => {
+    const file = filePick.files?.[0];
+    filePick.value = "";
+    if (file) void putPicture(file);
+  });
+
+  async function putPicture(file: Blob) {
+    const page = pages[current];
+    if (!page || page.locked) return say(t("Nothing can be put on this page."));
+    try {
+      const read = await readPicture(file);
+      // A picture's points on the screen are 96 to an inch, a page's 72.
+      const size = fitPicture(read.w * 0.75, read.h * 0.75, page);
+      const item: Item = { kind: "image", x: Math.round((page.w - size.w) / 2), y: Math.round(Math.min(page.h - size.h, 60)), ...size, data: read.data, mime: read.mime };
+      commitText();
+      page.items.push(item);
+      picked = { page, item };
+      editing = false;
+      changed();
+      render();
+    } catch {
+      say(t("This picture could not be read."));
+    }
+  }
+
+  addPage.addEventListener("click", () => {
+    const like = pages[current];
+    // The same size as the page it follows (A4 when that one is turned or missing).
+    const size = like && !like.locked ? { w: like.w, h: like.h } : A4;
+    pages.splice(current + 1, 0, { from: null, ...size, items: [], locked: false });
+    current++;
+    changed();
+    render();
+    // Scrolled by hand: `scrollIntoView` would also shift the pop-up itself under its own bar.
+    const row = scroll.querySelectorAll(".pdf-row")[current];
+    if (row) scroll.scrollTop += row.getBoundingClientRect().top - scroll.getBoundingClientRect().top - 10;
+  });
+
+  const restyle = (apply: (item: TextItem) => void) => {
+    if (picked?.item.kind !== "text") return;
+    commitText();
+    if (!picked.page.items.includes(picked.item)) return;
+    apply(picked.item);
+    changed();
+    render();
+  };
+  fontPick.addEventListener("change", () => restyle((item) => (item.font = fontPick.value as FontFamily)));
+  sizeBox.addEventListener("change", () => restyle((item) => (item.size = Math.min(200, Math.max(4, Number(sizeBox.value) || 12)))));
+  bold.addEventListener("click", () => restyle((item) => (item.bold = !item.bold)));
+  color.addEventListener("input", () => {
+    const item = picked?.item;
+    if (!item || item.kind === "image") return;
+    item.color = color.value;
+    const node = scroll.querySelector<HTMLElement>(".pdf-item[data-picked]");
+    if (node) node.style[item.kind === "text" ? "color" : "background"] = color.value;
+    changed();
+  });
+
+  function removePicked() {
+    if (!picked) return;
+    picked.page.items.splice(picked.page.items.indexOf(picked.item), 1);
+    picked = null;
+    editing = false;
+    changed();
+    render();
+  }
+  remove.addEventListener("click", removePicked);
+
+  let saving = false;
+  async function saveNow() {
+    if (saving || !dirty) return;
+    saving = true;
+    commitText();
+    say(t("Saving…"));
+    try {
+      await store(root, path, await writePdf(base, pages, fontFile));
+      dirty = false;
+      say(t("Saved."));
+    } catch (error) {
+      say(t(String(error)));
+    }
+    saving = false;
+    renderBar();
+  }
+  save.addEventListener("click", () => void saveNow());
+
+  // --- Keys, pasting, closing ---
+
+  box.tabIndex = -1;
+  box.addEventListener("keydown", (event) => {
+    const typing = editing || (event.target instanceof HTMLElement && /^(INPUT|SELECT)$/.test(event.target.tagName));
+    if (event.ctrlKey && event.key.toLowerCase() === "s") {
+      event.preventDefault();
+      event.stopPropagation();
+      return void saveNow();
+    }
+    if (event.key === "Escape" && (placing || picked)) {
+      // Esc first leaves what is going on; only the next one closes the editor.
+      event.stopPropagation();
+      commitText();
+      placing = null;
+      editing = false;
+      picked = null;
+      say("");
+      render();
+      return box.focus();
+    }
+    if (typing || !picked) return;
+    const step: Record<string, [number, number]> = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1] };
+    if (event.key === "Delete" || event.key === "Backspace") {
+      event.preventDefault();
+      removePicked();
+    } else if (step[event.key]) {
+      event.preventDefault();
+      const by = event.shiftKey ? 10 : 1;
+      picked.item.x += step[event.key][0] * by;
+      picked.item.y += step[event.key][1] * by;
+      changed();
+      render();
+    } else if (event.key === "Enter" && picked.item.kind === "text") {
+      event.preventDefault();
+      editing = true;
+      render();
+    }
+  });
+  box.addEventListener("paste", (event) => {
+    const file = [...(event.clipboardData?.files ?? [])].find((one) => one.type.startsWith("image/"));
+    if (!file || editing) return;
+    event.preventDefault();
+    void putPicture(file);
+  });
+
+  // Closing with unsaved changes asks once: the second try closes.
+  let warned = false;
+  guardPopup(() => {
+    commitText();
+    if (!dirty || warned) {
+      void source?.loadingTask.destroy();
+      return true;
+    }
+    warned = true;
+    say(t("Not saved yet – save, or close once more to throw the changes away."));
+    setTimeout(() => (warned = false), 4000);
+    return false;
+  });
+
+  render();
+  box.focus();
+}
+
+/** Closes the editor (used by tests and by whoever opens something else in its place). */
+export const closePdfEditor = closePopup;

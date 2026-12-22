@@ -926,6 +926,8 @@ pub fn run() {
             run::stop_project,
             files::import_files,
             files::read_picture,
+            files::write_bytes,
+            files::read_font,
             files::open_outside,
             files::locate,
             files::reveal_file,

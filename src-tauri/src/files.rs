@@ -229,6 +229,64 @@ pub fn read_picture(path: String) -> Result<tauri::ipc::Response, String> {
     std::fs::read(&path).map(tauri::ipc::Response::new).map_err(|e| e.to_string())
 }
 
+/// "%C4%8D.pdf" → "č.pdf": undoes the escaping the window uses to send a name in a header
+/// (headers carry only plain ASCII). Bytes are collected first, because one letter such as
+/// "č" arrives as two escaped bytes, and only then turned into text.
+fn unescape(text: &str) -> String {
+    let bytes = text.as_bytes();
+    let mut out = Vec::with_capacity(bytes.len());
+    let mut i = 0;
+    while i < bytes.len() {
+        // `get(i + 1..i + 3)` is None at the end of the text instead of crashing like `[..]` would.
+        let escaped = (bytes[i] == b'%').then(|| text.get(i + 1..i + 3)).flatten().and_then(|hex| u8::from_str_radix(hex, 16).ok());
+        match escaped {
+            Some(byte) => {
+                out.push(byte);
+                i += 3;
+            }
+            None => {
+                out.push(bytes[i]);
+                i += 1;
+            }
+        }
+    }
+    String::from_utf8_lossy(&out).into_owned()
+}
+
+/// Writes a file that is not text (a PDF made in the editor) into the project. The bytes come
+/// as the raw body of the request – as JSON a megabyte would be millions of numbers – and the
+/// project folder and the path inside it in the headers `root` and `path` (escaped).
+#[tauri::command(async)]
+pub fn write_bytes(request: tauri::ipc::Request<'_>) -> Result<(), String> {
+    // `let … else`: take the bytes out if the body is raw, otherwise leave with an error.
+    let tauri::ipc::InvokeBody::Raw(bytes) = request.body() else {
+        return Err("The file's content did not arrive.".into());
+    };
+    let header = |name: &str| request.headers().get(name).and_then(|value| value.to_str().ok()).map(unescape).unwrap_or_default();
+    let (root, path) = (header("root"), header("path"));
+    // An existing file is overwritten; a new one must have a valid name in an existing folder.
+    let target = match inside(&root, &path) {
+        Ok(existing) if existing.is_file() => existing,
+        Ok(_) => return Err("Something with that name already exists.".into()),
+        Err(_) => inside_new(&root, &path)?,
+    };
+    std::fs::write(target, bytes).map_err(|e| e.to_string())
+}
+
+/// The bytes of one of the Windows fonts the PDF editor writes with. Only the names listed
+/// here are read, so the command cannot be used to read any other file.
+#[tauri::command(async)]
+pub fn read_font(name: String) -> Result<tauri::ipc::Response, String> {
+    const KNOWN: [&str; 6] = ["arial.ttf", "arialbd.ttf", "times.ttf", "timesbd.ttf", "cour.ttf", "courbd.ttf"];
+    if !KNOWN.contains(&name.as_str()) {
+        return Err("This font is not available.".into());
+    }
+    let windows = std::env::var("WINDIR").unwrap_or_else(|_| r"C:\Windows".into());
+    std::fs::read(Path::new(&windows).join("Fonts").join(&name))
+        .map(tauri::ipc::Response::new)
+        .map_err(|_| "This font is not available.".to_string())
+}
+
 /// Writes a text file where the user chose in the "Save as" dialog (a saved conversation).
 /// Unlike `write_text_file` this is not tied to a project: the place is the user's own pick.
 #[tauri::command]
@@ -446,6 +504,13 @@ mod tests {
         let _ = std::fs::remove_dir_all(&dir);
         std::fs::create_dir_all(dir.join("project").join("src")).unwrap();
         dir
+    }
+
+    #[test]
+    fn names_sent_in_a_header_are_unescaped() {
+        assert_eq!(unescape("Denn%C3%BD%20pl%C3%A1n.pdf"), "Denný plán.pdf");
+        assert_eq!(unescape("100%.pdf"), "100%.pdf");
+        assert_eq!(unescape("a%2"), "a%2");
     }
 
     #[test]
