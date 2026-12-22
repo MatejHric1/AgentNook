@@ -119,6 +119,8 @@ export const chat: Record<string, string> = {
   "Files": "Súbory",
   "Project files and the code editor (Ctrl+E)": "Súbory projektu a editor kódu (Ctrl+E)",
   "Save": "Uložiť",
+  "Format": "Formátovať",
+  "Tidy up the layout of this file: indentation, one tag or statement on a line (Shift+Alt+F)": "Upraviť rozloženie súboru: odsadenie, jedna značka alebo príkaz na riadok (Shift+Alt+F)",
   "Save the file (Ctrl+S)": "Uložiť súbor (Ctrl+S)",
   "Pick a file on the left.": "Vyber súbor vľavo.",
   "empty": "prázdne",

@@ -354,3 +354,22 @@ describe("localUrl", () => {
     expect(localUrl("Build succeeded.")).toBeNull();
   });
 });
+
+import { formatXml } from "./format";
+
+describe("laying out XML", () => {
+  it("puts children under their parent and keeps a short text on the tag's line", () => {
+    const xml = `<?xml version="1.0"?><people><person id="1"><name>Anna</name><note/></person><empty></empty><!-- end --></people>`;
+    expect(formatXml(xml)).toBe(
+      [`<?xml version="1.0"?>`, `<people>`, `  <person id="1">`, `    <name>Anna</name>`, `    <note/>`, `  </person>`, `  <empty></empty>`, `  <!-- end -->`, `</people>`, ``].join("\n"),
+    );
+  });
+  it("is not confused by > inside an attribute and gives the same result twice", () => {
+    const once = formatXml(`<a t="x>y"><b>1</b>\n\n   <c>\n text\n more\n</c></a>`);
+    expect(once).toBe([`<a t="x>y">`, `  <b>1</b>`, `  <c>`, `    text`, `    more`, `  </c>`, `</a>`, ``].join("\n"));
+    expect(formatXml(once)).toBe(once);
+  });
+  it("leaves alone what it cannot split into tags", () => {
+    expect(formatXml("a < b")).toBe("a < b");
+  });
+});

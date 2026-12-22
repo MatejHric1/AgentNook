@@ -357,3 +357,47 @@ export function localUrl(line: string): string | null {
   if (!match) return null;
   return match[0].replace(/\/\/(0\.0\.0\.0|\[::\])/, "//localhost").replace(/[.,;]+$/, "");
 }
+
+/**
+ * Lays an XML text out the way a browser shows it: one tag on a line, children indented under
+ * their parent. An element that holds only a short text stays on one line (`<Name>Anna</Name>`).
+ * Comments, CDATA and `<?…?>` are kept as they are. A text that is not well formed enough to be
+ * split into tags comes back unchanged.
+ */
+export function formatXml(text: string, indent = "  "): string {
+  const tokens = text.match(/<!--[\s\S]*?-->|<!\[CDATA\[[\s\S]*?\]\]>|<\?[\s\S]*?\?>|<(?:"[^"]*"|'[^']*'|[^'"<>])*>|[^<]+/g) ?? [];
+  if (tokens.join("") !== text) return text;
+  const out: string[] = [];
+  let depth = 0;
+  for (let i = 0; i < tokens.length; i++) {
+    const token = tokens[i];
+    if (!token.startsWith("<")) {
+      // Text between tags: its own lines, each at the depth of its parent.
+      for (const line of token.split("\n")) if (line.trim()) out.push(indent.repeat(depth) + line.trim());
+      continue;
+    }
+    if (token.startsWith("</")) {
+      depth = Math.max(0, depth - 1);
+      out.push(indent.repeat(depth) + token);
+      continue;
+    }
+    const pad = indent.repeat(depth);
+    const opens = /^<[^!?]/.test(token) && !token.endsWith("/>");
+    if (!opens) {
+      out.push(pad + token);
+      continue;
+    }
+    const [next, after] = [tokens[i + 1], tokens[i + 2]];
+    if (next?.startsWith("</")) {
+      out.push(pad + token + next); // an empty element
+      i += 1;
+    } else if (next !== undefined && !next.startsWith("<") && after?.startsWith("</") && !next.trim().includes("\n")) {
+      out.push(pad + token + next.trim() + after); // only a text inside
+      i += 2;
+    } else {
+      out.push(pad + token);
+      depth++;
+    }
+  }
+  return out.join("\n") + "\n";
+}

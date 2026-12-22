@@ -2,6 +2,7 @@
 // It is large, so this module is loaded only when the Files view is first opened (see files.ts).
 
 import * as monaco from "monaco-editor";
+import { formatXml } from "./format";
 import editorWorker from "monaco-editor/editor/editor.worker?worker";
 import cssWorker from "monaco-editor/language/css/css.worker?worker";
 import htmlWorker from "monaco-editor/language/html/html.worker?worker";
@@ -77,6 +78,14 @@ export function applyEditorTheme() {
   });
   monaco.editor.setTheme("nook");
 }
+
+// XML has colours in Monaco but no "Format Document": ours lays it out like a browser shows it.
+monaco.languages.registerDocumentFormattingEditProvider("xml", {
+  provideDocumentFormattingEdits(model, options) {
+    const text = formatXml(model.getValue().replace(/\r\n/g, "\n"), options.insertSpaces ? " ".repeat(options.tabSize) : "\t");
+    return [{ range: model.getFullModelRange(), text }];
+  },
+});
 
 export function createEditor(host: HTMLElement): monaco.editor.IStandaloneCodeEditor {
   applyEditorTheme();

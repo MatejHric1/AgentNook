@@ -41,6 +41,7 @@ const tree = document.querySelector<HTMLElement>("#tree")!;
 const host = document.querySelector<HTMLElement>("#code-host")!;
 const nameEl = document.querySelector<HTMLElement>("#file-name")!;
 const saveBtn = document.querySelector<HTMLButtonElement>("#file-save")!;
+const formatBtn = document.querySelector<HTMLButtonElement>("#format-btn")!;
 const filesBtn = document.querySelector<HTMLButtonElement>("#files-btn")!;
 const designBtn = document.querySelector<HTMLButtonElement>("#design-btn")!;
 const designHost = document.querySelector<HTMLElement>("#design-host")!;
@@ -358,6 +359,7 @@ async function renameControl(file: OpenFile, from: string, to: string) {
 
 function showNote(text: string) {
   designBtn.hidden = true;
+  formatBtn.hidden = true;
   nameEl.textContent = text;
   saveBtn.disabled = !anyDirty();
   nameEl.removeAttribute("data-dirty");
@@ -441,6 +443,7 @@ function renderHead() {
   tell("file");
   if (!current) return showNote(t("Pick a file on the left."));
   nameEl.textContent = ""; // the tabs say which file is shown; this place is for notes and errors
+  formatBtn.hidden = false;
   // Save writes every edited file of the project (the designer also edits the form's code file).
   saveBtn.disabled = !anyDirty();
 }
@@ -1408,6 +1411,11 @@ export function toggleFiles(open = !isOpen()) {
 filesBtn.hidden = !isEditorOn();
 filesBtn.addEventListener("click", () => toggleFiles());
 saveBtn.addEventListener("click", () => void save());
+formatBtn.addEventListener("click", () => {
+  // The same as Shift+Alt+F: the formatter of the file's language (HTML, CSS, JSON, XML, TS/JS, C# with its server).
+  editor?.focus();
+  void editor?.getAction("editor.action.formatDocument")?.run();
+});
 designBtn.addEventListener("click", () => showDesign(designHost.hidden === true));
 // Ctrl+S also while the designer has the keyboard (inside the code editor Monaco handles it).
 designHost.addEventListener("keydown", (event) => {
