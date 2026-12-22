@@ -38,6 +38,7 @@ fn content_type(path: &str) -> &'static str {
         "ttf" => "font/ttf",
         "wasm" => "application/wasm",
         "txt" | "md" => "text/plain; charset=utf-8",
+        "pdf" => "application/pdf",
         "xml" => "application/xml",
         "mp4" => "video/mp4",
         "mp3" => "audio/mpeg",

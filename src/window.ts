@@ -11,6 +11,7 @@ import { toggleSettings } from "./settings-panel";
 import { remember } from "./store";
 import { active } from "./state";
 import { clearUnread } from "./tabs";
+import { catchUp } from "./messages";
 import { unsaved } from "./unsaved";
 
 // --- Text size: the A− / A+ buttons at the top, or Ctrl with plus/minus ---
@@ -73,6 +74,17 @@ window.addEventListener("resize", () => {
 const [savedW, savedH] = (localStorage.getItem(SIZE_KEY) ?? "").split("x").map(Number);
 if (savedW && savedH) void invoke("resize_main", { width: savedW, height: savedH });
 void win.isMaximized().then((max) => document.documentElement.toggleAttribute("data-max", max));
+
+// --- Above other programs or not ---
+// Off (the default): an ordinary window, a program you click comes in front of it; the room
+// on the taskbar or the shortcut brings it back. On: it floats above everything while small.
+export const TOP_KEY = "agentnook.window.top";
+export const isOnTop = () => localStorage.getItem(TOP_KEY) === "1";
+export function setOnTop(on: boolean) {
+  remember(TOP_KEY, on ? "1" : "0");
+  void invoke("set_on_top", { on });
+}
+void invoke("set_on_top", { on: isOnTop() });
 
 // --- The pin: a pinned window stays where the user dragged it (and remembers the spot) ---
 // An unpinned window grows out of the room and moves with it.
@@ -137,6 +149,8 @@ export function openApp() {
   clearTimeout(closing);
   requestAnimationFrame(() => appEl.classList.add("open"));
   onFocus();
+  // Opened while the agent is at work: straight to what it is writing now.
+  if (active) catchUp(active);
 }
 
 export function closeApp() {

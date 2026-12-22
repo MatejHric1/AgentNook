@@ -178,6 +178,8 @@ function preview(event: Event, onlyWhenIdle: boolean) {
   go(url);
 }
 window.addEventListener("nook-preview", (event) => preview(event, false));
+// A link in the conversation to a page of the project (links.ts).
+window.addEventListener("nook-page", (event) => void showPage((event as CustomEvent<string>).detail));
 window.addEventListener("nook-preview-auto", (event) => preview(event, true));
 
 /** Does anything answer at this address? (A dev server remembered from last time may not be running.) */

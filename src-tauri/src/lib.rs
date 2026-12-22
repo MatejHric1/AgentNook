@@ -414,6 +414,19 @@ const PET_WIDTH: f64 = 340.0;
 /// that several threads may safely read and change at once – it needs no lock, unlike a `Mutex`.
 static PINNED: AtomicBool = AtomicBool::new(false);
 
+/// Should the main window float above other programs (the setting "Keep the window on top")?
+/// Off by default: it then behaves like any window and a program you click comes in front of it.
+static ON_TOP: AtomicBool = AtomicBool::new(false);
+
+/// Turns "keep the window on top" on or off. The room on the taskbar is not affected: it
+/// always stays above. A maximized window is never on top (see `WindowEvent::Resized`).
+#[tauri::command]
+fn set_on_top(app: AppHandle, on: bool) -> Result<(), String> {
+    ON_TOP.store(on, Ordering::Relaxed);
+    let main = app.get_webview_window("main").ok_or("The main window does not exist.")?;
+    main.set_always_on_top(on && !main.is_maximized().unwrap_or(false)).map_err(|e| e.to_string())
+}
+
 /// Pins or unpins the main window. A pinned window is not aligned to the room; if the page sends
 /// a remembered position and it lies on one of the screens, the window returns to it.
 /// After unpinning, the window "grows" out of the room again.
@@ -683,7 +696,8 @@ async fn install_update(app: AppHandle) -> Result<(), String> {
 fn toggle_main(app: AppHandle) {
     // A maximized window can sit behind other programs: the click then brings it back to the
     // front instead of hiding it.
-    let behind = app.get_webview_window("main").is_some_and(|main| main.is_maximized().unwrap_or(false));
+    // The same goes for any window that is not kept above the others.
+    let behind = !ON_TOP.load(Ordering::Relaxed) || app.get_webview_window("main").is_some_and(|main| main.is_maximized().unwrap_or(false));
     toggle_window(&app, behind);
 }
 
@@ -838,7 +852,7 @@ pub fn run() {
             // A small window floats above everything (it belongs to the room on the taskbar).
             // A maximized one is a normal work window: other programs may come in front of it.
             WindowEvent::Resized(_) if window.label() == "main" => {
-                let _ = window.set_always_on_top(!window.is_maximized().unwrap_or(false));
+                let _ = window.set_always_on_top(ON_TOP.load(Ordering::Relaxed) && !window.is_maximized().unwrap_or(false));
             }
             // When the room is dragged elsewhere, the open main window goes with it.
             WindowEvent::Moved(_) if window.label() == "pet" => {
@@ -870,6 +884,7 @@ pub fn run() {
             resize_pet,
             resize_main,
             pin_main,
+            set_on_top,
             quit_app,
             chat_folder,
             screen_clip,
@@ -904,6 +919,8 @@ pub fn run() {
             files::import_files,
             files::read_picture,
             files::open_outside,
+            files::locate,
+            files::reveal_file,
             files::save_text,
             checkpoints::checkpoint_take,
             checkpoints::checkpoint_changes,

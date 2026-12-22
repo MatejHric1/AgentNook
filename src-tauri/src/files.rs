@@ -254,6 +254,44 @@ pub fn open_outside(root: String, path: String, reveal: bool) -> Result<(), Stri
     command.spawn().map(|_| ()).map_err(|e| e.to_string())
 }
 
+/// Where a file named in the conversation is: `inside` is its path within the project (when it
+/// is there), `full` its whole path. `None` = no such file.
+#[derive(serde::Serialize)]
+pub struct Located {
+    inside: Option<String>,
+    full: String,
+}
+
+/// Finds a file an agent wrote about: a whole path, or one counted from the project folder.
+/// (`join` with a whole path gives that path, so both cases are one line.) The question
+/// marks end the function with `None` as soon as something does not exist.
+#[tauri::command]
+pub fn locate(root: String, path: String) -> Option<Located> {
+    let base = Path::new(&root).canonicalize().ok()?;
+    let full = base.join(path.trim()).canonicalize().ok()?;
+    if !full.is_file() {
+        return None;
+    }
+    let inside = full.strip_prefix(&base).ok().map(|rest| rest.to_string_lossy().replace('\\', "/"));
+    Some(Located { inside, full: full.display().to_string().trim_start_matches(r"\\?\").to_string() })
+}
+
+/// Shows a file selected in File Explorer. Used for files outside the project that a link in
+/// the conversation points to: showing is safe, while opening could start a program.
+#[tauri::command]
+pub fn reveal_file(path: String) -> Result<(), String> {
+    let full = Path::new(&path).canonicalize().map_err(|_| "The file does not exist.".to_string())?;
+    if !full.is_file() {
+        return Err("The file does not exist.".into());
+    }
+    let shown = full.display().to_string();
+    std::process::Command::new("explorer.exe")
+        .arg(format!("/select,{}", shown.trim_start_matches(r"\\?\")))
+        .spawn()
+        .map(|_| ())
+        .map_err(|e| e.to_string())
+}
+
 /// Renames (or moves) a file or a folder inside the project.
 #[tauri::command]
 pub fn rename_path(root: String, from: String, to: String) -> Result<(), String> {

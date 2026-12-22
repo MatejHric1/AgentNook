@@ -12,7 +12,20 @@ import { Tab, ToolContent } from "./types";
 
 /** Is the user scrolled (almost) to the end? Only then do we scroll automatically. */
 export function nearBottom(pane: HTMLElement): boolean {
-  return pane.scrollHeight - pane.scrollTop - pane.clientHeight < 60;
+  // A pane that is not on the screen (another tab is shown) cannot be measured or scrolled:
+  // it keeps what held when it was last seen, and `catchUp` scrolls it once it is back.
+  if (!pane.clientHeight) return pane.dataset.away !== "1";
+  const near = pane.scrollHeight - pane.scrollTop - pane.clientHeight < 60;
+  pane.dataset.away = near ? "0" : "1";
+  return near;
+}
+
+/** A tab came back to the screen: go to the end if it was there before, or if the agent is at work. */
+export function catchUp(tab: Tab) {
+  if (tab.busy || tab.pane.dataset.away !== "1") {
+    tab.pane.scrollTop = tab.pane.scrollHeight;
+    tab.pane.dataset.away = "0";
+  }
 }
 
 export function append(tab: Tab, el: HTMLElement) {
@@ -78,7 +91,10 @@ export function hideWorking(tab: Tab) {
 /** Converts Markdown (bold, lists, code…) to HTML. DOMPurify strips anything dangerous from it. */
 export function renderMarkdown(text: string): string {
   const html = marked.parse(text, { async: false, gfm: true, breaks: true });
-  return DOMPurify.sanitize(html);
+  // Links to files ("C:/project/report.html", file://…) are kept too: the stock rule would drop
+  // them and leave a link that does nothing. No link is ever followed by the page itself –
+  // every click is caught below and in links.ts.
+  return DOMPurify.sanitize(html, { ALLOWED_URI_REGEXP: /^(?:(?:https?|mailto|tel|file):|[a-z]:[\\/]|[^a-z]|[a-z+.-]+(?:[^a-z+.\-:]|$))/i });
 }
 
 // Links in the chat open in the browser. Left alone, a click would load the page inside

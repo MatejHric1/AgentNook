@@ -7,6 +7,7 @@ import { isAutosaveOn, isEditorOn, setAutosave, setEditorOn } from "./files";
 import { type Lang, lang, LANGS, t } from "./i18n";
 import { setLang } from "./lang";
 import { closeMenu, menuItem } from "./menu";
+import { isOnTop, setOnTop } from "./window";
 import { addMessage } from "./messages";
 import { active } from "./state";
 
@@ -32,6 +33,7 @@ export function openThemes() {
   menuItem(t("Mascot remarks"), isQuiet() ? t("muted") : t("shown"), () => setFlag(QUIET_KEY, !isQuiet()));
   menuItem(t("Code editor (Files)"), isEditorOn() ? t("on") : t("off"), () => setEditorOn(!isEditorOn()));
   menuItem(t("Save files automatically"), isAutosaveOn() ? t("on") : t("off"), () => setAutosave(!isAutosaveOn()));
+  menuItem(t("Keep the window above other programs"), isOnTop() ? t("on") : t("off"), () => setOnTop(!isOnTop()));
   menuEl.append(document.createElement("hr"));
   for (const [width, name] of Object.entries(PET_SIZES)) {
     menuItem(t("Room: {0}", name), Number(width) === currentPetWidth() ? "✓" : "", () => setPetWidth(Number(width)));

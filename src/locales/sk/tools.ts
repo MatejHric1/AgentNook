@@ -304,4 +304,6 @@ export const tools: Record<string, string> = {
   "(any)": "(ľubovoľný)",
   "Previous picture (←)": "Predošlý obrázok (←)",
   "Next picture (→)": "Ďalší obrázok (→)",
+  "Keep the window above other programs": "Okno vždy nad ostatnými programami",
+  "Another tab for {0}": "Ďalšia karta pre {0}",
 };

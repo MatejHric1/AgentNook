@@ -43,6 +43,23 @@ export function openPopup(title: string): HTMLElement {
 }
 
 /** Shows a picture large (a click on a thumbnail). */
+/** Shows a document (a PDF) in a large pop-up; `reveal` shows its file in File Explorer. */
+export function openDocument(title: string, url: string, reveal: () => void) {
+  const body = openPopup(title);
+  const box = body.parentElement!;
+  box.classList.add("document");
+  const where = document.createElement("button");
+  where.type = "button";
+  where.className = "icon";
+  where.textContent = t("Show in File Explorer");
+  where.addEventListener("click", reveal);
+  box.querySelector(".popup-head")!.lastElementChild!.before(where);
+  const frame = document.createElement("iframe");
+  frame.src = url;
+  frame.title = title;
+  body.append(frame);
+}
+
 /** A picture to show: its address, or a way to get it when its turn comes (a file read on demand). */
 export type PictureSource = string | (() => Promise<string>);
 

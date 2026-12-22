@@ -11,7 +11,7 @@ import { canSleep, dropIndex, folderName } from "./format";
 import { loadChat } from "./history";
 import { t } from "./i18n";
 import { closeMenu, menuItem } from "./menu";
-import { showEmpty, showError } from "./messages";
+import { catchUp, nearBottom, showEmpty, showError } from "./messages";
 import { closePopup, openPopup } from "./popup";
 import { applySession, reapplyPrefs, renderOptions } from "./settings-panel";
 import { setupCard, setupReady } from "./setup";
@@ -59,6 +59,12 @@ export function createTab(id: string, cwd: string, provider: Provider): Tab {
   pane.className = "messages";
   pane.hidden = true;
   panesEl.append(pane);
+  // Whether the reader is at the end is noted on every scroll; when the pane changes size
+  // (the window or the chat's edge is dragged while the agent writes) the end stays in view.
+  pane.addEventListener("scroll", () => void nearBottom(pane), { passive: true });
+  new ResizeObserver(() => {
+    if (pane.clientHeight && pane.dataset.away !== "1") pane.scrollTop = pane.scrollHeight;
+  }).observe(pane);
 
   const button = document.createElement("button");
   button.type = "button";
@@ -180,6 +186,7 @@ export function activate(tab: Tab | null) {
   renderChanges();
   if (tab) {
     clearUnread(tab);
+    catchUp(tab);
     if (!tab.started) void startTab(tab);
     tab.button.scrollIntoView({ block: "nearest", inline: "nearest" });
     if (!input.disabled) input.focus();
@@ -331,6 +338,9 @@ export function openProjects() {
   menuItem(t("Another folder…"), "Ctrl+O", () => void addTab());
   menuItem(t("New project…"), "Ctrl+Shift+N", () => void newProject());
   menuItem(t("Just chat (no project)"), "", () => void addChat());
+  // A second agent over the same folder (say Claude and Codex side by side).
+  const here = active;
+  if (here) menuItem(t("Another tab for {0}", folderName(here.cwd)), "", () => void addTab(here.cwd, false, true));
 }
 
 /** The "no tab" screen: offers the most recently used projects right away. */

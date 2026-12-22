@@ -33,13 +33,21 @@ export function splitter(bar: HTMLElement, panel: HTMLElement, key: string, opti
       size = apply(start + sign * ((vertical ? e.clientY : e.clientX) - from));
     };
     const onUp = () => {
-      window.removeEventListener("pointermove", onMove);
-      window.removeEventListener("pointerup", onUp);
+      bar.removeEventListener("pointermove", onMove);
+      bar.removeEventListener("pointerup", onUp);
+      bar.removeEventListener("pointercancel", onUp);
+      bar.removeEventListener("lostpointercapture", onUp);
       document.body.classList.remove("resizing");
       remember(key, String(size));
     };
     document.body.classList.add("resizing"); // keeps the cursor and stops text from being selected
-    window.addEventListener("pointermove", onMove);
-    window.addEventListener("pointerup", onUp);
+    // The bar "captures" the pointer: every move comes to it, also over the editor, the page
+    // preview (a frame swallows the mouse otherwise) or outside the window – so a drag can
+    // neither get stuck half-way nor go on after the button is let go elsewhere.
+    bar.setPointerCapture(event.pointerId);
+    bar.addEventListener("pointermove", onMove);
+    bar.addEventListener("pointerup", onUp);
+    bar.addEventListener("pointercancel", onUp);
+    bar.addEventListener("lostpointercapture", onUp);
   });
 }
