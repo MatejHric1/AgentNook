@@ -88,17 +88,35 @@ monaco.languages.registerDocumentFormattingEditProvider("xml", {
   },
 });
 
-// Ctrl + mouse wheel makes the letters of the code bigger or smaller; the choice is kept.
-monaco.editor.EditorZoom.setZoomLevel(Number(localStorage.getItem("agentnook.editor.zoom")) || 0);
-monaco.editor.EditorZoom.onDidChangeZoomLevel((level) => remember("agentnook.editor.zoom", String(level)));
+const FONT_KEY = "agentnook.editor.font";
 
-export function createEditor(host: HTMLElement): monaco.editor.IStandaloneCodeEditor {
+/**
+ * Makes a code editor in `host`. Ctrl + mouse wheel makes its letters bigger or smaller – only
+ * in this editor (Monaco's own wheel zoom changes every editor at once). Without `size` it is the
+ * main editor: its size is kept for next time; otherwise `onSize` hears about each change.
+ */
+export function createEditor(host: HTMLElement, size?: number, onSize?: (size: number) => void): monaco.editor.IStandaloneCodeEditor {
   applyEditorTheme();
+  const main = size === undefined;
+  let now = Math.min(40, Math.max(8, size ?? (Number(localStorage.getItem(FONT_KEY)) || 13)));
+  const made = build(host, now);
+  host.addEventListener("wheel", (event) => {
+    if (!event.ctrlKey) return;
+    event.preventDefault();
+    event.stopPropagation();
+    now = Math.min(40, Math.max(8, now + (event.deltaY < 0 ? 1 : -1)));
+    made.updateOptions({ fontSize: now });
+    if (main) remember(FONT_KEY, String(now));
+    onSize?.(now);
+  }, { capture: true, passive: false });
+  return made;
+}
+
+function build(host: HTMLElement, fontSize: number): monaco.editor.IStandaloneCodeEditor {
   return monaco.editor.create(host, {
     model: null,
     automaticLayout: true, // follows the window when it is resized
-    fontSize: 13,
-    mouseWheelZoom: true,
+    fontSize,
     minimap: { enabled: false }, // the window is narrow; the minimap would take a fifth of it
     scrollBeyondLastLine: false,
     renderWhitespace: "selection",

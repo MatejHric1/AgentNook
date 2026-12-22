@@ -20,6 +20,7 @@ import { appEl, input } from "./dom";
 import { t } from "./i18n";
 import { active } from "./state";
 import { remember } from "./store";
+import { open as pickFile } from "@tauri-apps/plugin-dialog";
 
 type Entry = { name: string; dir: boolean };
 type Monaco = typeof import("./monaco");
@@ -211,7 +212,8 @@ function showDesign(on: boolean) {
 
 // Which files each project had open, and whether the Files view was open: kept across restarts.
 const STATE_KEY = "agentnook.files.state";
-type Kept = { open?: boolean; projects?: Record<string, { tabs: string[]; shown?: string }> };
+type KeptSide = { path: string; width?: number; size?: number };
+type Kept = { open?: boolean; projects?: Record<string, { tabs: string[]; shown?: string; sides?: KeptSide[] }> };
 function kept(): Kept {
   try {
     return JSON.parse(localStorage.getItem(STATE_KEY) ?? "{}") as Kept;
@@ -224,13 +226,13 @@ function keep() {
   const state = kept();
   state.open = isOpen();
   state.projects ??= {};
-  if (root && openTabs.has(root)) state.projects[root] = { tabs: (openTabs.get(root) ?? []).slice(0, 30), shown: shown.get(root) };
+  if (root && openTabs.has(root)) state.projects[root] = { tabs: (openTabs.get(root) ?? []).slice(0, 30), shown: shown.get(root), sides: sides.filter((side) => side.root === root).map(({ path, width, size }) => ({ path, width, size })) };
   const text = JSON.stringify(state);
   if (text !== keptText) remember(STATE_KEY, (keptText = text));
 }
 
 /** Opens again the files a project had open last time (the ones that still exist). */
-async function reopen(where: string, saved: { tabs: string[]; shown?: string }) {
+async function reopen(where: string, saved: { tabs: string[]; shown?: string; sides?: KeptSide[] }) {
   for (const path of saved.tabs) {
     if (root !== where) return;
     await load(path).catch(() => {});
@@ -239,6 +241,11 @@ async function reopen(where: string, saved: { tabs: string[]; shown?: string }) 
   const last = saved.shown && files.has(`${where}|${saved.shown}`) ? saved.shown : openTabs.get(where)?.[0];
   if (last) await openFile(last);
   else renderHead();
+  // The files that stood beside the main one stand there again.
+  for (const side of saved.sides ?? []) {
+    if (root !== where) return;
+    if (files.has(`${where}|${side.path}`)) await openSide(side.path, side);
+  }
 }
 
 /** At startup: the Files view opens again if it was open when the app was closed. */
@@ -281,6 +288,7 @@ function renderTabs() {
       showTreeMenu(event, [
         [t("Open to the side"), () => void openSide(path)],
         ...others.map((other): [string, () => void] => [t("Compare with {0}", other.split("/").pop()!), () => void compareFiles(other, path)]),
+        [t("Compare with a file from elsewhere…"), () => void compareOutside(path)],
         [t("Close"), () => closeFile(path)],
       ]);
     });
@@ -494,6 +502,54 @@ export function onEditorReady(run: (monaco: MonacoLib) => void) {
   else whenReady.push(run);
 }
 
+/**
+ * What every code editor offers for the agent – the main one and those beside it. `pathOf` says
+ * which file the editor shows, `place` is the element it sits in.
+ */
+function agentActions(ed: import("monaco-editor").editor.IStandaloneCodeEditor, pathOf: () => string | null, place: HTMLElement) {
+  // Ctrl+L (also in the right-click menu): the selected code goes into the message for the agent,
+  // with its file and lines. Without a selection just the place is written.
+  ed.addAction({
+    id: "agentnook.send",
+    label: t("Send to the agent"),
+    keybindings: [lib!.monaco.KeyMod.CtrlCmd | lib!.monaco.KeyCode.KeyL],
+    contextMenuGroupId: "navigation",
+    contextMenuOrder: 0,
+    run() {
+      const model = ed.getModel();
+      const path = pathOf();
+      const picked = ed.getSelection();
+      if (!model || !picked || !path) return;
+      // A selection that ends at the very start of a line does not include that line.
+      const last = picked.endColumn === 1 && picked.endLineNumber > picked.startLineNumber ? picked.endLineNumber - 1 : picked.endLineNumber;
+      const quote = quoteCode(path, picked.startLineNumber, last, model.getValueInRange(picked));
+      input.value += (input.value && !/\s$/.test(input.value) ? "\n" : "") + quote;
+      input.dispatchEvent(new Event("input")); // the box grows, the send button wakes up
+      input.focus();
+    },
+  });
+  // Ctrl+K (also in the right-click menu): tell the agent what to change right here (inline.ts).
+  ed.addAction({
+    id: "agentnook.inline",
+    label: t("Edit with the agent…"),
+    keybindings: [lib!.monaco.KeyMod.CtrlCmd | lib!.monaco.KeyCode.KeyK],
+    contextMenuGroupId: "navigation",
+    contextMenuOrder: 0.1,
+    run() {
+      const model = ed.getModel();
+      const path = pathOf();
+      const picked = ed.getSelection();
+      if (!model || !picked || !path) return;
+      const to = picked.endColumn === 1 && picked.endLineNumber > picked.startLineNumber ? picked.endLineNumber - 1 : picked.endLineNumber;
+      // The box goes just under the selection, so it does not cover the code it is about.
+      const below = ed.getScrolledVisiblePosition({ lineNumber: to + 1, column: 1 });
+      const top = place.getBoundingClientRect().top - place.closest(".code")!.getBoundingClientRect().top + Math.max(4, Math.min((below?.top ?? 0) + 4, place.clientHeight - 80));
+      const detail = { path: path, from: picked.startLineNumber, to, code: model.getValueInRange(picked), top };
+      window.dispatchEvent(new CustomEvent("nook-inline", { detail }));
+    },
+  });
+}
+
 /** Loads the editor on first use (it is a few MB, so the chat does not wait for it at start). */
 async function ensureEditor() {
   if (editor) return;
@@ -522,45 +578,7 @@ async function ensureEditor() {
     clearTimeout(refreshTimer);
     if (designer) refreshTimer = window.setTimeout(() => void designer?.refresh(), 250);
   });
-  // Ctrl+L (also in the right-click menu): the selected code goes into the message for the agent,
-  // with its file and lines. Without a selection just the place is written.
-  editor.addAction({
-    id: "agentnook.send",
-    label: t("Send to the agent"),
-    keybindings: [lib.monaco.KeyMod.CtrlCmd | lib.monaco.KeyCode.KeyL],
-    contextMenuGroupId: "navigation",
-    contextMenuOrder: 0,
-    run(ed) {
-      const model = ed.getModel();
-      const picked = ed.getSelection();
-      if (!model || !picked || !current) return;
-      // A selection that ends at the very start of a line does not include that line.
-      const last = picked.endColumn === 1 && picked.endLineNumber > picked.startLineNumber ? picked.endLineNumber - 1 : picked.endLineNumber;
-      const quote = quoteCode(current.path, picked.startLineNumber, last, model.getValueInRange(picked));
-      input.value += (input.value && !/\s$/.test(input.value) ? "\n" : "") + quote;
-      input.dispatchEvent(new Event("input")); // the box grows, the send button wakes up
-      input.focus();
-    },
-  });
-  // Ctrl+K (also in the right-click menu): tell the agent what to change right here (inline.ts).
-  editor.addAction({
-    id: "agentnook.inline",
-    label: t("Edit with the agent…"),
-    keybindings: [lib.monaco.KeyMod.CtrlCmd | lib.monaco.KeyCode.KeyK],
-    contextMenuGroupId: "navigation",
-    contextMenuOrder: 0.1,
-    run(ed) {
-      const model = ed.getModel();
-      const picked = ed.getSelection();
-      if (!model || !picked || !current) return;
-      const to = picked.endColumn === 1 && picked.endLineNumber > picked.startLineNumber ? picked.endLineNumber - 1 : picked.endLineNumber;
-      // The box goes just under the selection, so it does not cover the code it is about.
-      const below = ed.getScrolledVisiblePosition({ lineNumber: to + 1, column: 1 });
-      const top = host.offsetTop + Math.max(4, Math.min((below?.top ?? 0) + 4, host.clientHeight - 80));
-      const detail = { path: current.path, from: picked.startLineNumber, to, code: model.getValueInRange(picked), top };
-      window.dispatchEvent(new CustomEvent("nook-inline", { detail }));
-    },
-  });
+  agentActions(editor, () => current?.path ?? null, host);
   // Ctrl+S saves; without this the key would do nothing inside the editor.
   editor.addCommand(lib.monaco.KeyMod.CtrlCmd | lib.monaco.KeyCode.KeyS, () => void save());
   matchMedia("(prefers-color-scheme: dark)").addEventListener("change", () => lib?.applyEditorTheme());
@@ -823,7 +841,24 @@ export async function compareFiles(left: string, right: string, back = false) {
 // --- Files side by side ---
 // The main editor shows one file; up to two more can stand to its right, each in a small editor
 // of its own over the same text (so an edit here is the same edit there, and Save saves it).
-type Side = { root: string; path: string; el: HTMLElement; compare: HTMLButtonElement; editor: import("monaco-editor").editor.IStandaloneCodeEditor };
+type Side = { root: string; path: string; el: HTMLElement; compare: HTMLButtonElement; editor: import("monaco-editor").editor.IStandaloneCodeEditor; width?: number; size?: number };
+
+/**
+ * Compares a file of the project with any file of the computer (another project, a backup).
+ * The outside file is only read: it is shown on the left and cannot be edited here.
+ */
+async function compareOutside(path: string) {
+  const picked = await pickFile({ multiple: false, title: t("Compare with a file from elsewhere…") });
+  if (typeof picked !== "string") return;
+  try {
+    const bytes = new Uint8Array(await invoke<ArrayBuffer>("read_picture", { path: picked }));
+    if (bytes.length > 4_000_000 || bytes.subarray(0, 4000).includes(0)) return showNote(t("This is not a text file."));
+    const name = (one: string) => one.split(/[\\/]/).pop()!;
+    await showDiff({ path, original: new TextDecoder().decode(bytes), deleted: false, note: t("{0} (from elsewhere, read only) ↔ {1}", name(picked), name(path)) });
+  } catch (error) {
+    showNote(t(String(error)));
+  }
+}
 const sides: Side[] = [];
 let tabDragged = false;
 const codeRow = document.createElement("div");
@@ -870,7 +905,7 @@ function closeSide(side: Side) {
   renderSides();
 }
 
-async function openSide(path: string) {
+async function openSide(path: string, like: { width?: number; size?: number } = {}) {
   await ensureEditor();
   const here = root;
   let file: OpenFile;
@@ -905,14 +940,40 @@ async function openSide(path: string) {
   const body = document.createElement("div");
   body.className = "side-body";
   head.append(label, compare, close);
-  el.append(head, body);
+  // The edge between it and its left neighbour: dragged, it makes this side wider or narrower.
+  const edge = document.createElement("div");
+  edge.className = "side-edge";
+  el.append(edge, head, body);
   codeRow.append(el);
   const { monaco } = lib!;
-  const made = lib!.createEditor(body);
+  const side: Side = { root, path, el, compare, editor: null!, width: like.width, size: like.size };
+  const fit = () => (el.style.flex = side.width ? `0 0 ${side.width}px` : "1");
+  fit();
+  edge.addEventListener("pointerdown", (event) => {
+    event.preventDefault();
+    edge.setPointerCapture(event.pointerId);
+    const [x, wide] = [event.clientX, el.offsetWidth];
+    // The main editor keeps at least 160 points, whatever stands beside it.
+    const most = wide + mainCol.offsetWidth - 160;
+    const move = (e: PointerEvent) => {
+      side.width = Math.round(Math.min(Math.max(120, most), Math.max(120, wide - (e.clientX - x))));
+      fit();
+    };
+    const up = () => {
+      edge.removeEventListener("pointermove", move);
+      edge.removeEventListener("pointerup", up);
+      keep();
+    };
+    edge.addEventListener("pointermove", move);
+    edge.addEventListener("pointerup", up);
+  });
+  edge.addEventListener("dblclick", () => ((side.width = undefined), fit(), keep())); // back to an even share
+  const made = lib!.createEditor(body, like.size ?? 13, (size) => ((side.size = size), keep()));
+  side.editor = made;
+  agentActions(made, () => path, body);
   made.setModel(file.model);
   made.addCommand(monaco.KeyMod.CtrlCmd | monaco.KeyCode.KeyS, () => void save());
   made.onDidChangeModelContent(() => (renderHead(), autosaveSoon()));
-  const side: Side = { root, path, el, compare, editor: made };
   sides.push(side);
   close.addEventListener("click", () => (closeSide(side), renderTabs()));
   // A side view needs the code editor in the main place (not a designer or a comparison) to stand beside.

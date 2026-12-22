@@ -120,6 +120,8 @@ export const chat: Record<string, string> = {
   "Project files and the code editor (Ctrl+E)": "Súbory projektu a editor kódu (Ctrl+E)",
   "Save": "Uložiť",
   "Format": "Formátovať",
+  "Compare with a file from elsewhere…": "Porovnať so súborom odinakiaľ…",
+  "{0} (from elsewhere, read only) ↔ {1}": "{0} (odinakiaľ, len na čítanie) ↔ {1}",
   "Only this file": "Len tento súbor",
   "Close the files beside it": "Zavrieť súbory vedľa",
   "Compare": "Porovnať",
