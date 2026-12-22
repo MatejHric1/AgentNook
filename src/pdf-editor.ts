@@ -7,7 +7,7 @@ import { invoke } from "@tauri-apps/api/core";
 import * as pdfjs from "pdfjs-dist";
 import workerUrl from "pdfjs-dist/build/pdf.worker.min.mjs?url";
 import { t } from "./i18n";
-import { A4, type FontFamily, type Item, type Page, type Piece, type TextItem, fitPicture, liftText, openPdf, textLines, writePdf } from "./pdf-model";
+import { A4, type FontFamily, type Item, type Page, type Piece, type TextItem, fitPicture, inkBox, liftText, openPdf, textLines, writePdf } from "./pdf-model";
 import { closePopup, guardPopup, openPopup } from "./popup";
 
 pdfjs.GlobalWorkerOptions.workerSrc = workerUrl;
@@ -85,7 +85,7 @@ export async function openPdfEditor(root: string, path: string) {
   let zoom = 1; // screen points per PDF point
   let picked: { page: Page; item: Item } | null = null;
   let editing = false; // the picked text is being typed into
-  let placing: "text" | "box" | "cut" | null = null;
+  let placing: "text" | "box" | "cut" | "tick" | null = null;
   let current = 0; // the page that new pictures and pages go to
   const canvases = new Map<number, HTMLCanvasElement>(); // the drawn pages of the file, by their number in it
   const lines = new Map<number, Piece[]>(); // the lines of text the file has on each of its pages
@@ -96,6 +96,7 @@ export async function openPdfEditor(root: string, path: string) {
   const addPicture = button(t("Picture"), t("Put a picture on the page (also Ctrl+V)"));
   const addBox = button(t("Cover"), t("Draw a box over something on the page, to hide it or write over it"));
   const addCut = button(t("Cut out"), t("Draw a frame around something on the page: it becomes a picture you can move"));
+  const addTick = button("✓", t("Put a check mark where you click (into a check box)"));
   const addPage = button(t("New page"), t("Add an empty page after this one"));
   const fontPick = el("select", "pdf-font");
   for (const [value, label] of FONT_NAMES) fontPick.append(new Option(label, value));
@@ -113,7 +114,7 @@ export async function openPdfEditor(root: string, path: string) {
   const save = button(t("Save"), "Ctrl+S", "primary pdf-save");
   const style = el("span", "pdf-style");
   style.append(fontPick, sizeBox, bold, color, remove);
-  bar.append(addText, addPicture, addBox, addCut, addPage, style, hint, save);
+  bar.append(addText, addPicture, addTick, addBox, addCut, addPage, style, hint, save);
   const scroll = el("div", "pdf-scroll");
   body.append(bar, scroll);
   const filePick = el("input");
@@ -140,6 +141,7 @@ export async function openPdfEditor(root: string, path: string) {
     addText.setAttribute("aria-pressed", String(placing === "text"));
     addBox.setAttribute("aria-pressed", String(placing === "box"));
     addCut.setAttribute("aria-pressed", String(placing === "cut"));
+    addTick.setAttribute("aria-pressed", String(placing === "tick"));
     scroll.toggleAttribute("data-placing", !!placing);
     save.disabled = !dirty;
   }
@@ -237,14 +239,14 @@ export async function openPdfEditor(root: string, path: string) {
         current = pages.indexOf(page);
         changed();
         render();
-        box.focus();
+        box.focus({ preventScroll: true });
       });
       layer.prepend(ghost);
     }
   }
 
   /** Cuts a rectangle out of the drawn page: a covering box where it was and a picture of it that can be moved. */
-  function cutOut(page: Page, cover: Item & { kind: "box" }): Item | null {
+  function cutOut(page: Page, cover: Item & { kind: "box" }, paper?: string): Item | null {
     const canvas = page.from === null ? null : canvases.get(page.from);
     if (!canvas?.width) return null;
     const scale = canvas.width / page.w;
@@ -253,8 +255,52 @@ export async function openPdfEditor(root: string, path: string) {
     piece.height = Math.max(1, Math.round(cover.h * scale));
     piece.getContext("2d")!.drawImage(canvas, Math.round(cover.x * scale), Math.round(cover.y * scale), piece.width, piece.height, 0, 0, piece.width, piece.height);
     const url = piece.toDataURL("image/png");
-    cover.color = hexOf(dot(canvas, page, cover.x + 1, cover.y + 1));
+    cover.color = paper ?? hexOf(dot(canvas, page, cover.x + 1, cover.y + 1));
     return { kind: "image", x: cover.x, y: cover.y, w: cover.w, h: cover.h, data: url.slice(url.indexOf(",") + 1), mime: "image/png" };
+  }
+
+  /**
+   * A double click on something of the page that is not text (a check box, a line, a logo):
+   * the thing under the mouse is found in the page's picture and lifted like a cut-out.
+   */
+  function liftThing(page: Page, x: number, y: number) {
+    const canvas = page.from === null ? null : canvases.get(page.from);
+    if (!canvas?.width || page.locked) return;
+    const scale = canvas.width / page.w;
+    const dots = canvas.getContext("2d")!.getImageData(0, 0, canvas.width, canvas.height);
+    const found = inkBox(dots.data, canvas.width, canvas.height, x * scale, y * scale, Math.round(9 * scale));
+    if (!found) return say(t("Nothing to pick up here – use \"Cut out\" and draw a frame around it."));
+    // One point of room around it, so the soft edge of the drawing is taken along too.
+    const cover: Item & { kind: "box" } = { kind: "box", x: Math.floor(found.x / scale - 1), y: Math.floor(found.y / scale - 1), w: Math.ceil(found.w / scale + 2), h: Math.ceil(found.h / scale + 2), color: "#ffffff" };
+    const piece = cutOut(page, cover, hexOf(found.paper));
+    if (!piece) return;
+    commitText();
+    page.items.push(cover, piece);
+    picked = { page, item: piece };
+    editing = false;
+    say(t("Drag it where it should be; Delete removes it from the page."));
+    changed();
+    render();
+    box.focus({ preventScroll: true });
+  }
+
+  /** A small picture of a check mark (drawn once), to put into check boxes. */
+  let tickData = "";
+  function tick(): string {
+    if (tickData) return tickData;
+    const canvas = el("canvas");
+    canvas.width = canvas.height = 96;
+    const pen = canvas.getContext("2d")!;
+    pen.strokeStyle = "#111111";
+    pen.lineWidth = 13;
+    pen.lineCap = pen.lineJoin = "round";
+    pen.beginPath();
+    pen.moveTo(14, 52);
+    pen.lineTo(38, 76);
+    pen.lineTo(82, 20);
+    pen.stroke();
+    const url = canvas.toDataURL("image/png");
+    return (tickData = url.slice(url.indexOf(",") + 1));
   }
 
   function render() {
@@ -309,6 +355,11 @@ export async function openPdfEditor(root: string, path: string) {
       for (const item of page.items) layer.append(itemNode(page, item));
       sheet.append(layer);
       sheet.addEventListener("pointerdown", (event) => onPage(event, page, index, sheet));
+      sheet.addEventListener("dblclick", (event) => {
+        if (placing || (event.target as HTMLElement).closest(".pdf-item, .pdf-ghost")) return;
+        const frame = sheet.getBoundingClientRect();
+        liftThing(page, (event.clientX - frame.left) / zoom, (event.clientY - frame.top) / zoom);
+      });
       row.append(head, sheet);
       scroll.append(row);
     });
@@ -343,6 +394,14 @@ export async function openPdfEditor(root: string, path: string) {
     current = index;
     if (placing && page.locked) return say(t("Nothing can be put on this page."));
     const [x, y] = pointOn(sheet, event);
+    if (placing === "tick") {
+      // Stays switched on: a form has many boxes to tick. Esc or the button ends it.
+      const item: Item = { kind: "image", x: Math.round(x - 6), y: Math.round(y - 7), w: 13, h: 13, data: tick(), mime: "image/png" };
+      page.items.push(item);
+      picked = { page, item };
+      changed();
+      return render();
+    }
     if (placing === "text") {
       const item: TextItem = { kind: "text", x: Math.round(x), y: Math.round(y - 8), w: Math.round(Math.max(80, Math.min(320, page.w - x - 24))), text: "", size: 12, bold: false, font: "sans", color: "#000000" };
       page.items.push(item);
@@ -420,7 +479,7 @@ export async function openPdfEditor(root: string, path: string) {
       });
       // Once it is on the page: put the cursor in it.
       queueMicrotask(() => {
-        node.focus();
+        node.focus({ preventScroll: true });
         const range = document.createRange();
         range.selectNodeContents(node);
         range.collapse(false);
@@ -445,7 +504,7 @@ export async function openPdfEditor(root: string, path: string) {
         picked = { page, item };
         editing = false;
         render();
-        box.focus();
+        box.focus({ preventScroll: true });
       }
       const [x, y] = [item.x, item.y];
       drag(event, (dx, dy, done) => {
@@ -479,7 +538,7 @@ export async function openPdfEditor(root: string, path: string) {
 
   // --- The bar's buttons ---
 
-  const place = (what: "text" | "box" | "cut", words: string) => {
+  const place = (what: "text" | "box" | "cut" | "tick", words: string) => {
     commitText();
     editing = false;
     picked = null;
@@ -490,6 +549,7 @@ export async function openPdfEditor(root: string, path: string) {
   addText.addEventListener("click", () => place("text", t("Click on the page where the text should be.")));
   addBox.addEventListener("click", () => place("box", t("Draw the box with the mouse over what it should cover.")));
   addCut.addEventListener("click", () => place("cut", t("Draw a frame around what you want to move.")));
+  addTick.addEventListener("click", () => place("tick", t("Click into each box you want ticked; Esc ends it.")));
   addPicture.addEventListener("click", () => filePick.click());
   filePick.addEventListener("change", () => {
     const file = filePick.files?.[0];
@@ -596,7 +656,7 @@ export async function openPdfEditor(root: string, path: string) {
       picked = null;
       say("");
       render();
-      return box.focus();
+      return box.focus({ preventScroll: true });
     }
     if (typing || !picked) return;
     const step: Record<string, [number, number]> = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1] };
@@ -638,8 +698,8 @@ export async function openPdfEditor(root: string, path: string) {
   });
 
   render();
-  box.focus();
-  if (base && pages.some((page) => page.from !== null)) say(t("Double click a text of the page to move or rewrite it; \"Cut out\" moves anything else."));
+  box.focus({ preventScroll: true });
+  if (base && pages.some((page) => page.from !== null)) say(t("Double click a text, a box or a line of the page to move it; \"Cut out\" takes a whole area."));
 }
 
 /** Closes the editor (used by tests and by whoever opens something else in its place). */

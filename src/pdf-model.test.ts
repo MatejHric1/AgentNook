@@ -2,7 +2,7 @@
 import { readFileSync } from "node:fs";
 import { PDFDocument } from "pdf-lib";
 import { describe, expect, it } from "vitest";
-import { A4, type Item, type Page, colorParts, fitPicture, liftText, openPdf, textLines, wrapText, writePdf } from "./pdf-model";
+import { A4, type Item, type Page, colorParts, fitPicture, inkBox, liftText, openPdf, textLines, wrapText, writePdf } from "./pdf-model";
 
 // The fonts of Windows; on another system these tests have nothing to write with and are skipped.
 const fonts = "C:/Windows/Fonts";
@@ -87,5 +87,25 @@ describe("the file's own text", () => {
     expect(cover).toEqual({ kind: "box", x: 99, y: 90, w: 54, h: 13, color: "#fefefe" });
     expect(words).toMatchObject({ kind: "text", x: 100, y: 90.3, text: "Denný plán", size: 10, color: "#112233" });
     expect(words.w).toBeGreaterThan(51);
+  });
+});
+
+describe("picking a drawn thing out of a page's picture", () => {
+  // A 60 × 40 white picture with the outline of a box at (10..20, 10..20) and a line far to the right.
+  const [width, height] = [60, 40];
+  const data = new Uint8ClampedArray(width * height * 4).fill(255);
+  const paint = (px: number, py: number) => data.set([20, 60, 50, 255], (py * width + px) * 4);
+  for (let i = 10; i <= 20; i++) [[i, 10], [i, 20], [10, i], [20, i]].forEach(([px, py]) => paint(px, py));
+  for (let px = 35; px < 58; px++) paint(px, 30);
+  it("finds the box from a click inside it, near its edge", () => {
+    expect(inkBox(data, width, height, 12, 15, 3)).toMatchObject({ x: 10, y: 10, w: 11, h: 11 });
+  });
+  it("finds a line and knows the paper is white", () => {
+    const found = inkBox(data, width, height, 40, 31, 3)!;
+    expect(found).toMatchObject({ x: 35, y: 30, w: 23, h: 1 });
+    expect(found.paper.every((part) => part > 245)).toBe(true);
+  });
+  it("finds nothing on empty paper", () => {
+    expect(inkBox(data, width, height, 30, 5, 3)).toBeNull();
   });
 });

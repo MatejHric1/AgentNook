@@ -2734,3 +2734,4 @@ button.nuget-fold { display: block; width: 100%; text-align: left; background: n
 .pdf-ghost { position: absolute; box-sizing: border-box; cursor: default; }
 .pdf-ghost:hover { outline: 1px dashed rgba(59, 130, 246, 0.8); background: rgba(59, 130, 246, 0.08); }
 .pdf-scroll[data-placing] .pdf-ghost { pointer-events: none; }
+.popup.document .popup-body { overflow: clip; }

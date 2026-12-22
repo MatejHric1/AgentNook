@@ -5,6 +5,16 @@ import { appEl } from "./dom";
 import { t } from "./i18n";
 
 let backdrop: HTMLElement | null = null;
+
+// The window's card never scrolls as a whole. A browser still scrolls a "hidden" box when
+// something inside it takes the keyboard (a field at the edge of a tall pop-up), and the top
+// of the window – the tabs – would slide out of sight with no way to get it back.
+window.addEventListener("scroll", () => {
+  if (window.scrollX || window.scrollY) window.scrollTo(0, 0);
+});
+appEl.addEventListener("scroll", () => {
+  if (appEl.scrollTop || appEl.scrollLeft) appEl.scrollTo(0, 0);
+});
 // Asked before the pop-up closes; false keeps it open (the PDF editor with unsaved changes).
 let guard: (() => boolean) | null = null;
 
@@ -46,7 +56,7 @@ export function openPopup(title: string): HTMLElement {
     if (event.target === backdrop) closePopup();
   });
   appEl.append(backdrop);
-  close.focus();
+  close.focus({ preventScroll: true });
   return body;
 }
 

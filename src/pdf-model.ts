@@ -251,6 +251,71 @@ export function liftText(line: Piece, page: { w: number }, paper: string, ink: s
   ];
 }
 
+/**
+ * Finds the thing drawn at a point of a page's picture (`data` = its dots as red, green, blue,
+ * alpha): a check box, a line, a logo. The paper is the commonest colour around the point; from
+ * the nearest dot of another colour (within `reach` dots) everything touching it is collected.
+ * Returns its frame in dots and the paper's colour – or null when there is nothing there, or
+ * the thing is most of the page (a background).
+ */
+export function inkBox(data: Uint8ClampedArray, width: number, height: number, px: number, py: number, reach: number): { x: number; y: number; w: number; h: number; paper: [number, number, number] } | null {
+  px = Math.round(px);
+  py = Math.round(py);
+  if (px < 0 || py < 0 || px >= width || py >= height) return null;
+  // The paper: sampled on a square around the point, far enough to be outside a small thing.
+  const votes = new Map<number, number>();
+  const ring = reach * 3;
+  for (let step = -ring; step <= ring; step += 2) {
+    for (const [x, y] of [[px + step, py - ring], [px + step, py + ring], [px - ring, py + step], [px + ring, py + step]]) {
+      if (x < 0 || y < 0 || x >= width || y >= height) continue;
+      const i = (y * width + x) * 4;
+      const key = ((data[i] >> 3) << 10) | ((data[i + 1] >> 3) << 5) | (data[i + 2] >> 3);
+      votes.set(key, (votes.get(key) ?? 0) + 1);
+    }
+  }
+  let top = 0;
+  let key = 0x7fff; // white, should there be no votes at all
+  for (const [colour, count] of votes) if (count > top) (top = count), (key = colour);
+  const paper: [number, number, number] = [((key >> 10) << 3) | 4, (((key >> 5) & 31) << 3) | 4, ((key & 31) << 3) | 4];
+  const ink = (at: number) => Math.abs(data[at * 4] - paper[0]) + Math.abs(data[at * 4 + 1] - paper[1]) + Math.abs(data[at * 4 + 2] - paper[2]) > 60;
+
+  // The nearest dot that is not paper.
+  let start = -1;
+  let near = Infinity;
+  for (let y = Math.max(0, py - reach); y <= Math.min(height - 1, py + reach); y++) {
+    for (let x = Math.max(0, px - reach); x <= Math.min(width - 1, px + reach); x++) {
+      const far = (x - px) ** 2 + (y - py) ** 2;
+      if (far < near && ink(y * width + x)) (near = far), (start = y * width + x);
+    }
+  }
+  if (start < 0) return null;
+
+  // Everything that touches it (also by a corner), one dot after another.
+  const seen = new Uint8Array(width * height);
+  const todo = [start];
+  seen[start] = 1;
+  let [left, right, up, down, count] = [width, 0, height, 0, 0];
+  const most = width * height * 0.3;
+  while (todo.length) {
+    const at = todo.pop()!;
+    const [x, y] = [at % width, Math.floor(at / width)];
+    if (++count > most) return null;
+    if (x < left) left = x;
+    if (x > right) right = x;
+    if (y < up) up = y;
+    if (y > down) down = y;
+    for (let dy = -1; dy <= 1; dy++) {
+      for (let dx = -1; dx <= 1; dx++) {
+        const [nx, ny] = [x + dx, y + dy];
+        if (nx < 0 || ny < 0 || nx >= width || ny >= height) continue;
+        const next = ny * width + nx;
+        if (!seen[next] && ink(next)) (seen[next] = 1), todo.push(next);
+      }
+    }
+  }
+  return { x: left, y: up, w: right - left + 1, h: down - up + 1, paper };
+}
+
 /** The size a picture gets when it is put on a page: its own, but no more than 60 % of the page. */
 export function fitPicture(width: number, height: number, page: { w: number; h: number }): { w: number; h: number } {
   const scale = Math.min(1, (page.w * 0.6) / width, (page.h * 0.6) / height);
