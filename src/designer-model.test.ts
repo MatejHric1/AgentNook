@@ -368,3 +368,12 @@ describe("how Windows really sizes and aligns", () => {
     expect(alignOf("HorizontalAlignment.Right", "MiddleLeft")).toEqual({ h: "right", v: "top" });
   });
 });
+
+it("an ampersand marks the access key of a caption", async () => {
+  const { mnemonic, lookOf } = await import("./designer-model");
+  expect(mnemonic("&Heslá")).toEqual({ text: "Heslá", at: 0 });
+  expect(mnemonic("Koniec (&esc)")).toEqual({ text: "Koniec (esc)", at: 8 });
+  expect(mnemonic("A && B")).toEqual({ text: "A & B", at: -1 });
+  expect(mnemonic("plain")).toEqual({ text: "plain", at: -1 });
+  expect(lookOf("Guna2ControlBox")).toBe("ControlBox");
+});

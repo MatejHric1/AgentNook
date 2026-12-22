@@ -25,8 +25,10 @@ import {
   layout,
   GUNA_COMPONENTS,
   GUNA_SIZE,
+  SYNCFUSION,
   ITEM_KINDS,
   lookOf,
+  mnemonic,
   paintsItself,
   numbers,
   ownerName,
@@ -342,8 +344,19 @@ export function mountDesigner(host: HTMLElement, doc: Doc, rails: Rails) {
       if (picked) shownPage.set(control.name, picked.name);
       const shown = pages.find((page) => page.name === shownPage.get(control.name)) ?? pages[0];
       const tabs = el("div", "wf-tabs");
+      // Guna draws flat, wide tabs (ItemSize, 180 × 40 unless written); on the left unless Alignment says Top.
+      const flat = paintsItself(control.kind);
+      const [itemW, itemH] = flat ? [numbers(prop(control.props, "ItemSize")?.value ?? "")[0] ?? 180, numbers(prop(control.props, "ItemSize")?.value ?? "")[1] ?? 40] : [0, 24];
+      const aside = flat && !/Top|Bottom/.test(prop(control.props, "Alignment")?.value ?? "");
+      if (flat) {
+        node.classList.add("wf-tabs-flat");
+        node.toggleAttribute("data-aside", aside);
+        node.style.setProperty("--tab-w", `${itemW}px`);
+        node.style.setProperty("--tab-h", `${itemH}px`);
+      }
       for (const page of pages) {
-        const tab = el("span", page === shown ? "wf-tab wf-tab-on" : "wf-tab", textOf(page) || page.name);
+        const tab = el("span", page === shown ? "wf-tab wf-tab-on" : "wf-tab");
+        tab.append(caption(textOf(page) || page.name));
         tab.toggleAttribute("data-selected", page.name === selected);
         tab.addEventListener("pointerdown", (event) => {
           event.stopPropagation();
@@ -360,7 +373,8 @@ export function mountDesigner(host: HTMLElement, doc: Doc, rails: Rails) {
       node.append(tabs, pane);
       if (shown) {
         pane.dataset.container = shown.name;
-        fill(pane, childrenOf(form!, shown.name), rect.w - 8, rect.h - 32);
+        if (flat) fill(pane, childrenOf(form!, shown.name), aside ? rect.w - itemW : rect.w, aside ? rect.h : rect.h - itemH);
+        else fill(pane, childrenOf(form!, shown.name), rect.w - 8, rect.h - 32);
       }
     } else if (kind === "SplitContainer") {
       const horizontal = /Horizontal/.test(prop(control.props, "Orientation")?.value ?? "");
@@ -380,7 +394,18 @@ export function mountDesigner(host: HTMLElement, doc: Doc, rails: Rails) {
         node.append(pane);
       }
     } else if (CONTAINERS.has(kind)) {
-      if (kind === "GroupBox") node.append(el("span", "wf-caption", text));
+      if (kind === "GroupBox") {
+        const head = el("span", "wf-caption");
+        head.append(caption(text));
+        // Guna's group box has a filled header strip (40 high) with the text in it.
+        if (paintsItself(control.kind)) {
+          node.classList.add("wf-group-flat");
+          const strip = cssColor(prop(control.props, "CustomBorderColor")?.value);
+          if (strip) head.style.background = strip;
+          head.style.justifyContent = { left: "flex-start", center: "center", right: "flex-end" }[alignOf(prop(control.props, "TextAlign")?.value, "MiddleLeft").h];
+        }
+        node.append(head);
+      }
       node.dataset.container = control.name;
       fill(node, childrenOf(form!, control.name), rect.w, rect.h);
     } else if (STRIPS.has(kind)) {
@@ -391,8 +416,14 @@ export function mountDesigner(host: HTMLElement, doc: Doc, rails: Rails) {
       if (prop(control.props, "Checked")?.value === "true") node.dataset.checked = "";
     } else if (kind === "Separator") {
       node.append(el("i", "wf-line"));
+    } else if (kind === "ControlBox") {
+      // Which of the three window buttons it is (Guna: ControlBoxType; the close button when not said).
+      const type = prop(control.props, "ControlBoxType")?.value ?? "";
+      node.append(el("i", /Minimi[sz]e/.test(type) ? "wf-min" : /Maximi[sz]e/.test(type) ? "wf-max" : "wf-close"));
     } else if (kind === "CheckBox" || kind === "RadioButton") {
-      node.append(el("i", kind === "CheckBox" ? "wf-check" : "wf-radio"), el("span", "", text));
+      const label = el("span", "");
+      label.append(caption(text));
+      node.append(el("i", kind === "CheckBox" ? "wf-check" : "wf-radio"), label);
       if (prop(control.props, "Checked")?.value === "true") node.dataset.checked = "";
     } else if (INPUTS.has(kind)) {
       const hint = stringValue(prop(control.props, "PlaceholderText")?.value ?? "") ?? "";
@@ -401,9 +432,23 @@ export function mountDesigner(host: HTMLElement, doc: Doc, rails: Rails) {
     } else if (LISTS.has(kind) || kind === "PictureBox") {
       node.append(el("span", "wf-hint", control.name));
     } else if (kind === "ProgressBar") {
-      node.append(el("i", "wf-progress"));
+      // As full as the file says (Value between Minimum and Maximum); an untouched bar is empty.
+      const number = (name: string, fallback: number) => numbers(prop(control.props, name)?.value ?? "")[0] ?? fallback;
+      const [from, to] = [number("Minimum", 0), number("Maximum", 100)];
+      const bar = el("i", "wf-progress");
+      bar.style.width = `${to > from ? Math.min(100, Math.max(0, ((number("Value", 0) - from) / (to - from)) * 100)) : 0}%`;
+      const shade = cssColor(prop(control.props, "ProgressColor")?.value);
+      const shade2 = cssColor(prop(control.props, "ProgressColor2")?.value);
+      if (shade) bar.style.background = shade2 ? `linear-gradient(90deg, ${shade}, ${shade2})` : shade;
+      node.append(bar);
     } else if (kind === "Button" || kind === "Label" || kind === "LinkLabel") {
-      node.append(el("span", "", text));
+      const label = el("span", "");
+      label.append(caption(text, prop(control.props, "UseMnemonic")?.value !== "false"));
+      // A picture on the control (it lives in the .resx, which we do not read): a small sign that one is there.
+      if (prop(control.props, "Image") || /Image(Button)?$/.test(control.kind)) node.append(el("i", "wf-image"));
+      if (text || !node.querySelector(".wf-image")) node.append(label);
+      // A button's text wraps when it does not fit on one line.
+      if (kind === "Button") node.style.whiteSpace = "normal";
     } else {
       node.classList.add("wf-other"); // a control we do not know how to draw
       node.append(el("span", "wf-hint", `${control.name} (${kind})`));
@@ -529,13 +574,23 @@ export function mountDesigner(host: HTMLElement, doc: Doc, rails: Rails) {
     gunaInProject = yes;
     if (libraryKey() !== toolsFor) renderTools();
   }).catch(() => {});
+  // The same for Syncfusion (its packages are all named Syncfusion.…).
+  let syncfusionInProject = false;
+  void doc.references?.("Syncfusion.").then((yes) => {
+    syncfusionInProject = yes;
+    if (libraryKey() !== toolsFor) renderTools();
+  }).catch(() => {});
   const standard = new Set(TOOLBOX.flatMap(([, kinds]) => kinds));
   /** The groups for controls of libraries: Guna's own list, and whatever else this form already uses. */
   function libraryGroups(): [string, string[]][] {
     const groups: [string, string[]][] = [];
     const used = [...new Set((form?.controls ?? []).map((c) => c.kind))];
     if (gunaInProject || used.some((kind) => /^Guna2/.test(kind))) groups.push(["Guna", [...Object.keys(GUNA_SIZE), ...GUNA_COMPONENTS]]);
-    const others = used.filter((kind) => !standard.has(kind) && !ITEM_KINDS.has(kind) && kind !== "TabPage" && !/^Guna2/.test(kind)).sort();
+    const syncfusion = Object.keys(SYNCFUSION);
+    const usesSyncfusion = (form?.controls ?? []).some((c) => /^Syncfusion\./.test(c.class ?? ""));
+    if (syncfusionInProject || usesSyncfusion) groups.push(["Syncfusion", syncfusion]);
+    const listed = new Set(groups.flatMap(([, kinds]) => kinds));
+    const others = used.filter((kind) => !standard.has(kind) && !ITEM_KINDS.has(kind) && kind !== "TabPage" && !/^Guna2/.test(kind) && !listed.has(kind)).sort();
     if (others.length) groups.push(["Used in this form", others]);
     return groups;
   }
@@ -966,6 +1021,15 @@ export function mountDesigner(host: HTMLElement, doc: Doc, rails: Rails) {
   });
 
   return { refresh };
+}
+
+/** A caption with its access key underlined ("&Save" → S̲ave). */
+function caption(text: string, keys = true): DocumentFragment {
+  const out = document.createDocumentFragment();
+  const { text: shown, at } = keys ? mnemonic(text) : { text, at: -1 };
+  if (at < 0) out.append(shown);
+  else out.append(shown.slice(0, at), el("u", "", shown[at]), shown.slice(at + 1));
+  return out;
 }
 
 function el(tag: string, className: string, text = ""): HTMLElement {

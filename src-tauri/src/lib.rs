@@ -952,6 +952,7 @@ pub fn run() {
             check::check_project,
             nuget::nuget_list,
             nuget::nuget_search,
+            nuget::nuget_status,
             nuget::nuget_add,
             nuget::nuget_remove,
             dap::dap_status,

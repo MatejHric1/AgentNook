@@ -28,6 +28,57 @@ pub struct Package {
 pub struct Project {
     path: String,
     packages: Vec<Package>,
+    /// What the project is built for ("net10.0-windows"); empty when the file does not say.
+    framework: String,
+}
+
+/// A package as the project really got it after restore.
+#[derive(Serialize, Default)]
+pub struct Resolved {
+    id: String,
+    /// The version in use.
+    version: String,
+    /// The newest version on the feed, when it is newer than the one in use.
+    latest: String,
+}
+
+/// What a restored project uses: the packages it asks for itself, and the ones those bring along.
+#[derive(Serialize, Default)]
+pub struct Status {
+    top: Vec<Resolved>,
+    transitive: Vec<Resolved>,
+}
+
+/// The text between `<name>` and `</name>`, the first time it appears.
+fn element<'a>(text: &'a str, name: &str) -> Option<&'a str> {
+    let start = text.find(&format!("<{name}>"))? + name.len() + 2;
+    let end = text[start..].find(&format!("</{name}>"))?;
+    Some(text[start..start + end].trim())
+}
+
+/// The framework a project file targets; of several (`TargetFrameworks`) the first one.
+fn framework(text: &str) -> String {
+    element(text, "TargetFramework")
+        .or_else(|| element(text, "TargetFrameworks").and_then(|all| all.split(';').next()))
+        .unwrap_or_default()
+        .trim()
+        .to_string()
+}
+
+/// Picks the packages out of `dotnet list package --format json`: `list` is the name of the
+/// array ("topLevelPackages" / "transitivePackages"). Only the first framework is read.
+fn listed(json: &Value, list: &str) -> Vec<Resolved> {
+    let frameworks = json["projects"][0]["frameworks"].as_array();
+    let packages = frameworks.and_then(|all| all.first()).and_then(|first| first[list].as_array());
+    packages
+        .into_iter()
+        .flatten()
+        .map(|package| Resolved {
+            id: package["id"].as_str().unwrap_or_default().to_string(),
+            version: package["resolvedVersion"].as_str().unwrap_or_default().to_string(),
+            latest: package["latestVersion"].as_str().unwrap_or_default().to_string(),
+        })
+        .collect()
 }
 
 /// One search result.
@@ -127,7 +178,7 @@ pub fn nuget_list(root: String) -> Result<Vec<Project>, String> {
         .filter_map(|file| {
             let text = std::fs::read_to_string(file).ok()?;
             let path = file.strip_prefix(&base).ok()?.to_string_lossy().replace('\\', "/");
-            Some(Project { path, packages: references(&text) })
+            Some(Project { path, packages: references(&text), framework: framework(&text) })
         })
         .collect())
 }
@@ -166,6 +217,29 @@ pub async fn nuget_search(root: String, query: String) -> Result<Vec<Found>, Str
         }
     }
     Ok(found)
+}
+
+/// What the project really uses (after restore) and which of its packages have a newer
+/// version. Two questions to `dotnet`, one after the other.
+#[tauri::command]
+pub async fn nuget_status(root: String, project: String) -> Result<Status, String> {
+    let file = project_file(&root, &project)?;
+    let dir = Path::new(&root);
+    let all_args = ["list", file.as_str(), "package", "--include-transitive", "--format", "json"];
+    let new_args = ["list", file.as_str(), "package", "--outdated", "--format", "json"];
+    let all = dotnet(&all_args, dir).await?;
+    let newer = dotnet(&new_args, dir).await;
+    let all: Value = serde_json::from_str(&all).map_err(|_| "NuGet gave an answer we could not read.".to_string())?;
+    let mut status = Status { top: listed(&all, "topLevelPackages"), transitive: listed(&all, "transitivePackages") };
+    // No newer versions known (offline, say) is not an error: the list is shown without them.
+    if let Ok(newer) = newer.and_then(|text| serde_json::from_str::<Value>(&text).map_err(|e| e.to_string())) {
+        for fresh in listed(&newer, "topLevelPackages") {
+            if let Some(mine) = status.top.iter_mut().find(|p| p.id.eq_ignore_ascii_case(&fresh.id)) {
+                mine.latest = fresh.latest;
+            }
+        }
+    }
+    Ok(status)
 }
 
 /// Adds a package to a project (or moves it to another version); empty `version` = the newest.
@@ -207,6 +281,25 @@ mod tests {
         assert_eq!(found[0], Package { id: "Central.Package".into(), version: "".into() });
         assert_eq!(found[1], Package { id: "Guna.UI2.WinForms".into(), version: "2.0.4.6".into() });
         assert_eq!(found[2], Package { id: "Newtonsoft.Json".into(), version: "13.0.3".into() });
+    }
+
+    #[test]
+    fn the_target_framework_is_read() {
+        assert_eq!(framework("<TargetFramework>net10.0-windows</TargetFramework>"), "net10.0-windows");
+        assert_eq!(framework("<TargetFrameworks>net8.0;net48</TargetFrameworks>"), "net8.0");
+        assert_eq!(framework("<Project />"), "");
+    }
+
+    #[test]
+    fn listed_packages_are_read() {
+        let json: Value = serde_json::from_str(
+            r#"{"projects":[{"frameworks":[{"framework":"net10.0","topLevelPackages":[{"id":"PDFsharp","requestedVersion":"6.2.4","resolvedVersion":"6.2.4","latestVersion":"6.5.1"}],"transitivePackages":[{"id":"Google.Protobuf","resolvedVersion":"3.33.1"}]}]}]}"#,
+        )
+        .unwrap();
+        let top = listed(&json, "topLevelPackages");
+        assert_eq!((top[0].id.as_str(), top[0].version.as_str(), top[0].latest.as_str()), ("PDFsharp", "6.2.4", "6.5.1"));
+        assert_eq!(listed(&json, "transitivePackages")[0].version, "3.33.1");
+        assert!(listed(&serde_json::json!({}), "topLevelPackages").is_empty());
     }
 
     #[test]

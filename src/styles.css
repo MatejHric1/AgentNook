@@ -1922,9 +1922,9 @@ button.danger:hover {
 .wf-title-buttons { display: flex; flex: none; height: 100%; }
 .wf-title-buttons i { width: 46px; height: 100%; background: center / 10px 10px no-repeat; }
 .wf-title-buttons i[data-off] { opacity: 0.3; }
-.wf-title-buttons .wf-min { background-image: url("data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20viewBox%3D%220%200%2010%2010%22%3E%3Cpath%20d%3D%22M0%205h10%22%20stroke%3D%22%23000%22%20stroke-width%3D%221%22%2F%3E%3C%2Fsvg%3E"); }
-.wf-title-buttons .wf-max { background-image: url("data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20viewBox%3D%220%200%2010%2010%22%3E%3Crect%20x%3D%22.5%22%20y%3D%22.5%22%20width%3D%229%22%20height%3D%229%22%20rx%3D%221%22%20fill%3D%22none%22%20stroke%3D%22%23000%22%20stroke-width%3D%221%22%2F%3E%3C%2Fsvg%3E"); }
-.wf-title-buttons .wf-close { background-image: url("data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20viewBox%3D%220%200%2010%2010%22%3E%3Cpath%20d%3D%22M0%200l10%2010M10%200L0%2010%22%20stroke%3D%22%23000%22%20stroke-width%3D%221%22%2F%3E%3C%2Fsvg%3E"); }
+:is(.wf-title-buttons, .wf-controlbox) .wf-min { background-image: url("data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20viewBox%3D%220%200%2010%2010%22%3E%3Cpath%20d%3D%22M0%205h10%22%20stroke%3D%22%23000%22%20stroke-width%3D%221%22%2F%3E%3C%2Fsvg%3E"); }
+:is(.wf-title-buttons, .wf-controlbox) .wf-max { background-image: url("data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20viewBox%3D%220%200%2010%2010%22%3E%3Crect%20x%3D%22.5%22%20y%3D%22.5%22%20width%3D%229%22%20height%3D%229%22%20rx%3D%221%22%20fill%3D%22none%22%20stroke%3D%22%23000%22%20stroke-width%3D%221%22%2F%3E%3C%2Fsvg%3E"); }
+:is(.wf-title-buttons, .wf-controlbox) .wf-close { background-image: url("data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20viewBox%3D%220%200%2010%2010%22%3E%3Cpath%20d%3D%22M0%200l10%2010M10%200L0%2010%22%20stroke%3D%22%23000%22%20stroke-width%3D%221%22%2F%3E%3C%2Fsvg%3E"); }
 .wf-client { position: relative; overflow: hidden; border-radius: 0 0 7px 7px; }
 .wf-title[hidden] + .wf-client { border-radius: 7px; }
 .wf-corner {
@@ -2007,7 +2007,56 @@ button.danger:hover {
 .wf-datagridview { background: linear-gradient(#e9e9e9 22px, #ababab 22px, #ababab 23px, #fff 23px); }
 .wf-picturebox { outline: 1px dashed #9a9a9a; outline-offset: -1px; display: grid; place-items: center; }
 .wf-progressbar { border: 1px solid #bcbcbc; background: #e6e6e6; }
-.wf-progress { display: block; width: 35%; height: 100%; background: #06b025; }
+.wf-progress { display: block; width: 0; height: 100%; background: #06b025; }
+.wf-vendor .wf-progress { background: #5e94ff; }
+.wf-vendor[data-checked] .wf-check { background: #5e94ff; border-color: #5e94ff; box-shadow: inset 0 0 0 2px #5e94ff, inset 0 0 0 4px #fff; border-radius: 2px; }
+/* A window's own – ▢ ✕ button (Guna2ControlBox): the glyphs are the title bar's. */
+.wf-controlbox { display: grid; place-items: center; background: transparent; }
+.wf-controlbox > i { position: static; width: 100%; height: 100%; background: center / 10px 10px no-repeat; }
+/* Guna: flat tabs and a group box with a header strip. */
+.wf-tabs-flat > .wf-tabs { height: var(--tab-h); padding: 0; align-items: stretch; background: #fff; }
+.wf-tabs-flat > .wf-tabs > .wf-tab {
+  width: var(--tab-w);
+  display: grid;
+  place-items: center;
+  padding: 0;
+  border: 0;
+  border-bottom: 3px solid transparent;
+  background: #fff;
+  color: #9ca0a7;
+  overflow: hidden;
+}
+.wf-tabs-flat > .wf-tabs > .wf-tab-on { color: #1f2328; font-weight: 600; border-bottom-color: #4c8dff; padding: 0; }
+.wf-tabs-flat > .wf-tabbody { inset: var(--tab-h) 0 0 0; border: 0; }
+.wf-tabs-flat > .wf-tabbody > .wf { margin: 0; }
+.wf-tabs-flat[data-aside] > .wf-tabs { flex-direction: column; width: var(--tab-w); height: 100%; background: #212a3a; }
+.wf-tabs-flat[data-aside] > .wf-tabs > .wf-tab { height: var(--tab-h); flex: none; background: #212a3a; color: #9ca0a7; border-bottom: 0; border-left: 3px solid transparent; }
+.wf-tabs-flat[data-aside] > .wf-tabs > .wf-tab-on { background: #1d2532; color: #fff; border-left-color: #4c8dff; }
+.wf-tabs-flat[data-aside] > .wf-tabbody { inset: 0 0 0 var(--tab-w); }
+.wf-group-flat { border: 1px solid #d5dadf; background: #fff; }
+.wf-group-flat::before { display: none; }
+.wf-group-flat > .wf-caption {
+  left: 0;
+  right: 0;
+  top: 0;
+  height: 40px;
+  display: flex;
+  align-items: center;
+  padding: 0 10px;
+  background: #d5dadf;
+  font-weight: 600;
+}
+/* A picture on a button or label: only a sign that there is one. */
+.wf-image {
+  flex: none;
+  width: 16px;
+  height: 13px;
+  margin: 0 3px;
+  border: 1.5px solid currentColor;
+  border-radius: 2px;
+  opacity: 0.75;
+  background: linear-gradient(135deg, transparent 55%, currentColor 56%) no-repeat;
+}
 .wf-menustrip, .wf-toolstrip, .wf-statusstrip { display: flex; align-items: center; gap: 2px; padding: 0 4px; background: #fff; }
 .wf-statusstrip { background: #f0f0f0; border-top: 1px solid #d9d9d9; }
 .wf-item { padding: 2px 7px; }
@@ -2516,7 +2565,7 @@ body.resizing iframe { pointer-events: none; }
 .problem-row small { flex: none; color: var(--muted); max-width: 45%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .run-config { max-width: 130px; padding: 2px 4px; border: 1px solid var(--line); border-radius: 6px; background: var(--bg); color: var(--text); font: inherit; font-size: 12px; }
 /* NuGet: a wider pop-up with a search, the results and what the project already uses. */
-.popup.nuget { width: min(620px, 100%); max-height: calc(100vh - 70px); }
+.popup.nuget { width: min(780px, 100%); max-height: calc(100vh - 70px); }
 .nuget-pick, .nuget-search { width: 100%; }
 .nuget-pick { padding: 5px 8px; border: 1px solid var(--line); border-radius: 8px; background: var(--bg); color: var(--text); font: inherit; }
 .nuget-list { display: flex; flex-direction: column; gap: 1px; }
@@ -2548,6 +2597,32 @@ body.resizing iframe { pointer-events: none; }
 .nuget-side i { font-style: normal; color: var(--muted); font-size: 11.5px; }
 .nuget-side .fix-btn { padding: 3px 10px; border: 1px solid var(--line); border-radius: 6px; }
 .nuget-side .fix-btn:not(:disabled):hover { background: var(--bg); }
+.nuget-ver {
+  height: 24px;
+  max-width: 120px;
+  padding: 0 4px;
+  font: inherit;
+  font-size: 12px;
+  color: var(--text);
+  background: var(--bg);
+  border: 1px solid var(--line);
+  border-radius: 6px;
+}
+.nuget-side { display: flex; align-items: center; gap: 6px; flex: none; }
+.nuget-fit { display: flex; flex-wrap: wrap; gap: 2px 10px; font-size: 11px; }
+.nuget-fit:empty { display: none; }
+.nuget-fit-ok { color: #2e9d5b; }
+.nuget-fit-warn { color: #c98a00; }
+.nuget-fit-bad { color: #e5484d; }
+.nuget-head small { margin-left: 8px; font-weight: 400; color: var(--muted); }
+.nuget-head .nuget-updates { color: var(--accent); }
+.nuget-head .fix-btn { margin-left: 8px; }
+button.nuget-fold[hidden] { display: none; }
+.popup.nuget .popup-body { overflow-x: hidden; }
+.nuget-fit b { font-weight: 600; color: var(--muted); }
+button.nuget-fold { display: block; width: 100%; text-align: left; background: none; border: 0; cursor: pointer; font: inherit; }
+.nuget-along .nuget-row { padding: 3px 8px; }
+.nuget-along .nuget-icon { width: 22px; height: 22px; font-size: 11px; border-radius: 5px; }
 .nuget-row .icon[data-ask] { color: #e5484d; border-color: #e5484d; }
 .new-where { display: flex; align-items: center; gap: 8px; }
 .new-where small { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--muted); }

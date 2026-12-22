@@ -91,9 +91,10 @@ const DRAWN = [
   "GroupBox", "ComboBox", "CheckBox", "TreeView", "ListView", "TextBox", "ListBox", "TabPage", "Button", "Label", "Panel",
 ];
 /** Kinds the designer handles by their own name although they are not in `DRAWN`. */
-const OWN = new Set(["MenuStrip", "ToolStrip", "StatusStrip", "ContextMenuStrip", "MonthCalendar", "PropertyGrid", "WebBrowser", "WebView2", "UserControl", "DomainUpDown"]);
+const OWN = new Set(["ControlBox", "MenuStrip", "ToolStrip", "StatusStrip", "ContextMenuStrip", "MonthCalendar", "PropertyGrid", "WebBrowser", "WebView2", "UserControl", "DomainUpDown"]);
 /** Names that say what the control is in other words (DevExpress, Telerik, Syncfusion…), tried in this order. */
 const ALIASES: [RegExp, string][] = [
+  [/ControlBox$/, "ControlBox"], // the – ▢ ✕ buttons of a window that draws its own title bar
   [/Switch/, "ToggleSwitch"],
   [/^(Simple|Drop ?Down|Split)Button/, "Button"],
   [/DropDownList|LookUpEdit|ComboBoxEdit|ComboDropDown|AutoComplete|MultiSelect/, "ComboBox"],
@@ -127,6 +128,21 @@ export function lookOf(kind: string): string {
   if (DRAWN.includes(kind) || OWN.has(kind) || kind in COMPONENTS || /^ToolStrip|Strip$|Dialog$|Provider$/.test(kind)) return kind;
   for (const [pattern, look] of ALIASES) if (pattern.test(kind)) return look;
   return DRAWN.find((known) => kind.includes(known)) ?? kind;
+}
+
+/**
+ * A caption as Windows shows it: "&Save" is "Save" with the S underlined (Alt+S presses it),
+ * "&&" is a plain "&". `at` is the place of the underlined letter, -1 when there is none.
+ */
+export function mnemonic(text: string): { text: string; at: number } {
+  let out = "";
+  let at = -1;
+  for (let i = 0; i < text.length; i++) {
+    if (text[i] !== "&" || i === text.length - 1) out += text[i];
+    else if (text[i + 1] === "&") out += text[++i];
+    else if (at < 0) at = out.length;
+  }
+  return { text: out, at };
 }
 
 /** Does the library paint its controls flat, in its own colours (Guna and its twin Siticone)? */
@@ -302,6 +318,38 @@ export const GUNA_SIZE: Record<string, [number, number]> = {
   Guna2Separator: [200, 10],
 };
 
+/**
+ * Syncfusion's common controls, each with the class a new one is created as (their namespaces
+ * differ: the older "Windows.Forms" family and the newer "WinForms" one starting with Sf).
+ */
+export const SYNCFUSION: Record<string, string> = {
+  SfButton: "Syncfusion.WinForms.Controls.SfButton",
+  ButtonAdv: "Syncfusion.Windows.Forms.ButtonAdv",
+  AutoLabel: "Syncfusion.Windows.Forms.Tools.AutoLabel",
+  TextBoxExt: "Syncfusion.Windows.Forms.Tools.TextBoxExt",
+  MaskedEditBox: "Syncfusion.Windows.Forms.Tools.MaskedEditBox",
+  IntegerTextBox: "Syncfusion.Windows.Forms.Tools.IntegerTextBox",
+  DoubleTextBox: "Syncfusion.Windows.Forms.Tools.DoubleTextBox",
+  CurrencyTextBox: "Syncfusion.Windows.Forms.Tools.CurrencyTextBox",
+  NumericUpDownExt: "Syncfusion.Windows.Forms.Tools.NumericUpDownExt",
+  CheckBoxAdv: "Syncfusion.Windows.Forms.Tools.CheckBoxAdv",
+  RadioButtonAdv: "Syncfusion.Windows.Forms.Tools.RadioButtonAdv",
+  ToggleButton: "Syncfusion.Windows.Forms.Tools.ToggleButton",
+  ComboBoxAdv: "Syncfusion.Windows.Forms.Tools.ComboBoxAdv",
+  SfComboBox: "Syncfusion.WinForms.ListView.SfComboBox",
+  DateTimePickerAdv: "Syncfusion.Windows.Forms.Tools.DateTimePickerAdv",
+  SfDateTimeEdit: "Syncfusion.WinForms.Input.SfDateTimeEdit",
+  ProgressBarAdv: "Syncfusion.Windows.Forms.Tools.ProgressBarAdv",
+  GradientPanel: "Syncfusion.Windows.Forms.Tools.GradientPanel",
+  TabControlAdv: "Syncfusion.Windows.Forms.Tools.TabControlAdv",
+  SplitContainerAdv: "Syncfusion.Windows.Forms.Tools.SplitContainerAdv",
+  SfDataGrid: "Syncfusion.WinForms.DataGrid.SfDataGrid",
+  GridControl: "Syncfusion.Windows.Forms.Grid.GridControl",
+  GridGroupingControl: "Syncfusion.Windows.Forms.Grid.Grouping.GridGroupingControl",
+  SfListView: "Syncfusion.WinForms.ListView.SfListView",
+  TreeViewAdv: "Syncfusion.Windows.Forms.Tools.TreeViewAdv",
+};
+
 /** Classes that need their full name: `Timer` alone could also be System.Threading.Timer. */
 const FULL_NAME: Record<string, string> = { Timer: "System.Windows.Forms.Timer", PrintDocument: "System.Drawing.Printing.PrintDocument", FileSystemWatcher: "System.IO.FileSystemWatcher" };
 
@@ -380,7 +428,7 @@ export function addControl(form: Form, kind: string, parent: string, x: number, 
   const look = lookOf(kind);
   const foreign = look !== kind || !!GUNA_SIZE[kind] || GUNA_COMPONENTS.includes(kind);
   const written = form.controls.find((c) => c.kind === kind)?.class;
-  const type = FULL_NAME[kind] ?? (foreign ? (written ?? (/^Guna2/.test(kind) ? `Guna.UI2.WinForms.${kind}` : kind)) : `${form.qualified ? "System.Windows.Forms." : ""}${kind}`);
+  const type = FULL_NAME[kind] ?? (foreign ? (written ?? SYNCFUSION[kind] ?? (/^Guna2/.test(kind) ? `Guna.UI2.WinForms.${kind}` : kind)) : `${form.qualified ? "System.Windows.Forms." : ""}${kind}`);
   const indent = `${indentOf(lineAt(form.end_line))}    `;
   const isItem = ITEM_KINDS.has(kind);
   const isComponent = kind in COMPONENTS;
