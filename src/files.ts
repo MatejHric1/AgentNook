@@ -7,7 +7,7 @@ import { mountDesigner } from "./designer";
 import { mountProject, mountSettings } from "./project-view";
 import { projectProp, safeNamespace, settingsCode, withSettingsItems, writeSettings } from "./project-model";
 import { findHandler, formTemplate, handlerMethod, namespaceOf, renamed } from "./designer-model";
-import { openPicture } from "./popup";
+import { openDocument, openPicture } from "./popup";
 import { buildTrouble, isChatFolder, isPicturePath, localUrl, nestedFiles, parseBuildLine, quoteCode, relativeTo } from "./format";
 import { registerCSharp } from "./csharp";
 import { iconKind, iconUrl } from "./file-icons";
@@ -572,6 +572,17 @@ async function openFile(path: string) {
       const names = beside.includes(path) ? beside : [path];
       const all = names.map(reader);
       openPicture(all[names.indexOf(path)], all);
+    } catch (error) {
+      showNote(t(String(error)));
+    }
+    return;
+  }
+  // A PDF is shown in a pop-up too (the project's own little server hands it to the built-in viewer).
+  if (/\.pdf$/i.test(path)) {
+    try {
+      const whole = `${root}\\${path.replace(/\//g, "\\")}`;
+      const port = await invoke<number>("preview_serve", { root });
+      openDocument(path.split("/").pop()!, `http://127.0.0.1:${port}/${path.split("/").map(encodeURIComponent).join("/")}`, () => void invoke("reveal_file", { path: whole }));
     } catch (error) {
       showNote(t(String(error)));
     }
