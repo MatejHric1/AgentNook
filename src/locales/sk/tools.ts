@@ -381,4 +381,10 @@ export const tools: Record<string, string> = {
   "Document": "Dokument",
   "The file's content did not arrive.": "Obsah súboru neprišiel.",
   "This font is not available.": "Toto písmo nie je dostupné.",
+  "Cut out": "Vystrihnúť",
+  "Draw a frame around something on the page: it becomes a picture you can move": "Nakresli rámik okolo niečoho na strane: stane sa z toho obrázok, ktorý sa dá posunúť",
+  "Draw a frame around what you want to move.": "Nakresli rámik okolo toho, čo chceš posunúť.",
+  "Double click to move or rewrite this text": "Dvojklik: tento text sa dá posunúť alebo prepísať",
+  "There is nothing of the file on this page to cut out.": "Na tejto strane nie je nič zo súboru, čo by sa dalo vystrihnúť.",
+  "Double click a text of the page to move or rewrite it; \"Cut out\" moves anything else.": "Dvojklik na text strany ho dovolí posunúť alebo prepísať; „Vystrihnúť“ posunie čokoľvek iné.",
 };

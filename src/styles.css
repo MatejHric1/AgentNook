@@ -2731,3 +2731,6 @@ button.nuget-fold { display: block; width: 100%; text-align: left; background: n
 .pdf-box { outline: 1px dashed rgba(0, 0, 0, 0.18); }
 .pdf-handle { position: absolute; right: -4px; bottom: -4px; width: 8px; height: 8px; background: #fff; border: 1px solid #3b82f6; box-sizing: border-box; cursor: nwse-resize; }
 .popup.document .popup-head .icon + .icon { margin-left: 0; }
+.pdf-ghost { position: absolute; box-sizing: border-box; cursor: default; }
+.pdf-ghost:hover { outline: 1px dashed rgba(59, 130, 246, 0.8); background: rgba(59, 130, 246, 0.08); }
+.pdf-scroll[data-placing] .pdf-ghost { pointer-events: none; }

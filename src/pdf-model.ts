@@ -213,6 +213,44 @@ export async function writePdf(base: Uint8Array | null, pages: Page[], fontFile:
   return out.save();
 }
 
+/** A piece of text as it lies on a page of the file: where it starts, its baseline (from the top), letter size and width. */
+export type Piece = { text: string; x: number; base: number; size: number; w: number; font: FontFamily; bold: boolean };
+
+/**
+ * A PDF stores text in pieces (a word, half a word, one letter). Pieces standing on the same
+ * line right after one another are joined, so a click takes the whole line and not three letters.
+ */
+export function textLines(pieces: Piece[]): Piece[] {
+  const sorted = pieces.filter((piece) => piece.text.trim() && piece.size > 1).sort((a, b) => a.base - b.base || a.x - b.x);
+  const out: Piece[] = [];
+  for (const piece of sorted) {
+    const last = out.find((line) => Math.abs(line.base - piece.base) < 1 && Math.abs(line.size - piece.size) < 0.5 && piece.x >= line.x && piece.x - (line.x + line.w) < piece.size * 1.2);
+    if (!last) {
+      out.push({ ...piece });
+      continue;
+    }
+    // A visible gap between two pieces was a space, even when the file did not write one.
+    const gap = piece.x - (last.x + last.w);
+    last.text += (gap > piece.size * 0.15 && !/\s$/.test(last.text) && !/^\s/.test(piece.text) ? " " : "") + piece.text;
+    last.w = piece.x + piece.w - last.x;
+  }
+  return out.map((line) => ({ ...line, text: line.text.trim() }));
+}
+
+/**
+ * Lifts a line of the file's own text off the page: a box in the paper's colour covers the
+ * original and a text item with the same words lies exactly over it – that one can be moved
+ * and rewritten. The letters are ours (Arial…), so the shape differs a little from the original.
+ */
+export function liftText(line: Piece, page: { w: number }, paper: string, ink: string): [BoxItem, TextItem] {
+  const size = Math.round(line.size * 10) / 10;
+  return [
+    { kind: "box", x: Math.floor(line.x - 1), y: Math.floor(line.base - size * 0.95), w: Math.ceil(line.w + 3), h: Math.ceil(size * 1.3), color: paper },
+    // Our letters may be wider than the original ones: room to spare, so the line does not wrap.
+    { kind: "text", x: Math.round(line.x), y: Math.round((line.base - size * 0.97) * 10) / 10, w: Math.round(Math.min(page.w - line.x - 2, line.w * 1.35 + 16)), text: line.text, size, bold: line.bold, font: line.font, color: ink },
+  ];
+}
+
 /** The size a picture gets when it is put on a page: its own, but no more than 60 % of the page. */
 export function fitPicture(width: number, height: number, page: { w: number; h: number }): { w: number; h: number } {
   const scale = Math.min(1, (page.w * 0.6) / width, (page.h * 0.6) / height);

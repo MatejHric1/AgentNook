@@ -2,7 +2,7 @@
 import { readFileSync } from "node:fs";
 import { PDFDocument } from "pdf-lib";
 import { describe, expect, it } from "vitest";
-import { A4, type Item, type Page, colorParts, fitPicture, openPdf, wrapText, writePdf } from "./pdf-model";
+import { A4, type Item, type Page, colorParts, fitPicture, liftText, openPdf, textLines, wrapText, writePdf } from "./pdf-model";
 
 // The fonts of Windows; on another system these tests have nothing to write with and are skipped.
 const fonts = "C:/Windows/Fonts";
@@ -72,5 +72,20 @@ describe("writing and reading a PDF", () => {
     source.addPage([100, 400]).setRotation({ type: "degrees", angle: 90 } as never);
     const opened = await openPdf(await source.save());
     expect(opened.pages[0]).toMatchObject({ w: 400, h: 100, locked: true });
+  });
+});
+
+describe("the file's own text", () => {
+  const piece = (text: string, x: number, w: number, base = 100) => ({ text, x, base, size: 10, w, font: "sans" as const, bold: false });
+  it("joins the pieces of a line and keeps lines apart", () => {
+    const lines = textLines([piece("plán", 131, 20), piece("Denný", 100, 28), piece("Úlohy", 100, 26, 130), piece(" ", 128, 3), piece("ďaleko", 300, 30)]);
+    expect(lines.map((line) => line.text)).toEqual(["Denný plán", "ďaleko", "Úlohy"]);
+    expect(lines[0]).toMatchObject({ x: 100, w: 51 });
+  });
+  it("lifts a line: a cover where it was and the same words over it", () => {
+    const [cover, words] = liftText(piece("Denný plán", 100, 51), { w: 595 }, "#fefefe", "#112233");
+    expect(cover).toEqual({ kind: "box", x: 99, y: 90, w: 54, h: 13, color: "#fefefe" });
+    expect(words).toMatchObject({ kind: "text", x: 100, y: 90.3, text: "Denný plán", size: 10, color: "#112233" });
+    expect(words.w).toBeGreaterThan(51);
   });
 });
