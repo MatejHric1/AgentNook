@@ -735,6 +735,16 @@ let differ: import("monaco-editor").editor.IStandaloneDiffEditor | null = null;
 let diffPath: string | null = null;
 const spare: Model[] = []; // texts made only for the comparison
 let diffAgainst: OpenFile | null = null; // two files of the project are compared: this one is on the left
+// Ctrl + wheel in a comparison: the size of the letters of each side (left, right), and whether both follow.
+const diffSizes = [13, 13];
+const DIFF_LINK_KEY = "agentnook.diff.zoomlink";
+const diffLink = document.querySelector<HTMLButtonElement>("#diff-link")!;
+diffLink.setAttribute("aria-pressed", String(localStorage.getItem(DIFF_LINK_KEY) === "1"));
+diffLink.addEventListener("click", () => {
+  const on = diffLink.getAttribute("aria-pressed") !== "true";
+  diffLink.setAttribute("aria-pressed", String(on));
+  remember(DIFF_LINK_KEY, on ? "1" : "0");
+});
 let diffBack: string | null = null; // the file to show again when the comparison of two files closes
 let diffPlain = false; // the comparison only shows (Git): nothing to accept or put back
 let opensItself = false; // the view is being opened to show one file: do not reopen the last one
@@ -792,6 +802,19 @@ export async function showDiff(ask: { path: string; original: string; deleted: b
       scrollBeyondLastLine: false,
       originalEditable: false,
     });
+    const both = [differ.getOriginalEditor(), differ.getModifiedEditor()];
+    both.forEach((one, side) => {
+      one.getContainerDomNode().addEventListener("wheel", (event) => {
+        if (!event.ctrlKey) return;
+        event.preventDefault();
+        event.stopPropagation();
+        const together = diffLink.getAttribute("aria-pressed") === "true";
+        for (const which of together ? [0, 1] : [side]) {
+          diffSizes[which] = Math.min(40, Math.max(8, diffSizes[which] + (event.deltaY < 0 ? 1 : -1)));
+          both[which].updateOptions({ fontSize: diffSizes[which] });
+        }
+      }, { capture: true, passive: false });
+    });
     for (const one of [differ.getModifiedEditor(), differ.getOriginalEditor()]) {
       one.addCommand(monaco.KeyMod.CtrlCmd | monaco.KeyCode.KeyS, () => void save());
       one.onDidChangeModelContent(() => diffAgainst && (renderHead(), autosaveSoon()));
@@ -808,6 +831,9 @@ export async function showDiff(ask: { path: string; original: string; deleted: b
   differ.setModel({ original: ask.against?.model ?? temporary(ask.original, "before"), modified: fixed ? temporary(ask.text ?? "", "after") : current!.model });
   // Two files compared: both are real, both can be edited. Otherwise the left side is only "how it was".
   differ.updateOptions({ readOnly: fixed, originalEditable: !!ask.against });
+  // The options above are handed to both sides anew: each gets back the size its reader chose.
+  differ.getOriginalEditor().updateOptions({ fontSize: diffSizes[0] });
+  differ.getModifiedEditor().updateOptions({ fontSize: diffSizes[1] });
   diffPath = ask.path;
   diffAgainst = ask.against ?? null;
   // With a `note` the bar only says what is compared; otherwise changes.ts fills it in.

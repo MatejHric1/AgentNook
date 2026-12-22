@@ -120,6 +120,8 @@ export const chat: Record<string, string> = {
   "Project files and the code editor (Ctrl+E)": "Súbory projektu a editor kódu (Ctrl+E)",
   "Save": "Uložiť",
   "Format": "Formátovať",
+  "Zoom both sides": "Približovať obe strany",
+  "Ctrl + mouse wheel makes the letters bigger on both sides at once (off: only on the side under the mouse)": "Ctrl + koliesko zväčší písmo na oboch stranách naraz (vypnuté: len na strane pod myšou)",
   "✕ Close the comparison": "✕ Zavrieť porovnanie",
   "Compare with a file from elsewhere…": "Porovnať so súborom odinakiaľ…",
   "{0} (from elsewhere, read only) ↔ {1}": "{0} (odinakiaľ, len na čítanie) ↔ {1}",
