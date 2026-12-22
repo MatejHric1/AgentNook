@@ -1639,13 +1639,15 @@ button.danger:hover {
 .code-host { flex: 1; min-height: 0; }
 /* The main editor and the files opened beside it. */
 .code-row { flex: 1; min-height: 0; min-width: 0; display: flex; position: relative; }
-.code-row > .code-host { min-width: 0; }
-.code-row:has(> #code-host[hidden]) { display: none; }
+.code-main { flex: 1; min-width: 0; display: flex; flex-direction: column; }
+.code-row:has(#code-host[hidden]) { display: none; }
+.side-head[hidden] { display: none; }
+.tree-row[data-compare] { outline: 1px dashed var(--accent); outline-offset: -1px; }
 .code-side { flex: 1; min-width: 0; display: flex; flex-direction: column; border-left: 1px solid var(--line); }
 .code-side[hidden] { display: none; }
 .side-head { display: flex; align-items: center; gap: 6px; padding: 2px 4px 2px 10px; font-size: 12px; color: var(--muted); border-bottom: 1px solid var(--line); }
 .side-head span { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.side-head .icon { padding: 0 6px; }
+.side-head .icon { padding: 0 6px; font-size: 12px; }
 .side-body { flex: 1; min-height: 0; }
 .code-row[data-drop]::after { content: ""; position: absolute; top: 0; bottom: 0; right: 0; width: 50%; background: color-mix(in srgb, var(--accent) 18%, transparent); border-left: 2px solid var(--accent); pointer-events: none; z-index: 5; }
 .file-tab[data-side] span:first-child { text-decoration: underline dotted; text-underline-offset: 3px; }
