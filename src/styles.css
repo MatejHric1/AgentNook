@@ -657,6 +657,28 @@ button.primary {
 .popup.document .popup-head .icon { margin-left: auto; margin-right: 6px; font-weight: 400; font-size: 12px; }
 .popup.document .popup-body { flex: 1; min-height: 0; padding: 0; overflow: hidden; }
 .popup.document iframe { flex: 1; width: 100%; border: 0; background: #fff; border-radius: 0 0 12px 12px; }
+/* Chats from all projects (history.ts) */
+.popup.all-chats { width: min(620px, 100%); }
+.all-chats-list { display: flex; flex-direction: column; min-height: 80px; }
+.all-chats-folder { display: flex; align-items: baseline; gap: 8px; padding: 10px 6px 3px; }
+.all-chats-folder[hidden], .all-chats-row[hidden] { display: none; }
+.all-chats-folder small { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--muted); font-size: 11px; }
+.all-chats-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 5px 8px 5px 14px;
+  font: inherit;
+  text-align: left;
+  color: var(--text);
+  background: none;
+  border: 0;
+  border-radius: 7px;
+  cursor: pointer;
+}
+.all-chats-row:hover, .all-chats-row:focus-visible { background: var(--raised); outline: none; }
+.all-chats-row span { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.all-chats-row small { flex: none; color: var(--muted); font-size: 11px; }
 .picture-nav { display: flex; align-items: center; gap: 4px; margin-left: auto; margin-right: 6px; font-weight: 400; }
 .picture-nav .icon { padding: 0 8px; font-size: 17px; line-height: 22px; }
 .picture-count { min-width: 40px; text-align: center; color: var(--muted); font-size: 12px; font-variant-numeric: tabular-nums; }

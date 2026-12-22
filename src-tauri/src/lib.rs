@@ -195,13 +195,21 @@ async fn new_chat(state: State<'_, AppState>, tab: String) -> Result<Value, Stri
     new_session(&state, &tab).await
 }
 
-/// The list of older conversations in the tab's folder.
+/// The list of older conversations in the tab's folder – or, with `all`, in every folder
+/// the agent has ever worked in (each one then says which folder it belongs to). A long list
+/// comes in pages: `cursor` is what the previous page gave as `nextCursor`.
 #[tauri::command]
-async fn list_sessions(state: State<'_, AppState>, tab: String) -> Result<Value, String> {
+async fn list_sessions(state: State<'_, AppState>, tab: String, all: Option<bool>, cursor: Option<String>) -> Result<Value, String> {
     let tab = state.tab(&tab)?;
-    tab.agent
-        .request("session/list", json!({ "cwd": tab.cwd }))
-        .await
+    // `json!({})` is an empty object; the fields are added only when they are wanted.
+    let mut params = json!({});
+    if all != Some(true) {
+        params["cwd"] = json!(tab.cwd);
+    }
+    if let Some(cursor) = cursor {
+        params["cursor"] = json!(cursor);
+    }
+    tab.agent.request("session/list", params).await
 }
 
 /// Permanently deletes a conversation from disk (and from the "Conversations" list).

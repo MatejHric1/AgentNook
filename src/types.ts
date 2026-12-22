@@ -94,6 +94,8 @@ export interface SessionInfo {
   sessionId: string;
   title?: string | null;
   updatedAt?: string | null;
+  /** The folder the chat belongs to (given when chats of all folders are listed). */
+  cwd?: string | null;
 }
 
 export interface AuthMethod {

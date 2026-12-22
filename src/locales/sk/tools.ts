@@ -306,4 +306,9 @@ export const tools: Record<string, string> = {
   "Next picture (→)": "Ďalší obrázok (→)",
   "Keep the window above other programs": "Okno vždy nad ostatnými programami",
   "Another tab for {0}": "Ďalšia karta pre {0}",
+  "Chats from all projects…": "Rozhovory zo všetkých projektov…",
+  "Chats from all projects": "Rozhovory zo všetkých projektov",
+  "Search by name or folder…": "Hľadať podľa mena alebo priečinka…",
+  "No folder": "Bez priečinka",
+  "No saved chats yet.": "Zatiaľ žiadne uložené rozhovory.",
 };

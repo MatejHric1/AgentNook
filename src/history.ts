@@ -4,14 +4,15 @@ import { invoke } from "@tauri-apps/api/core";
 import { setStatus } from "./chrome";
 import { menuEl } from "./dom";
 import { saveChat } from "./export";
-import { matchesQuery, pinnedFirst, timeAgo } from "./format";
+import { folderName, matchesQuery, pinnedFirst, timeAgo } from "./format";
+import { openPopup, closePopup } from "./popup";
 import { t } from "./i18n";
 import { closeMenu, menuItem, menuItemWithTrash, menuSearch } from "./menu";
 import { addMessage, append, showError } from "./messages";
 import { applySession, reapplyPrefs } from "./settings-panel";
 import { remember } from "./store";
-import { active } from "./state";
-import { rememberChat, sessionReady } from "./tabs";
+import { active, tabs } from "./state";
+import { activate, createTab, rememberChat, renderEmpty, sessionReady } from "./tabs";
 import { Session, SessionInfo, Tab } from "./types";
 
 // Pinned chats: they stay at the top of the list. We remember only their ids.
@@ -52,6 +53,7 @@ export async function openHistory(refresh = false) {
   menuItem(t("＋ New chat"), "Ctrl+N", () => void newChat(tab));
   menuItem(t("Save this chat as a file…"), "Ctrl+Shift+S", () => void saveChat(tab));
   if (tab.resume) menuItem(t("Delete this chat…"), "Ctrl+D", () => askDeleteChat(tab));
+  menuItem(t("Chats from all projects…"), "", () => void openAllChats(tab));
   try {
     const result = await invoke<{ sessions?: SessionInfo[] }>("list_sessions", { tab: tab.id });
     if (menuEl.hidden || tab !== active) return; // the menu was closed in the meantime
@@ -83,6 +85,106 @@ export async function openHistory(refresh = false) {
     closeMenu();
     showError(tab, error);
   }
+}
+
+const samePlace = (a: string, b: string) => a.replace(/[\\/]+$/, "").toLowerCase() === b.replace(/[\\/]+$/, "").toLowerCase();
+
+/**
+ * Every chat this tab's agent (Claude, Codex…) has saved on this computer, whatever folder
+ * it was in – also the ones made in a terminal. A click opens the chat in a tab of its folder.
+ */
+export async function openAllChats(tab: Tab) {
+  closeMenu();
+  const body = openPopup(t("Chats from all projects"));
+  body.parentElement!.classList.add("all-chats");
+  const search = document.createElement("input");
+  search.className = "design-search";
+  search.spellcheck = false;
+  search.placeholder = t("Search by name or folder…");
+  const list = document.createElement("div");
+  list.className = "all-chats-list";
+  const note = document.createElement("div");
+  note.className = "git-note";
+  note.textContent = t("Loading…");
+  body.append(search, note, list);
+  search.focus();
+
+  // The list may come in pages; a few thousand chats is as far as we go.
+  const sessions: SessionInfo[] = [];
+  try {
+    let cursor: string | null = null;
+    for (let page = 0; page < 40; page++) {
+      const result: { sessions?: SessionInfo[]; nextCursor?: string | null } = await invoke("list_sessions", { tab: tab.id, all: true, cursor });
+      sessions.push(...(result.sessions ?? []));
+      cursor = result.nextCursor ?? null;
+      if (!cursor) break;
+    }
+  } catch (error) {
+    note.textContent = t(String(error));
+    return;
+  }
+  if (!list.isConnected) return; // the pop-up was closed meanwhile
+
+  // Grouped by folder; the folder with the newest chat comes first.
+  const newest = (a: SessionInfo, b: SessionInfo) => (b.updatedAt ?? "").localeCompare(a.updatedAt ?? "");
+  const groups = new Map<string, SessionInfo[]>();
+  for (const session of sessions.sort(newest)) {
+    const key = session.cwd ?? "";
+    groups.set(key, [...(groups.get(key) ?? []), session]);
+  }
+  const rows: { text: string; row: HTMLElement; head: HTMLElement }[] = [];
+  for (const [cwd, chats] of groups) {
+    const head = document.createElement("div");
+    head.className = "all-chats-folder";
+    const name = document.createElement("b");
+    name.textContent = cwd ? folderName(cwd) : t("No folder");
+    const where = document.createElement("small");
+    where.textContent = cwd;
+    head.append(name, where);
+    list.append(head);
+    for (const session of chats) {
+      const title = session.title || t("Untitled chat");
+      const row = document.createElement("button");
+      row.type = "button";
+      row.className = "all-chats-row";
+      const label = document.createElement("span");
+      label.textContent = title;
+      const when = document.createElement("small");
+      when.textContent = timeAgo(session.updatedAt);
+      row.append(label, when);
+      row.addEventListener("click", () => {
+        closePopup();
+        void openChatIn(tab, cwd || tab.cwd, session);
+      });
+      list.append(row);
+      rows.push({ text: `${title} ${cwd}`, row, head });
+    }
+  }
+  note.textContent = sessions.length ? "" : t("No saved chats yet.");
+  note.hidden = sessions.length > 0;
+  search.addEventListener("input", () => {
+    for (const { text, row } of rows) row.hidden = !matchesQuery(text, search.value);
+    // A folder with nothing left under it hides too.
+    for (const head of new Set(rows.map((r) => r.head))) head.hidden = !rows.some((r) => r.head === head && !r.row.hidden);
+  });
+  search.addEventListener("keydown", (event) => {
+    if (event.key === "Enter") rows.find((r) => !r.row.hidden)?.row.click();
+  });
+}
+
+/** Opens a chat in a tab of its own folder: this tab, another open one, or a new one. */
+async function openChatIn(from: Tab, cwd: string, session: SessionInfo) {
+  const idle = (tab: Tab) => samePlace(tab.cwd, cwd) && tab.provider === from.provider && !tab.busy;
+  const tab = idle(from) ? from : tabs.find(idle);
+  if (tab?.sessionId) {
+    activate(tab);
+    return loadChat(tab, session);
+  }
+  // A tab that has not started yet (or a new one) loads the chat as its "last chat" when it starts.
+  const target = tab ?? createTab(crypto.randomUUID(), cwd, from.provider);
+  target.resume = session.sessionId;
+  activate(target);
+  renderEmpty();
 }
 
 /**
