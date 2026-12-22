@@ -15,7 +15,8 @@ export type FontFamily = "sans" | "serif" | "mono";
 export type TextItem = { kind: "text"; x: number; y: number; w: number; text: string; size: number; bold: boolean; font: FontFamily; color: string };
 export type ImageItem = { kind: "image"; x: number; y: number; w: number; h: number; data: string; mime: "image/png" | "image/jpeg" };
 /** A filled box: white by default, to cover something on the page before writing over it. */
-export type BoxItem = { kind: "box"; x: number; y: number; w: number; h: number; color: string };
+/** `fixed` = it covers the place something was lifted from: it stays there and cannot be grabbed. */
+export type BoxItem = { kind: "box"; x: number; y: number; w: number; h: number; color: string; fixed?: boolean };
 export type Item = TextItem | ImageItem | BoxItem;
 
 export type Page = {
@@ -245,7 +246,7 @@ export function textLines(pieces: Piece[]): Piece[] {
 export function liftText(line: Piece, page: { w: number }, paper: string, ink: string): [BoxItem, TextItem] {
   const size = Math.round(line.size * 10) / 10;
   return [
-    { kind: "box", x: Math.floor(line.x - 1), y: Math.floor(line.base - size * 0.95), w: Math.ceil(line.w + 3), h: Math.ceil(size * 1.3), color: paper },
+    { kind: "box", x: Math.floor(line.x - 1), y: Math.floor(line.base - size * 0.95), w: Math.ceil(line.w + 3), h: Math.ceil(size * 1.3), color: paper, fixed: true },
     // Our letters may be wider than the original ones: room to spare, so the line does not wrap.
     { kind: "text", x: Math.round(line.x), y: Math.round((line.base - size * 0.97) * 10) / 10, w: Math.round(Math.min(page.w - line.x - 2, line.w * 1.35 + 16)), text: line.text, size, bold: line.bold, font: line.font, color: ink },
   ];
@@ -317,6 +318,39 @@ export function inkBox(data: Uint8ClampedArray, width: number, height: number, p
     }
   }
   return { x: left, y: up, w: right - left + 1, h: down - up + 1, paper };
+}
+
+/**
+ * Like `inkBox`, for a picture whose letters are still in it: what is found grows sideways over
+ * its neighbours (closer than 0.6 of its height), so a click on a word takes the whole line of
+ * words and not one letter.
+ */
+export function inkLine(data: Uint8ClampedArray, width: number, height: number, px: number, py: number, reach: number): { x: number; y: number; w: number; h: number; paper: [number, number, number] } | null {
+  const first = inkBox(data, width, height, px, py, reach);
+  if (!first) return null;
+  const paper = first.paper;
+  const ink = (x: number, y: number) => {
+    const i = (y * width + x) * 4;
+    return Math.abs(data[i] - paper[0]) + Math.abs(data[i + 1] - paper[1]) + Math.abs(data[i + 2] - paper[2]) > 60;
+  };
+  let box = { x: first.x, y: first.y, w: first.w, h: first.h };
+  for (let round = 0; round < 300; round++) {
+    const gap = Math.max(2, Math.round(box.h * 0.6));
+    let hit: [number, number] | null = null;
+    for (let step = 1; step <= gap && !hit; step++) {
+      for (const x of [box.x + box.w - 1 + step, box.x - step]) {
+        if (x < 0 || x >= width) continue;
+        for (let y = box.y; y < box.y + box.h && !hit; y++) if (ink(x, y)) hit = [x, y];
+      }
+    }
+    const more = hit && inkBox(data, width, height, hit[0], hit[1], 0, paper);
+    if (!more) break;
+    const [right, bottom] = [Math.max(box.x + box.w, more.x + more.w), Math.max(box.y + box.h, more.y + more.h)];
+    box = { x: Math.min(box.x, more.x), y: Math.min(box.y, more.y), w: 0, h: 0 };
+    box.w = right - box.x;
+    box.h = bottom - box.y;
+  }
+  return { ...box, paper };
 }
 
 /**

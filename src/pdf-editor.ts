@@ -7,7 +7,7 @@ import { invoke } from "@tauri-apps/api/core";
 import * as pdfjs from "pdfjs-dist";
 import workerUrl from "pdfjs-dist/build/pdf.worker.min.mjs?url";
 import { t } from "./i18n";
-import { A4, type FontFamily, type Item, type Page, type Piece, type TextItem, fitPicture, inkBox, liftText, openPdf, paperOf, textLines, writePdf } from "./pdf-model";
+import { A4, type FontFamily, type Item, type Page, type Piece, type TextItem, fitPicture, inkBox, inkLine, liftText, openPdf, paperOf, textLines, writePdf } from "./pdf-model";
 import { closePopup, guardPopup, openPopup } from "./popup";
 
 pdfjs.GlobalWorkerOptions.workerSrc = workerUrl;
@@ -120,12 +120,14 @@ export async function openPdfEditor(root: string, path: string) {
   color.type = "color";
   color.title = t("Colour");
   const remove = button(t("Delete"), t("Delete the selected thing (Delete)"));
+  const back = button("↶", t("Step back (Ctrl+Z)"));
+  const forth = button("↷", t("Step forward (Ctrl+Y)"));
   const copy = button(t("Copy"), t("Make a copy of the selected thing (Ctrl+D)"));
   const hint = el("span", "pdf-hint");
   const save = button(t("Save"), "Ctrl+S", "primary pdf-save");
   const style = el("span", "pdf-style");
   style.append(fontPick, sizeBox, bold, color, copy, remove);
-  bar.append(pointer, addText, addPicture, addTick, addBox, addCut, addPage, style, hint, save);
+  bar.append(back, forth, pointer, addText, addPicture, addTick, addBox, addCut, addPage, style, hint, save);
   const scroll = el("div", "pdf-scroll");
   body.append(bar, scroll);
   const filePick = el("input");
@@ -133,10 +135,39 @@ export async function openPdfEditor(root: string, path: string) {
   filePick.accept = "image/png,image/jpeg,image/webp,image/gif,image/bmp";
 
   const say = (text: string) => (hint.textContent = text);
+  // --- Step back and forward ---
+  // Every change leaves the state before it on `undone`. A state is a copy of the pages and
+  // their items; the long texts in it (pictures) are shared, not copied, so it costs little.
+  const snap = (): Page[] => pages.map((page) => ({ ...page, items: page.items.map((item) => ({ ...item })) }));
+  let last = snap(); // the state after the latest change
+  const undone: Page[][] = [];
+  const redone: Page[][] = [];
   const changed = () => {
     dirty = true;
     save.disabled = false;
+    undone.push(last);
+    if (undone.length > 200) undone.shift();
+    redone.length = 0;
+    last = snap();
+    back.disabled = false;
+    forth.disabled = true;
   };
+  function travel(from: Page[][], to: Page[][]) {
+    if (editing) return; // while typing, Ctrl+Z belongs to the text
+    const state = from.pop();
+    if (!state) return;
+    to.push(last);
+    last = state;
+    pages = state;
+    last = snap(); // `pages` will be changed in place: the kept state must stay its own copy
+    picked = null;
+    held = null;
+    current = Math.min(current, pages.length - 1);
+    dirty = true;
+    say("");
+    render();
+    box.focus({ preventScroll: true });
+  }
 
   function renderBar() {
     const item = picked?.item;
@@ -156,6 +187,8 @@ export async function openPdfEditor(root: string, path: string) {
     addTick.setAttribute("aria-pressed", String(placing === "tick"));
     scroll.toggleAttribute("data-placing", !!placing);
     save.disabled = !dirty;
+    back.disabled = !undone.length;
+    forth.disabled = !redone.length;
   }
 
   // --- Drawing the pages ---
@@ -251,7 +284,11 @@ export async function openPdfEditor(root: string, path: string) {
   function ghosts(page: Page, layer: HTMLElement) {
     if (page.from === null || page.locked) return;
     for (const old of layer.querySelectorAll(".pdf-ghost")) old.remove();
+    const covers = page.items.filter((item) => item.kind === "box");
     for (const line of lines.get(page.from) ?? []) {
+      // A line under a cover is gone from the page (lifted, deleted or moved away with its background).
+      const [mx, my] = [line.x + line.w / 2, line.base - line.size * 0.3];
+      if (covers.some((item) => mx >= item.x && mx <= item.x + item.w && my >= item.y && my <= item.y + item.h)) continue;
       const ghost = el("i", "pdf-ghost");
       ghost.title = t("Click to select, drag to move, double click to rewrite");
       Object.assign(ghost.style, { left: `${line.x - 1}px`, top: `${line.base - line.size * 0.95}px`, width: `${line.w + 2}px`, height: `${line.size * 1.3}px` });
@@ -332,7 +369,7 @@ export async function openPdfEditor(root: string, path: string) {
       const tone = colours(thing.page, thing.x, thing.y, thing.w, thing.h);
       return liftText(thing.line, thing.page, tone.paper, tone.ink) as [Item & { kind: "box" }, Item];
     }
-    const cover: Item & { kind: "box" } = { kind: "box", x: thing.x, y: thing.y, w: thing.w, h: thing.h, color: "#ffffff" };
+    const cover: Item & { kind: "box" } = { kind: "box", x: thing.x, y: thing.y, w: thing.w, h: thing.h, color: "#ffffff", fixed: true };
     const piece = cutOut(thing.page, cover, thing.paper);
     return piece ? [cover, piece] : null;
   }
@@ -401,6 +438,44 @@ export async function openPdfEditor(root: string, path: string) {
       if (live) Object.assign(live.style, { left: `${item.x}px`, top: `${item.y}px` });
       if (done) changed();
     });
+  }
+
+  /**
+   * A double click inside a picture that was taken off the page: the smaller thing under the
+   * mouse (a line, a check box, a row of words) is taken out of it as a picture of its own, and
+   * the place it had in the bigger picture is painted with the colour around it.
+   */
+  function takeOut(page: Page, item: Item & { kind: "image" }, node: HTMLElement, event: MouseEvent) {
+    const shown = node.querySelector("img");
+    if (!shown?.naturalWidth) return;
+    const canvas = el("canvas");
+    canvas.width = shown.naturalWidth;
+    canvas.height = shown.naturalHeight;
+    const pen = canvas.getContext("2d")!;
+    pen.drawImage(shown, 0, 0);
+    const picture = pen.getImageData(0, 0, canvas.width, canvas.height);
+    const frame = node.getBoundingClientRect();
+    const [sx, sy] = [canvas.width / item.w, canvas.height / item.h]; // dots of the picture per point of the page
+    const found = inkLine(picture.data, canvas.width, canvas.height, ((event.clientX - frame.left) / zoom) * sx, ((event.clientY - frame.top) / zoom) * sy, Math.round(6 * sx));
+    if (!found || found.w * found.h > canvas.width * canvas.height * 0.8) return say(t("Nothing smaller to take out of this picture here."));
+    const [x, y] = [Math.max(0, found.x - 2), Math.max(0, found.y - 2)];
+    const [w, h] = [Math.min(canvas.width - x, found.w + 4), Math.min(canvas.height - y, found.h + 4)];
+    const piece = el("canvas");
+    piece.width = w;
+    piece.height = h;
+    piece.getContext("2d")!.drawImage(canvas, x, y, w, h, 0, 0, w, h);
+    pen.fillStyle = hexOf(found.paper);
+    pen.fillRect(x, y, w, h);
+    const [whole, part] = [canvas.toDataURL("image/png"), piece.toDataURL("image/png")];
+    item.data = whole.slice(whole.indexOf(",") + 1);
+    item.mime = "image/png";
+    const small: Item = { kind: "image", x: Math.round((item.x + x / sx) * 10) / 10, y: Math.round((item.y + y / sy) * 10) / 10, w: Math.round((w / sx) * 10) / 10, h: Math.round((h / sy) * 10) / 10, data: part.slice(part.indexOf(",") + 1), mime: "image/png" };
+    page.items.push(small);
+    picked = { page, item: small };
+    say(t("Taken out of the bigger picture: it moves on its own now."));
+    changed();
+    render();
+    box.focus({ preventScroll: true });
   }
 
   /** Removes the held thing from the page: all that is added is a cover in the colour of the paper. */
@@ -616,6 +691,12 @@ export async function openPdfEditor(root: string, path: string) {
 
   function itemNode(page: Page, item: Item): HTMLElement {
     const node = el("div", `pdf-item pdf-${item.kind}`);
+    if (item.kind === "box" && item.fixed) {
+      // The cover of something lifted: part of the paper now. Moving it would show the original again.
+      node.classList.add("pdf-fixed");
+      Object.assign(node.style, { left: `${item.x}px`, top: `${item.y}px`, width: `${item.w}px`, height: `${item.h}px`, background: item.color });
+      return node;
+    }
     Object.assign(node.style, { left: `${item.x}px`, top: `${item.y}px`, width: `${item.w}px` });
     if (item.kind !== "text") node.style.height = `${item.h}px`;
     if (item.kind === "text") {
@@ -648,7 +729,8 @@ export async function openPdfEditor(root: string, path: string) {
         getSelection()?.addRange(range);
       });
     }
-    node.addEventListener("dblclick", () => {
+    node.addEventListener("dblclick", (event) => {
+      if (item.kind === "image" && item.w > 30 && item.h > 30) return takeOut(page, item, node, event);
       if (item.kind !== "text" || (mine && editing)) return;
       picked = { page, item };
       editing = true;
@@ -790,6 +872,8 @@ export async function openPdfEditor(root: string, path: string) {
   }
   remove.addEventListener("click", removePicked);
   copy.addEventListener("click", duplicate);
+  back.addEventListener("click", () => travel(undone, redone));
+  forth.addEventListener("click", () => travel(redone, undone));
 
   let saving = false;
   async function saveNow() {
@@ -830,6 +914,10 @@ export async function openPdfEditor(root: string, path: string) {
       say("");
       render();
       return box.focus({ preventScroll: true });
+    }
+    if (!typing && event.ctrlKey && /^[zy]$/i.test(event.key)) {
+      event.preventDefault();
+      return event.key.toLowerCase() === "y" || event.shiftKey ? travel(redone, undone) : travel(undone, redone);
     }
     if (typing || (!picked && !held)) return;
     if (event.ctrlKey && event.key.toLowerCase() === "d") {

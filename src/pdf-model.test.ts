@@ -2,7 +2,7 @@
 import { readFileSync } from "node:fs";
 import { PDFDocument } from "pdf-lib";
 import { describe, expect, it } from "vitest";
-import { A4, type Item, type Page, colorParts, fitPicture, inkBox, liftText, openPdf, paperOf, textLines, wrapText, writePdf } from "./pdf-model";
+import { A4, type Item, type Page, colorParts, fitPicture, inkBox, inkLine, liftText, openPdf, paperOf, textLines, wrapText, writePdf } from "./pdf-model";
 
 // The fonts of Windows; on another system these tests have nothing to write with and are skipped.
 const fonts = "C:/Windows/Fonts";
@@ -84,7 +84,7 @@ describe("the file's own text", () => {
   });
   it("lifts a line: a cover where it was and the same words over it", () => {
     const [cover, words] = liftText(piece("Denný plán", 100, 51), { w: 595 }, "#fefefe", "#112233");
-    expect(cover).toEqual({ kind: "box", x: 99, y: 90, w: 54, h: 13, color: "#fefefe" });
+    expect(cover).toEqual({ kind: "box", x: 99, y: 90, w: 54, h: 13, color: "#fefefe", fixed: true });
     expect(words).toMatchObject({ kind: "text", x: 100, y: 90.3, text: "Denný plán", size: 10, color: "#112233" });
     expect(words.w).toBeGreaterThan(51);
   });
@@ -107,6 +107,14 @@ describe("picking a drawn thing out of a page's picture", () => {
   });
   it("finds nothing on empty paper", () => {
     expect(inkBox(data, width, height, 30, 5, 3)).toBeNull();
+  });
+  it("takes a row of letters in a picture as one thing", () => {
+    // Three "letters" 4 dots tall, 1 dot apart, and another thing far to the right.
+    const [w, h] = [120, 40];
+    const row = new Uint8ClampedArray(w * h * 4).fill(255);
+    const blot = (x0: number, x1: number) => { for (let y = 10; y < 14; y++) for (let x = x0; x < x1; x++) row.set([0, 0, 0, 255], (y * w + x) * 4); };
+    blot(20, 23), blot(24, 27), blot(28, 31), blot(80, 84);
+    expect(inkLine(row, w, h, 26, 12, 2)).toMatchObject({ x: 20, y: 10, w: 11, h: 4 });
   });
   it("takes a big tinted area as one thing once it knows the paper of the page", () => {
     // 200 × 200, white, with a cream box at (40..119, 50..99) and a dark line inside it.
