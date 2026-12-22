@@ -3,6 +3,7 @@
 
 import * as monaco from "monaco-editor";
 import { formatXml } from "./format";
+import { remember } from "./store";
 import editorWorker from "monaco-editor/editor/editor.worker?worker";
 import cssWorker from "monaco-editor/language/css/css.worker?worker";
 import htmlWorker from "monaco-editor/language/html/html.worker?worker";
@@ -87,12 +88,17 @@ monaco.languages.registerDocumentFormattingEditProvider("xml", {
   },
 });
 
+// Ctrl + mouse wheel makes the letters of the code bigger or smaller; the choice is kept.
+monaco.editor.EditorZoom.setZoomLevel(Number(localStorage.getItem("agentnook.editor.zoom")) || 0);
+monaco.editor.EditorZoom.onDidChangeZoomLevel((level) => remember("agentnook.editor.zoom", String(level)));
+
 export function createEditor(host: HTMLElement): monaco.editor.IStandaloneCodeEditor {
   applyEditorTheme();
   return monaco.editor.create(host, {
     model: null,
     automaticLayout: true, // follows the window when it is resized
     fontSize: 13,
+    mouseWheelZoom: true,
     minimap: { enabled: false }, // the window is narrow; the minimap would take a fifth of it
     scrollBeyondLastLine: false,
     renderWhitespace: "selection",

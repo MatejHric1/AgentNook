@@ -83,6 +83,8 @@ export async function openPdfEditor(root: string, path: string) {
   // --- State ---
   let dirty = false;
   let zoom = 1; // screen points per PDF point
+  let magnify = 1; // the reader's own zoom on top of it (Ctrl + mouse wheel)
+  let lastDown: { item: Item | null; at: number } = { item: null, at: 0 }; // to tell a double click on an item
   let picked: { page: Page; item: Item } | null = null;
   let editing = false; // the picked text is being typed into
   let placing: "text" | "box" | "cut" | "tick" | null = null;
@@ -312,7 +314,15 @@ export async function openPdfEditor(root: string, path: string) {
     const piece = el("canvas");
     piece.width = Math.max(1, Math.round(cover.w * scale));
     piece.height = Math.max(1, Math.round(cover.h * scale));
-    piece.getContext("2d")!.drawImage(canvas, Math.round(cover.x * scale), Math.round(cover.y * scale), piece.width, piece.height, 0, 0, piece.width, piece.height);
+    const pen = piece.getContext("2d")!;
+    pen.drawImage(canvas, Math.round(cover.x * scale), Math.round(cover.y * scale), piece.width, piece.height, 0, 0, piece.width, piece.height);
+    // What was lifted from here earlier is still in the page's picture, under its cover: the
+    // covers come along, or a heading moved away before would be in the cut-out a second time.
+    for (const item of page.items) {
+      if (item.kind !== "box" || !item.fixed || item === cover) continue;
+      pen.fillStyle = item.color;
+      pen.fillRect((item.x - cover.x) * scale, (item.y - cover.y) * scale, item.w * scale, item.h * scale);
+    }
     const url = piece.toDataURL("image/png");
     cover.color = paper ?? hexOf(dot(canvas, page, cover.x + 1, cover.y + 1));
     return { kind: "image", x: cover.x, y: cover.y, w: cover.w, h: cover.h, data: url.slice(url.indexOf(",") + 1), mime: "image/png", src: { from: page.from!, x: cover.x, y: cover.y, w: cover.w } };
@@ -736,7 +746,7 @@ export async function openPdfEditor(root: string, path: string) {
     const keptScroll = scroll.scrollTop;
     // As wide as the window allows, but letters should not get huge on a wide screen.
     const widest = Math.max(...pages.map((page) => page.w), 1);
-    zoom = Math.min(1.35, Math.max(0.3, (scroll.clientWidth - 60) / widest));
+    zoom = Math.min(1.35, Math.max(0.3, (scroll.clientWidth - 60) / widest)) * magnify;
     scroll.replaceChildren();
     pages.forEach((page, index) => {
       const row = el("div", "pdf-row");
@@ -910,6 +920,8 @@ export async function openPdfEditor(root: string, path: string) {
       const picture = el("img");
       picture.src = `data:${item.mime};base64,${item.data}`;
       picture.draggable = false;
+      // Its dots are read as soon as it is shown: a double click may come before the mouse ever moved over it.
+      if (item.w > 30 && item.h > 30) picture.addEventListener("load", () => dotsOf(item, node));
       node.append(picture);
     } else {
       node.style.background = item.color;
@@ -949,18 +961,23 @@ export async function openPdfEditor(root: string, path: string) {
       node.addEventListener("pointermove", inside);
       node.addEventListener("pointerleave", () => node.parentElement?.querySelector(".pdf-hover")?.remove());
     }
-    node.addEventListener("dblclick", (event) => {
-      if (item.kind === "image" && item.w > 30 && item.h > 30) return takeOut(page, item, node, event);
-      if (item.kind !== "text" || (mine && editing)) return;
-      picked = { page, item };
-      editing = true;
-      render();
-    });
     node.addEventListener("pointerdown", (event) => {
       if (event.button !== 0 || placing) return;
       event.stopPropagation();
       if (mine && editing) return; // typing: the mouse places the cursor
       event.preventDefault();
+      // A double click, told by the clock: the first click draws the page again (to show the
+      // selection), so the browser's own "dblclick" would never reach this new node.
+      const twice = lastDown.item === item && performance.now() - lastDown.at < 450;
+      lastDown = { item, at: twice ? 0 : performance.now() };
+      if (twice) {
+        if (item.kind === "image" && item.w > 30 && item.h > 30) return takeOut(page, item, node, event);
+        if (item.kind === "text") {
+          picked = { page, item };
+          editing = true;
+          return render();
+        }
+      }
       current = pages.indexOf(page);
       if (!mine) {
         commitText();
@@ -1109,6 +1126,16 @@ export async function openPdfEditor(root: string, path: string) {
     renderBar();
   }
   save.addEventListener("click", () => void saveNow());
+
+  // Ctrl + wheel: closer or further.
+  scroll.addEventListener("wheel", (event) => {
+    if (!event.ctrlKey) return;
+    event.preventDefault();
+    const part = scroll.scrollTop / Math.max(1, scroll.scrollHeight);
+    magnify = Math.min(2.5, Math.max(0.4, magnify * (event.deltaY < 0 ? 1.1 : 1 / 1.1)));
+    render();
+    scroll.scrollTop = part * scroll.scrollHeight;
+  }, { passive: false });
 
   // --- Keys, pasting, closing ---
 

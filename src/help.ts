@@ -21,6 +21,7 @@ const SHORTCUTS: [keys: string, what: string][] = [
   ["Ctrl+K", t("in the editor: tell the agent what to change right there")],
   ["@", t("mention a file of the project in the message")],
   ["Ctrl+E", t("project files and the code editor / back to the chat")],
+  [t("Ctrl+wheel"), t("in the editor and in the PDF editor: bigger or smaller")],
   ["Ctrl+Shift+E", t("the conversation beside the files / files alone")],
   ["Ctrl+S", t("save the file open in the editor")],
   ["F5", t("build and start the project (in Files)")],
