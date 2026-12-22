@@ -273,7 +273,42 @@ function renderTabs() {
       closeFile(path);
     });
     tab.append(label, close);
-    tab.addEventListener("click", () => void openFile(path));
+    tab.toggleAttribute("data-side", sides.some((side) => side.root === root && side.path === path));
+    tab.addEventListener("click", () => (tabDragged ? (tabDragged = false) : void openFile(path)));
+    tab.addEventListener("contextmenu", (event) => {
+      event.preventDefault();
+      const others = (openTabs.get(root) ?? []).filter((other) => other !== path).slice(0, 8);
+      showTreeMenu(event, [
+        [t("Open to the side"), () => void openSide(path)],
+        ...others.map((other): [string, () => void] => [t("Compare with {0}", other.split("/").pop()!), () => void compareFiles(other, path)]),
+        [t("Close"), () => closeFile(path)],
+      ]);
+    });
+    // Dragged onto the right half of the editor, a tab opens there, beside the file that is shown.
+    tab.addEventListener("pointerdown", (event) => {
+      if (event.button !== 0 || (event.target as HTMLElement).closest(".file-close")) return;
+      const [x, y] = [event.clientX, event.clientY];
+      let far = false;
+      const over = (e: PointerEvent) => {
+        const frame = codeRow.getBoundingClientRect();
+        return far && e.clientY > frame.top && e.clientY < frame.bottom && e.clientX > frame.left + frame.width / 2 && e.clientX < frame.right;
+      };
+      const move = (e: PointerEvent) => {
+        if (Math.hypot(e.clientX - x, e.clientY - y) > 12) far = true;
+        codeRow.toggleAttribute("data-drop", over(e));
+      };
+      const up = (e: PointerEvent) => {
+        window.removeEventListener("pointermove", move);
+        window.removeEventListener("pointerup", up);
+        codeRow.removeAttribute("data-drop");
+        if (!over(e)) return;
+        tabDragged = true; // the click that follows must not also show the file in the main editor
+        window.setTimeout(() => (tabDragged = false), 0);
+        void openSide(path);
+      };
+      window.addEventListener("pointermove", move);
+      window.addEventListener("pointerup", up);
+    });
     // The middle button closes a tab, as in a browser.
     tab.addEventListener("auxclick", (event) => event.button === 1 && closeFile(path));
     tabsEl.append(tab);
@@ -290,6 +325,9 @@ function closeFile(path: string, force = false) {
     return renderTabs();
   }
   askingClose = "";
+  // Its text is about to go: nothing may still be showing it.
+  for (const side of sides.filter((one) => one.root === root && one.path === path)) closeSide(side);
+  if (diffAgainst === file) closeDiff();
   const list = openTabs.get(root) ?? [];
   const index = list.indexOf(path);
   list.splice(index, 1);
@@ -678,12 +716,14 @@ const diffBar = document.querySelector<HTMLElement>("#diff-bar")!;
 let differ: import("monaco-editor").editor.IStandaloneDiffEditor | null = null;
 let diffPath: string | null = null;
 const spare: Model[] = []; // texts made only for the comparison
+let diffAgainst: OpenFile | null = null; // two files of the project are compared: this one is on the left
 let diffPlain = false; // the comparison only shows (Git): nothing to accept or put back
 let opensItself = false; // the view is being opened to show one file: do not reopen the last one
 
 function hideDiff() {
   if (diffPath === null) return;
   diffPath = null;
+  diffAgainst = null;
   diffHost.hidden = diffBar.hidden = true;
   differ?.setModel(null);
   for (const model of spare.splice(0)) model.dispose();
@@ -703,7 +743,7 @@ export function closeDiff() {
  * side is the real file: it can be edited and saved, and single changes taken back by the arrows
  * between the two sides. A deleted file shows only what was lost.
  */
-export async function showDiff(ask: { path: string; original: string; deleted: boolean; note?: string; text?: string }) {
+export async function showDiff(ask: { path: string; original: string; deleted: boolean; note?: string; text?: string; against?: OpenFile }) {
   if (!active || !isEditorOn()) return;
   if (!isOpen()) {
     opensItself = true;
@@ -730,7 +770,10 @@ export async function showDiff(ask: { path: string; original: string; deleted: b
       scrollBeyondLastLine: false,
       originalEditable: false,
     });
-    differ.getModifiedEditor().addCommand(monaco.KeyMod.CtrlCmd | monaco.KeyCode.KeyS, () => void save());
+    for (const one of [differ.getModifiedEditor(), differ.getOriginalEditor()]) {
+      one.addCommand(monaco.KeyMod.CtrlCmd | monaco.KeyCode.KeyS, () => void save());
+      one.onDidChangeModelContent(() => diffAgainst && (renderHead(), autosaveSoon()));
+    }
   }
   // The address tells Monaco the language; its scheme keeps the language server away from it.
   const temporary = (text: string, side: string) => {
@@ -740,14 +783,103 @@ export async function showDiff(ask: { path: string; original: string; deleted: b
     spare.push(model);
     return model;
   };
-  differ.setModel({ original: temporary(ask.original, "before"), modified: fixed ? temporary(ask.text ?? "", "after") : current!.model });
-  differ.updateOptions({ readOnly: fixed });
+  differ.setModel({ original: ask.against?.model ?? temporary(ask.original, "before"), modified: fixed ? temporary(ask.text ?? "", "after") : current!.model });
+  // Two files compared: both are real, both can be edited. Otherwise the left side is only "how it was".
+  differ.updateOptions({ readOnly: fixed, originalEditable: !!ask.against });
   diffPath = ask.path;
+  diffAgainst = ask.against ?? null;
   // With a `note` the bar only says what is compared; otherwise changes.ts fills it in.
   diffPlain = ask.note !== undefined;
   for (const id of ["#diff-revert", "#diff-accept"]) diffBar.querySelector<HTMLElement>(id)!.hidden = diffPlain;
   if (diffPlain) diffBar.querySelector("#diff-text")!.textContent = ask.note!;
 }
+
+/**
+ * Two files of the project next to each other with their differences marked (like Meld). Both
+ * sides are the real files: they can be edited and saved, the arrows between them carry a
+ * difference from the left file into the right one.
+ */
+export async function compareFiles(left: string, right: string) {
+  if (left === right) return;
+  await ensureEditor();
+  const here = root;
+  try {
+    const against = await load(left);
+    if (root !== here) return;
+    const name = (path: string) => path.split("/").pop()!;
+    await showDiff({ path: right, original: "", deleted: false, against, note: t("{0} ↔ {1} – both sides can be edited", name(left), name(right)) });
+    renderTabs();
+  } catch (error) {
+    showNote(t(String(error)));
+  }
+}
+
+// --- Files side by side ---
+// The main editor shows one file; up to two more can stand to its right, each in a small editor
+// of its own over the same text (so an edit here is the same edit there, and Save saves it).
+type Side = { root: string; path: string; el: HTMLElement; editor: import("monaco-editor").editor.IStandaloneCodeEditor };
+const sides: Side[] = [];
+let tabDragged = false;
+const codeRow = document.createElement("div");
+codeRow.className = "code-row";
+host.before(codeRow);
+codeRow.append(host);
+
+function closeSide(side: Side) {
+  side.editor.setModel(null);
+  side.editor.dispose();
+  side.el.remove();
+  sides.splice(sides.indexOf(side), 1);
+}
+
+async function openSide(path: string) {
+  await ensureEditor();
+  const here = root;
+  let file: OpenFile;
+  try {
+    file = await load(path);
+  } catch (error) {
+    return showNote(t(String(error)));
+  }
+  if (root !== here) return;
+  const mine = sides.filter((side) => side.root === root);
+  const there = mine.find((side) => side.path === path);
+  if (there) return there.editor.focus();
+  if (mine.length >= 2) closeSide(mine[mine.length - 1]); // three files next to each other is the most
+  const el = document.createElement("div");
+  el.className = "code-side";
+  const head = document.createElement("div");
+  head.className = "side-head";
+  const label = document.createElement("span");
+  label.textContent = path.split("/").pop()!;
+  label.title = path;
+  const close = document.createElement("button");
+  close.type = "button";
+  close.className = "icon";
+  close.textContent = "×";
+  close.title = t("Close this side");
+  const body = document.createElement("div");
+  body.className = "side-body";
+  head.append(label, close);
+  el.append(head, body);
+  codeRow.append(el);
+  const { monaco } = lib!;
+  const made = lib!.createEditor(body);
+  made.setModel(file.model);
+  made.addCommand(monaco.KeyMod.CtrlCmd | monaco.KeyCode.KeyS, () => void save());
+  made.onDidChangeModelContent(() => (renderHead(), autosaveSoon()));
+  const side: Side = { root, path, el, editor: made };
+  sides.push(side);
+  close.addEventListener("click", () => (closeSide(side), renderTabs()));
+  // A side view needs the code editor in the main place (not a designer or a comparison) to stand beside.
+  if (host.hidden) showDesign(false);
+  renderTabs();
+  made.focus();
+}
+// Each project has its own side views: only those of the shown project are seen.
+onFilesChange((what) => {
+  if (what === "project") for (const side of sides) side.el.hidden = side.root !== root;
+});
 
 /**
  * The files on disk may have changed (the agent worked, or files were put back): open files
@@ -1192,6 +1324,7 @@ function expandedIn(): Set<string> {
 }
 const refreshTree = () => fillFolder(tree, "", 0);
 let treeMenu: HTMLElement | null = null;
+let compareFrom: { root: string; path: string } | null = null; // the file picked in the tree as the left side of a comparison
 function closeTreeMenu() {
   treeMenu?.remove();
   treeMenu = null;
@@ -1359,6 +1492,14 @@ tree.addEventListener("contextmenu", (event) => {
   if (file && /\.pdf$/i.test(path ?? "")) {
     const where = root;
     entries.push([t("Edit the PDF"), () => void editPdf(where, path!)]);
+  }
+  if (file && !/\.(pdf|png|jpe?g|gif|webp|bmp|ico)$/i.test(file)) {
+    entries.push([t("Open to the side"), () => void openSide(file)]);
+    if (compareFrom && compareFrom.root === root && compareFrom.path !== file) {
+      const first = compareFrom.path;
+      entries.push([t("Compare with {0}", first.split("/").pop()!), () => void compareFiles(first, file)]);
+    }
+    entries.push([t("Select for comparing"), () => (compareFrom = { root, path: file })]);
   }
   if (file) entries.push([t("Open in its program"), () => outside(false)]);
   entries.push([t("Show in File Explorer"), () => outside(!!path)]);
