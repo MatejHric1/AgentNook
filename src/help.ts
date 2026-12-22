@@ -29,6 +29,8 @@ const SHORTCUTS: [keys: string, what: string][] = [
   ["F12", t("go to the definition of the name under the cursor (C#; also Ctrl+click)")],
   ["Shift+F12", t("list where the name under the cursor is used (C#)")],
   ["Delete", t("delete the selected control (form designer)")],
+  ["Ctrl+click", t("select several controls (form designer; or draw a frame with the mouse)")],
+  ["Ctrl+C / X / V", t("copy, cut and paste controls (form designer; Ctrl+drag leaves a copy)")],
   ["Enter", t("send the message")],
   ["Ctrl+V", t("paste a picture from the clipboard into the message")],
   ["Shift+Enter", t("new line in the message")],

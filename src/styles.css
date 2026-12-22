@@ -2682,3 +2682,15 @@ button.nuget-fold { display: block; width: 100%; text-align: left; background: n
 .debug-var[data-folded] b::before { content: "▸ "; color: var(--muted); }
 .debug-var[data-folded][data-open] b::before { content: "▾ "; }
 #debug-btn[data-running] { color: var(--accent); }
+
+/* The designer: several controls selected, snap lines, the selection frame, the line-up buttons */
+.wf[data-also] { outline: 1px dashed #3b82f6; z-index: 2; }
+.wf-guide { position: absolute; background: #2563eb; pointer-events: none; z-index: 6; }
+.wf-tabbody > .wf-guide, .wf-tabbody > .wf-lasso { margin: 3px; }
+.wf-lasso { position: absolute; border: 1px dashed #3b82f6; background: rgba(59, 130, 246, 0.12); pointer-events: none; z-index: 6; box-sizing: border-box; }
+.design-arrangers { display: flex; align-items: center; gap: 1px; padding-left: 6px; border-left: 1px solid var(--line); }
+.design-arrangers[hidden] { display: none; }
+.design-arrange { display: grid; place-items: center; width: 24px; height: 22px; padding: 0; border: 0; border-radius: 5px; background: none; color: var(--text); cursor: pointer; }
+.design-arrange:hover:not(:disabled) { background: var(--raised); }
+.design-arrange:disabled { opacity: 0.35; cursor: default; }
+.design-arrange:nth-child(4), .design-arrange:nth-child(7), .design-arrange:nth-child(10) { margin-left: 5px; }

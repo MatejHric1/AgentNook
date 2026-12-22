@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { type Control, type Form, addControl, addEvent, childrenOf, csString, cssColor, defaultEvent, dockOf, findHandler, formSize, formTemplate, handlerMethod, namespaceOf, layout, lookOf, newName, numbers, ownRect, pointExpr, removeControl, removeProp, renamed, reorder, setProp, stringValue, trayOf } from "./designer-model";
+import { type Control, type Form, addControl, addEvent, childrenOf, csString, cssColor, defaultEvent, dockOf, findHandler, formSize, formTemplate, handlerMethod, namespaceOf, layout, lookOf, newName, numbers, ownRect, pointExpr, removeControl, removeProp, arrange, snap, snippet, pasteControls, renamed, reorder, setProp, stringValue, trayOf } from "./designer-model";
 
 const control = (name: string, kind: string, props: Record<string, string> = {}, parent: string | null = ""): Control => ({
   name,
@@ -376,4 +376,81 @@ it("an ampersand marks the access key of a caption", async () => {
   expect(mnemonic("A && B")).toEqual({ text: "A & B", at: -1 });
   expect(mnemonic("plain")).toEqual({ text: "plain", at: -1 });
   expect(lookOf("Guna2ControlBox")).toBe("ControlBox");
+});
+
+describe("several controls at once", () => {
+  const a = { x: 10, y: 10, w: 100, h: 20 };
+  const b = { x: 40, y: 50, w: 60, h: 30 };
+  const c = { x: 200, y: 90, w: 40, h: 10 };
+  it("lines the others up to the first one", () => {
+    expect(arrange("left", [a, b])[1]).toEqual({ ...b, x: 10 });
+    expect(arrange("right", [a, b])[1]).toEqual({ ...b, x: 50 });
+    expect(arrange("center", [a, b])[1].x).toBe(30);
+    expect(arrange("bottom", [a, b])[1].y).toBe(0);
+    expect(arrange("size", [a, b])[1]).toEqual({ ...b, w: 100, h: 20 });
+    expect(arrange("left", [a, b])[0]).toEqual(a);
+  });
+  it("gives equal gaps and keeps the outermost ones", () => {
+    const out = arrange("across", [c, a, b]);
+    expect(out[0]).toEqual(c);
+    expect(out[1]).toEqual(a);
+    expect(out[2].x).toBe(125); // 10..110, gap 15, 125..185, gap 15, 200
+  });
+  it("deletes several controls in one go", () => {
+    const out = applied(removeControl(parsed(), ["button1", "panel1"], lineAt));
+    expect(out).toEqual(["void InitializeComponent()", "{", "    // ", "    // Form1", "    // ", "    ClientSize = new Size(400, 300);", "}", ""]);
+  });
+});
+
+describe("snap lines", () => {
+  const box = { w: 400, h: 300 };
+  const other = { x: 100, y: 100, w: 80, h: 24 };
+  it("catches a neighbour's edge and shows the line", () => {
+    const { rect, guides } = snap({ x: 103, y: 160, w: 50, h: 24 }, [other], box);
+    expect(rect.x).toBe(100);
+    expect(rect.y).toBe(160);
+    expect(guides).toEqual([{ x1: 100, y1: 100, x2: 100, y2: 184 }]);
+  });
+  it("keeps the usual gap beside a neighbour and the margin from the edge", () => {
+    expect(snap({ x: 184, y: 102, w: 50, h: 24 }, [other], box).rect).toEqual({ x: 186, y: 100, w: 50, h: 24 });
+    expect(snap({ x: 14, y: 200, w: 50, h: 24 }, [other], box).rect.x).toBe(12);
+    expect(snap({ x: 300, y: 266, w: 50, h: 24 }, [other], box).rect.y).toBe(264);
+  });
+  it("leaves alone what is far from every line", () => {
+    const far = { x: 240, y: 200, w: 33, h: 24 };
+    expect(snap(far, [other], box)).toEqual({ rect: far, guides: [] });
+  });
+  it("moves only the dragged edge when resizing", () => {
+    const { rect } = snap({ x: 100, y: 160, w: 77, h: 24 }, [other], box, { r: true });
+    expect(rect).toEqual({ x: 100, y: 160, w: 80, h: 24 });
+    expect(snap({ x: 97, y: 160, w: 60, h: 24 }, [other], box, { l: true }).rect).toEqual({ x: 100, y: 160, w: 57, h: 24 });
+  });
+});
+
+describe("copy and paste", () => {
+  it("writes a copy of a container with what is inside, under new names", () => {
+    const from = parsed();
+    from.controls[0].props.push({ name: "Location", value: "new Point(10, 20)", line: 9, end: 9 });
+    from.controls[1].props.push({ name: "Text", value: '"button1"', line: 13, end: 13 }, { name: "Tag", value: "panel1", line: 13, end: 13 });
+    const { names, edits } = pasteControls(from, [snippet(from, from.controls[0])], "", 16, 16, lineAt);
+    const out = applied(edits);
+    expect(names).toEqual(["panel2"]);
+    expect(out).toContain("    panel2 = new Panel();");
+    expect(out).toContain("    button2 = new Button();");
+    expect(out).toContain("    panel2.Controls.Add(button2);");
+    expect(out).toContain('    panel2.Name = "panel2";');
+    expect(out).toContain("    panel2.Location = new Point(26, 36);");
+    expect(out).toContain("    button2.TabIndex = 5;");
+    expect(out).toContain('    button2.Text = "button1";'); // the text stays, only the names move on
+    expect(out).toContain("    button2.Tag = panel2;");
+    expect(out.some((line) => line.includes("button2.Click"))).toBe(false);
+    expect(out.indexOf("    Controls.Add(panel2);")).toBe(out.indexOf("    Controls.Add(panel1);") - 1);
+    expect(out.slice(-2)).toEqual(["private Panel panel2;", "private Button button2;"]);
+  });
+  it("pastes into a container, in the old style when the file uses it", () => {
+    const from = parsed();
+    const out = applied(pasteControls({ ...from, uses_this: true, qualified: true }, [snippet(from, from.controls[1])], "panel1", 0, 0, lineAt).edits);
+    expect(out).toContain("    this.button2 = new System.Windows.Forms.Button();");
+    expect(out.indexOf("    this.panel1.Controls.Add(this.button2);")).toBe(out.indexOf("    panel1.Controls.Add(button1);") - 1);
+  });
 });

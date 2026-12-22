@@ -487,8 +487,9 @@ export function withDescendants(form: Form, name: string): Control[] {
 }
 
 /** The edits that delete a control with all that is inside it: every line that mentions them. */
-export function removeControl(form: Form, name: string, lineAt: (line: number) => string): Edit[] {
-  const gone = withDescendants(form, name);
+export function removeControl(form: Form, name: string | string[], lineAt: (line: number) => string): Edit[] {
+  // Several at once (a multiple selection): one of them may sit inside another, so no control twice.
+  const gone = [...new Set([name].flat().flatMap((one) => withDescendants(form, one)))];
   const names = new Set(gone.map((c) => c.name));
   const ranges: [number, number][] = [];
   const edits: Edit[] = [];
@@ -682,4 +683,222 @@ namespace ${namespace}
 }
 `;
   return { code, designer };
+}
+
+// --- Several controls at once: lining them up ---
+
+export type Arrange = "left" | "right" | "top" | "bottom" | "center" | "middle" | "width" | "height" | "size" | "across" | "down";
+
+/**
+ * Where the rectangles end up after "align lefts", "make the same size"… The first one is the
+ * model the others follow (the control selected last, as in Visual Studio). "across" and
+ * "down" keep the two outermost ones and give the ones between them equal gaps.
+ */
+export function arrange(how: Arrange, rects: Rect[]): Rect[] {
+  const first = rects[0];
+  if (!first) return [];
+  if (how === "across" || how === "down") {
+    const [at, len] = how === "across" ? (["x", "w"] as const) : (["y", "h"] as const);
+    const order = rects.map((_, i) => i).sort((a, b) => rects[a][at] - rects[b][at]);
+    const from = rects[order[0]][at];
+    const last = rects[order[order.length - 1]];
+    const free = last[at] + last[len] - from - rects.reduce((sum, r) => sum + r[len], 0);
+    const gap = rects.length > 1 ? free / (rects.length - 1) : 0;
+    const out = rects.map((r) => ({ ...r }));
+    let next = from;
+    for (const i of order) {
+      out[i][at] = Math.round(next);
+      next += rects[i][len] + gap;
+    }
+    return out;
+  }
+  return rects.map((r) => {
+    if (how === "left") return { ...r, x: first.x };
+    if (how === "right") return { ...r, x: first.x + first.w - r.w };
+    if (how === "top") return { ...r, y: first.y };
+    if (how === "bottom") return { ...r, y: first.y + first.h - r.h };
+    if (how === "center") return { ...r, x: Math.round(first.x + (first.w - r.w) / 2) };
+    if (how === "middle") return { ...r, y: Math.round(first.y + (first.h - r.h) / 2) };
+    if (how === "width") return { ...r, w: first.w };
+    if (how === "height") return { ...r, h: first.h };
+    return { ...r, w: first.w, h: first.h };
+  });
+}
+
+// --- Snap lines: a dragged control catches the edges of its neighbours ---
+
+/** A line to show while dragging, in the container's coordinates. */
+export type Guide = { x1: number; y1: number; x2: number; y2: number };
+/** Which edges a resize moves; null = the whole control is being moved. */
+export type Edges = { l?: boolean; r?: boolean; t?: boolean; b?: boolean } | null;
+
+/** The gap Windows Forms keeps between two controls, and between a control and its container's edge. */
+const GAP = 6;
+const MARGIN = 12;
+
+type Span = { start: number; size: number; cross: number; crossSize: number };
+type Hit = { delta: number; at: number; from: number; to: number };
+
+/** Everything one axis of `me` could catch: each hit says how far to move and where to draw the line. */
+function hits(me: Span, others: Span[], boxSize: number, moving: "both" | "start" | "end"): Hit[] {
+  const out: Hit[] = [];
+  const end = me.start + me.size;
+  const add = (point: number, target: number, other: Span | null) =>
+    out.push({
+      delta: target - point,
+      at: target,
+      from: Math.min(me.cross, other?.cross ?? me.cross),
+      to: Math.max(me.cross + me.crossSize, other ? other.cross + other.crossSize : 0),
+    });
+  for (const other of others) {
+    const otherEnd = other.start + other.size;
+    // Side by side (they overlap on the other axis): the usual gap between two controls.
+    const beside = me.cross < other.cross + other.crossSize && other.cross < me.cross + me.crossSize;
+    if (moving !== "end") {
+      add(me.start, other.start, other);
+      add(me.start, otherEnd, other);
+      if (beside) add(me.start, otherEnd + GAP, other);
+    }
+    if (moving !== "start") {
+      add(end, otherEnd, other);
+      add(end, other.start, other);
+      if (beside) add(end, other.start - GAP, other);
+    }
+    if (moving === "both") add(me.start + me.size / 2, other.start + other.size / 2, other);
+  }
+  if (moving !== "end") add(me.start, MARGIN, null);
+  if (moving !== "start") add(end, boxSize - MARGIN, null);
+  return out;
+}
+
+const across = (r: Rect): Span => ({ start: r.x, size: r.w, cross: r.y, crossSize: r.h });
+const down = (r: Rect): Span => ({ start: r.y, size: r.h, cross: r.x, crossSize: r.w });
+
+/**
+ * Pulls a moved (or resized) rectangle onto the nearest line of its neighbours when it is within
+ * `reach` points of one: same edges, same centres, the usual gap beside a neighbour, the usual
+ * margin from the container's edge. Returns the corrected rectangle and the lines to show.
+ */
+export function snap(rect: Rect, others: Rect[], box: { w: number; h: number }, edges: Edges = null, reach = 5): { rect: Rect; guides: Guide[] } {
+  const out = { ...rect };
+  const modes = {
+    x: edges ? (edges.l ? "start" : edges.r ? "end" : null) : "both",
+    y: edges ? (edges.t ? "start" : edges.b ? "end" : null) : "both",
+  } as const;
+  const nearest = (list: Hit[]) => list.reduce<Hit | null>((best, hit) => (Math.abs(hit.delta) <= reach && (!best || Math.abs(hit.delta) < Math.abs(best.delta)) ? hit : best), null);
+  const shift = (at: "x" | "y", len: "w" | "h", mode: "both" | "start" | "end", delta: number) => {
+    if (mode !== "end") out[at] += delta;
+    if (mode === "start") out[len] -= delta;
+    if (mode === "end") out[len] += delta;
+  };
+  if (modes.x) shift("x", "w", modes.x, nearest(hits(across(out), others.map(across), box.w, modes.x))?.delta ?? 0);
+  if (modes.y) shift("y", "h", modes.y, nearest(hits(down(out), others.map(down), box.h, modes.y))?.delta ?? 0);
+  // The lines: whatever the corrected rectangle now touches exactly, one line per place.
+  const guides: Guide[] = [];
+  const lines = (list: Hit[], make: (hit: Hit) => Guide) => {
+    const seen = new Map<number, Hit>();
+    for (const hit of list) {
+      if (Math.abs(hit.delta) > 0.01) continue;
+      const same = seen.get(hit.at);
+      if (same) (same.from = Math.min(same.from, hit.from)), (same.to = Math.max(same.to, hit.to));
+      else seen.set(hit.at, { ...hit });
+    }
+    for (const hit of seen.values()) guides.push(make(hit));
+  };
+  if (modes.x) lines(hits(across(out), others.map(across), box.w, modes.x), (hit) => ({ x1: hit.at, y1: hit.from, x2: hit.at, y2: hit.to }));
+  if (modes.y) lines(hits(down(out), others.map(down), box.h, modes.y), (hit) => ({ x1: hit.from, y1: hit.at, x2: hit.to, y2: hit.at }));
+  return { rect: out, guides };
+}
+
+// --- Copy and paste ---
+
+/** A control taken out of its form: what is needed to write it again, here or in another form. */
+export type Snippet = {
+  name: string;
+  kind: string;
+  type: string;
+  props: [string, string][];
+  /** ".Panel1" when it sits in a pane of a split container, otherwise "". */
+  pane: string;
+  children: Snippet[];
+  /** Entries of a menu or a bar. */
+  entries: Snippet[];
+};
+
+/** Copies a control with everything inside it. Handlers of events are not copied (as in Visual Studio). */
+export function snippet(form: Form, control: Control): Snippet {
+  const pick = (c: Control): Snippet => ({
+    name: c.name,
+    kind: c.kind,
+    type: c.class ?? c.kind,
+    props: c.props.map((p) => [p.name, p.value]),
+    pane: c.parent?.includes(".") ? c.parent.slice(c.parent.indexOf(".")) : "",
+    children: childrenOf(form, c.name).map(pick),
+    entries: c.items.map((item) => form.controls.find((other) => other.name === item)).filter((item): item is Control => !!item).map(pick),
+  });
+  return pick(control);
+}
+
+/**
+ * The edits that write copied controls into `parent` ("" = the form), moved by (dx, dy) from
+ * where they were. Each gets a new name of its kind (button1 → button2); values that mention a
+ * copied control follow its copy.
+ */
+export function pasteControls(form: Form, snippets: Snippet[], parent: string, dx: number, dy: number, lineAt: (line: number) => string): { names: string[]; edits: Edit[] } {
+  const self = form.uses_this ? "this." : "";
+  const indent = `${indentOf(lineAt(form.end_line))}    `;
+  const taken = new Set(form.controls.map((c) => c.name));
+  const names = new Map<string, string>();
+  const all: Snippet[] = [];
+  const walk = (s: Snippet) => {
+    const base = s.kind[0].toLowerCase() + s.kind.slice(1);
+    let n = 1;
+    while (taken.has(`${base}${n}`)) n++;
+    taken.add(`${base}${n}`);
+    names.set(s.name, `${base}${n}`);
+    all.push(s);
+    [...s.children, ...s.entries].forEach(walk);
+  };
+  snippets.forEach(walk);
+  const typeOf = (s: Snippet) => (form.qualified && !s.type.includes(".") && lookOf(s.kind) === s.kind ? `System.Windows.Forms.${s.type}` : s.type);
+  // "this.button1.Font" in a copied value has to become "this.button2.Font".
+  const follow = (value: string) => value.replace(/"(?:[^"\\]|\\.)*"|\b[A-Za-z_]\w*\b/g, (word) => names.get(word) ?? word);
+  let tab = Math.max(-1, ...form.controls.map((c) => numbers(prop(c.props, "TabIndex")?.value ?? "")[0] ?? -1));
+
+  const edits: Edit[] = [];
+  if (all.some((s) => COMPONENTS[s.kind]) && !form.has_components) {
+    edits.push({ line: form.body_line, text: `${indent}${self}components = new System.ComponentModel.Container();`, insert: true });
+  }
+  for (const s of all) edits.push({ line: form.create_after, text: `${indent}${self}${names.get(s.name)} = new ${typeOf(s)}(${COMPONENTS[s.kind] ? `${self}components` : ""});`, insert: true });
+
+  const formBlock = form.block_line ?? form.end_line;
+  const blockAt = aboveComments(formBlock, lineAt) - 1;
+  for (const s of all) {
+    const name = names.get(s.name)!;
+    const lines = ["// ", `// ${name}`, "// "];
+    for (const child of s.children) lines.push(`${self}${name}${child.pane}.Controls.Add(${self}${names.get(child.name)});`);
+    const list = STRIP_HEIGHT[s.kind] || s.kind === "ContextMenuStrip" ? "Items" : "DropDownItems";
+    for (const entry of s.entries) lines.push(`${self}${name}.${list}.Add(${self}${names.get(entry.name)});`);
+    for (const [key, value] of s.props) {
+      let written = follow(value);
+      if (key === "Name") written = `"${name}"`;
+      else if (key === "TabIndex") written = String(++tab);
+      else if (key === "Location" && snippets.includes(s)) {
+        const [x, y] = numbers(value);
+        written = pointExpr(form, Math.max(0, (x ?? 0) + dx), Math.max(0, (y ?? 0) + dy));
+      }
+      lines.push(`${self}${name}.${key} = ${written};`);
+    }
+    if (lines.length > 3) edits.push({ line: blockAt, text: lines.map((line) => indent + line).join("\n"), insert: true });
+  }
+
+  // The copies go on top of what is already there, in the order the originals lay in.
+  const owner = parent ? form.controls.find((c) => c.name === ownerName(parent)) : null;
+  const addBefore = owner ? ((owner.name === parent ? owner.add_line : null) ?? owner.block_line ?? owner.last_line + 1) : (form.add_line ?? formBlock);
+  for (const s of snippets) {
+    if (s.kind in COMPONENTS || ITEM_KINDS.has(s.kind)) continue;
+    edits.push({ line: addBefore - 1, text: `${indent}${self}${owner ? `${parent}.` : ""}Controls.Add(${self}${names.get(s.name)});`, insert: true });
+  }
+  for (const s of all) edits.push({ line: form.field_after, text: `${indentOf(lineAt(form.field_after))}private ${typeOf(s)} ${names.get(s.name)};`, insert: true });
+  return { names: snippets.map((s) => names.get(s.name)!), edits: merged(edits) };
 }

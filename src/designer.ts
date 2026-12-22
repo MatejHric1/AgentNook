@@ -12,7 +12,14 @@ import {
   type Edit,
   type Form,
   type Rect,
+  type Arrange,
+  type Guide,
+  type Snippet,
   addControl,
+  arrange,
+  pasteControls,
+  snap,
+  snippet,
   addEvent,
   childrenOf,
   csString,
@@ -85,6 +92,23 @@ const STRIP_ENTRY: Record<string, string> = { MenuStrip: "ToolStripMenuItem", To
 // Remembered while the app runs: which groups of the panels are folded, and the open tab.
 const folded = new Set<string>();
 let panelTab: "props" | "events" = "props";
+// What Ctrl+C took: kept while the app runs, so it can be pasted into another form too.
+let copied: { snippets: Snippet[]; names: string[]; pastes: number; last: string[] } | null = null;
+
+/** The pictures on the buttons that line controls up (16 × 16, drawn with the text colour). */
+const ARRANGE: [Arrange, string, string, number][] = [
+  ["left", "Align left edges", '<path d="M2 1v14"/><rect x="4" y="3" width="9" height="3"/><rect x="4" y="10" width="5" height="3"/>', 2],
+  ["center", "Align centres (left to right)", '<path d="M8 1v14"/><rect x="3" y="3" width="10" height="3"/><rect x="5" y="10" width="6" height="3"/>', 2],
+  ["right", "Align right edges", '<path d="M14 1v14"/><rect x="3" y="3" width="9" height="3"/><rect x="7" y="10" width="5" height="3"/>', 2],
+  ["top", "Align top edges", '<path d="M1 2h14"/><rect x="3" y="4" width="3" height="9"/><rect x="10" y="4" width="3" height="5"/>', 2],
+  ["middle", "Align middles (top to bottom)", '<path d="M1 8h14"/><rect x="3" y="3" width="3" height="10"/><rect x="10" y="5" width="3" height="6"/>', 2],
+  ["bottom", "Align bottom edges", '<path d="M1 14h14"/><rect x="3" y="3" width="3" height="9"/><rect x="10" y="7" width="3" height="5"/>', 2],
+  ["width", "Make the same width", '<path d="M2 8h12M4.5 5.5 2 8l2.5 2.5M11.5 5.5 14 8l-2.5 2.5"/>', 2],
+  ["height", "Make the same height", '<path d="M8 2v12M5.5 4.5 8 2l2.5 2.5M5.5 11.5 8 14l2.5-2.5"/>', 2],
+  ["size", "Make the same size", '<rect x="2" y="2" width="12" height="12"/><rect x="5.5" y="5.5" width="5" height="5"/>', 2],
+  ["across", "Equal gaps left to right", '<path d="M2 1v14M14 1v14"/><rect x="4.5" y="4" width="2.5" height="8"/><rect x="9" y="4" width="2.5" height="8"/>', 3],
+  ["down", "Equal gaps top to bottom", '<path d="M1 2h14M1 14h14"/><rect x="4" y="4.5" width="8" height="2.5"/><rect x="4" y="9" width="8" height="2.5"/>', 3],
+];
 
 /** The buttons on the edges of the Files view that show and hide the two side panels. */
 export type Rails = { tools: HTMLButtonElement; props: HTMLButtonElement };
@@ -92,6 +116,9 @@ export type Rails = { tools: HTMLButtonElement; props: HTMLButtonElement };
 export function mountDesigner(host: HTMLElement, doc: Doc, rails: Rails) {
   let form: Form | null = null;
   let selected: string | null = null; // a control's name, "" = the form itself
+  // The other controls selected along with it (Ctrl+click, a frame drawn with the mouse). They
+  // share its container; `selected` is the one the panels show and the others line up to.
+  const more = new Set<string>();
   const rects = new Map<string, Rect>(); // where each control was drawn, inside its parent
   const shownPage = new Map<string, string>(); // tab control → the page it is showing
   let request = 0;
@@ -117,10 +144,26 @@ export function mountDesigner(host: HTMLElement, doc: Doc, rails: Rails) {
   const textField = field(t("Text"), "text", "design-text");
   const nums = ["X", "Y", "W", "H"].map((label) => field(label, "number", "design-num"));
   bar.append(who, textField.wrap, ...nums.map((n) => n.wrap));
+  const arrangers = ARRANGE.map(([how, title, picture, least]) => {
+    const button = el("button", "design-arrange") as HTMLButtonElement;
+    button.type = "button";
+    button.title = t(title);
+    button.setAttribute("aria-label", t(title));
+    button.innerHTML = `<svg viewBox="0 0 16 16" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.2" stroke-linecap="round" stroke-linejoin="round">${picture}</svg>`;
+    button.addEventListener("click", () => lineUp(how));
+    return { button, least };
+  });
+  const arrangeBox = el("span", "design-arrangers");
+  arrangeBox.append(...arrangers.map((a) => a.button));
+  bar.append(arrangeBox);
   panelToggle(rails.tools, "agentnook.design.tools.hidden", tools, toolsEdge);
   panelToggle(rails.props, "agentnook.design.props.hidden", props, propsEdge);
 
   const byName = (name: string) => form?.controls.find((c) => c.name === name) ?? null;
+  /** Everything selected, the main one first. */
+  const picked = (): Control[] => [selected, ...more].map((name) => (name ? byName(name) : null)).filter((c): c is Control => !!c);
+  /** Can it be moved with the mouse? Not when it is docked, a tab's page, or not drawn right now. */
+  const movable = (control: Control) => !dockOf(control) && control.kind !== "TabPage" && control.parent !== null && rects.has(control.name);
   const textOf = (control: Control | null) => (control ? (stringValue(prop(control.props, "Text")?.value ?? "") ?? "") : "");
 
   /** Makes an icon on the edge show or hide one of the side panels (a hidden panel leaves only its icon). */
@@ -146,6 +189,7 @@ export function mountDesigner(host: HTMLElement, doc: Doc, rails: Rails) {
     form = parsed;
     if (libraryKey() !== toolsFor) renderTools(); // the form started (or stopped) using a library
     if (selected && !byName(selected)) selected = null;
+    for (const name of [...more]) if (!byName(name) || name === selected) more.delete(name);
     draw();
   }
 
@@ -189,7 +233,10 @@ export function mountDesigner(host: HTMLElement, doc: Doc, rails: Rails) {
 
     // The form itself: a click on its empty area selects it, the corner resizes it.
     win.addEventListener("pointerdown", (event) => {
-      if (event.target === client || title.contains(event.target as Node)) select("");
+      if (event.target !== client && !title.contains(event.target as Node)) return;
+      select("");
+      // Dragging over the form's empty area draws a frame: what it touches gets selected.
+      if (event.target === client && event.button === 0) band(event, "");
     });
     win.addEventListener("contextmenu", (event) => {
       if (event.target === client || title.contains(event.target as Node)) openMenu(event, "");
@@ -460,21 +507,187 @@ export function mountDesigner(host: HTMLElement, doc: Doc, rails: Rails) {
     node.addEventListener("pointerdown", (event) => {
       event.stopPropagation();
       if (event.button === 2) return; // the right button only opens the menu
-      select(control.name);
+      const adding = event.ctrlKey || event.shiftKey;
+      const was = control.name === selected || more.has(control.name);
+      // Its empty inside: on something that cannot be dragged (a docked panel, a tab's page, a
+      // pane) – or with Shift on any container – the mouse draws a selection frame in there.
+      const inside = (event.target as HTMLElement).closest<HTMLElement>("[data-container]");
+      const inner = inside && node.contains(inside) ? inside.dataset.container! : null;
+      if (event.button === 0 && inner !== null && (!free || inner !== control.name || event.shiftKey)) {
+        select(control.name);
+        return band(event, inner);
+      }
+      if (adding && event.button === 0) {
+        if (!was) toggle(control.name); // one already selected is dropped on release, unless it gets dragged
+      } else if (!was) select(control.name);
+      else if (control.name !== selected) lead(control.name);
       if (!free || event.button !== 0) return;
-      drag(event, (dx, dy, done) => {
-        const x = rect.x + dx;
-        const y = rect.y + dy;
-        const live = find(control.name);
-        if (live) Object.assign(live.style, { left: `${x}px`, top: `${y}px` });
-        if (done && (dx || dy)) commit([setProp(form!, control, "Location", pointExpr(form!, x, y), doc.line)]);
-      });
+      move(event, control, rect, adding && was);
     });
+    if (more.has(control.name)) node.dataset.also = "";
     if (control.name === selected) {
       node.dataset.selected = "";
-      if (free) addHandles(node, control, rect);
+      if (free && !more.size) addHandles(node, control, rect);
     }
     return node;
+  }
+
+  /** The controls beside this one (same container, not selected, drawn): what a dragged one can line up with. */
+  function neighbours(control: Control, skip: Set<string>): Rect[] {
+    return form!.controls.filter((c) => c.parent === control.parent && !skip.has(c.name) && rects.has(c.name)).map((c) => rects.get(c.name)!);
+  }
+
+  /** Shows the snap lines in the container of `name` (none = takes them away). */
+  function showGuides(name: string, guides: Guide[]) {
+    for (const old of host.querySelectorAll(".wf-guide")) old.remove();
+    const into = find(name)?.parentElement;
+    if (!into) return;
+    for (const guide of guides) {
+      const line = el("i", "wf-guide");
+      Object.assign(line.style, { left: `${guide.x1}px`, top: `${guide.y1}px`, width: `${Math.max(1, guide.x2 - guide.x1)}px`, height: `${Math.max(1, guide.y2 - guide.y1)}px` });
+      into.append(line);
+    }
+  }
+
+  /**
+   * Dragging a control moves everything selected with it. On the way it catches the lines of its
+   * neighbours (Alt switches that off); letting go with Ctrl held leaves a copy there instead.
+   */
+  function move(event: PointerEvent, control: Control, rect: Rect, dropOnClick: boolean) {
+    const group = picked().filter(movable);
+    if (!group.includes(control)) group.unshift(control);
+    const starts = group.map((c) => ({ control: c, rect: rects.get(c.name) ?? rect }));
+    const others = neighbours(control, new Set(group.map((c) => c.name)));
+    const into = find(control.name)?.parentElement;
+    const box = { w: into?.clientWidth ?? 0, h: into?.clientHeight ?? 0 };
+    drag(event, (dx, dy, done, e) => {
+      let to = { ...rect, x: rect.x + dx, y: rect.y + dy };
+      let guides: Guide[] = [];
+      if ((dx || dy) && !e.altKey) ({ rect: to, guides } = snap(to, others, box));
+      const [mx, my] = [to.x - rect.x, to.y - rect.y];
+      for (const start of starts) {
+        const live = find(start.control.name);
+        if (live) Object.assign(live.style, { left: `${start.rect.x + mx}px`, top: `${start.rect.y + my}px` });
+      }
+      showGuides(control.name, done ? [] : guides);
+      if (!done) return;
+      if (!mx && !my) return dropOnClick ? toggle(control.name) : undefined;
+      if (e.ctrlKey) return duplicate(group, control.parent ?? "", mx, my);
+      commit(starts.map((start) => setProp(form!, start.control, "Location", pointExpr(form!, start.rect.x + mx, start.rect.y + my), doc.line)));
+    });
+  }
+
+  /** The frame drawn with the mouse over the empty inside of a container: selects what it touches. */
+  function band(event: PointerEvent, container: string) {
+    const home = () => [...host.querySelectorAll<HTMLElement>("[data-container]")].find((node) => node.dataset.container === container);
+    const first = home();
+    if (!first) return;
+    const frame = first.getBoundingClientRect();
+    const [sx, sy] = [event.clientX - frame.left - first.clientLeft, event.clientY - frame.top - first.clientTop];
+    let lasso: HTMLElement | null = null;
+    drag(event, (dx, dy, done) => {
+      const area = { x: Math.min(sx, sx + dx), y: Math.min(sy, sy + dy), w: Math.abs(dx), h: Math.abs(dy) };
+      if (!lasso && Math.hypot(dx, dy) > 3) {
+        lasso = el("i", "wf-lasso");
+        home()?.append(lasso);
+      }
+      if (lasso) Object.assign(lasso.style, { left: `${area.x}px`, top: `${area.y}px`, width: `${area.w}px`, height: `${area.h}px` });
+      if (!done || !lasso) return;
+      lasso.remove();
+      const touched = form!.controls.filter((c) => {
+        const r = c.parent === container ? rects.get(c.name) : undefined;
+        return !!r && r.x < area.x + area.w && area.x < r.x + r.w && r.y < area.y + area.h && area.y < r.y + r.h;
+      });
+      if (touched.length) pick(touched.map((c) => c.name));
+    });
+  }
+
+  /** Selects these controls; the first one becomes the main one. */
+  function pick(names: string[]) {
+    selected = names[0] ?? null;
+    more.clear();
+    for (const name of names.slice(1)) more.add(name);
+    draw();
+    host.focus({ preventScroll: true });
+  }
+
+  /** Ctrl+click: adds a control to the selection, or takes it out again. */
+  function toggle(name: string) {
+    const main = selected ? byName(selected) : null;
+    const control = byName(name);
+    // Only controls of one container go together: lining up a button with one in another panel means nothing.
+    if (!main || !control || main.parent !== control.parent || control.parent === null) return select(name);
+    const names = [selected!, ...more];
+    pick(names.includes(name) ? names.filter((n) => n !== name) : [name, ...names]);
+  }
+
+  /** Makes another control of the selection the main one (the model the others line up to). */
+  function lead(name: string) {
+    pick([name, ...[selected!, ...more].filter((n) => n !== name)]);
+  }
+
+  /** Lines the selected controls up to the main one, or gives them its size, or equal gaps. */
+  function lineUp(how: Arrange) {
+    if (!form) return;
+    const group = picked().filter(movable);
+    const before = group.map((c) => rects.get(c.name)!);
+    const edits: Edit[] = [];
+    arrange(how, before).forEach((after, i) => {
+      if (after.x !== before[i].x || after.y !== before[i].y) edits.push(setProp(form!, group[i], "Location", pointExpr(form!, after.x, after.y), doc.line));
+      if (after.w !== before[i].w || after.h !== before[i].h) edits.push(setProp(form!, group[i], "Size", sizeExpr(form!, after.w, after.h), doc.line));
+    });
+    commit(edits);
+  }
+
+  // --- Copy, cut, paste ---
+
+  /** The selected controls as they are written, the topmost first (so the copies keep their order). */
+  const snippets = (group: Control[]) => [...group].sort((a, b) => a.z - b.z).map((c) => snippet(form!, c));
+  const copyable = () => picked().filter((c) => !ITEM_KINDS.has(c.kind));
+
+  function copy() {
+    const group = copyable();
+    if (!form || !group.length) return false;
+    copied = { snippets: snippets(group), names: group.map((c) => c.name), pastes: 0, last: [] };
+    return true;
+  }
+
+  /** Writes copies of `group` into `parent`, moved by (dx, dy), and selects them. */
+  function duplicate(group: Control[], parent: string, dx: number, dy: number) {
+    if (!form) return;
+    const added = pasteControls(form, snippets(group), parent, dx, dy, doc.line);
+    selected = added.names[0] ?? null;
+    more.clear();
+    for (const name of added.names.slice(1)) more.add(name);
+    commit(added.edits);
+  }
+
+  /**
+   * Ctrl+V. With the copied controls still selected the copies land a step beside them; with a
+   * container selected they go into it; otherwise next to the selected control (or onto the form).
+   */
+  function paste() {
+    if (!form?.found || !copied) return;
+    const main = selected ? byName(selected) : null;
+    const names = new Set(picked().map((c) => c.name));
+    // "The same" = the originals, or the copies the last paste made: pasting again steps on from them.
+    const exactly = (list: string[]) => list.length === names.size && list.every((name) => names.has(name));
+    const same = !!main && (exactly(copied.names) || exactly(copied.last));
+    let parent = main?.parent ?? "";
+    if (main && !same && CONTAINERS.has(lookOf(main.kind))) parent = main.name;
+    if (main && !same && lookOf(main.kind) === "TabControl") parent = shownPage.get(main.name) ?? childrenOf(form, main.name)[0]?.name ?? "";
+    const step = 16 * ++copied.pastes;
+    // Beside the originals keeps their places (plus a step); anywhere else starts near the corner.
+    const placed = copied.snippets.map((s) => numbers(s.props.find(([key]) => key === "Location")?.[1] ?? ""));
+    const [left, top] = [Math.min(...placed.map((p) => p[0] ?? 0)), Math.min(...placed.map((p) => p[1] ?? 0))];
+    const [dx, dy] = same ? [step, step] : [step - left, step + 8 - top];
+    const added = pasteControls(form, copied.snippets, parent, dx, dy, doc.line);
+    copied.last = added.names;
+    selected = added.names[0] ?? null;
+    more.clear();
+    for (const name of added.names.slice(1)) more.add(name);
+    commit(added.edits);
+    host.focus({ preventScroll: true });
   }
 
   /** Eight small squares around the selected control; dragging one resizes it. */
@@ -483,12 +696,23 @@ export function mountDesigner(host: HTMLElement, doc: Doc, rails: Rails) {
       const handle = el("i", `wf-handle wf-handle-${side}`);
       handle.addEventListener("pointerdown", (event) => {
         event.stopPropagation();
-        drag(event, (dx, dy, done) => {
+        const others = neighbours(control, new Set([control.name]));
+        const into = node.parentElement;
+        const box = { w: into?.clientWidth ?? 0, h: into?.clientHeight ?? 0 };
+        drag(event, (dx, dy, done, e) => {
           let { x, y, w, h } = rect;
           if (side.includes("e")) w += dx;
           if (side.includes("s")) h += dy;
           if (side.includes("w")) (x += dx), (w -= dx);
           if (side.includes("n")) (y += dy), (h -= dy);
+          // The dragged edge catches the neighbours' lines too (not with Alt).
+          let guides: Guide[] = [];
+          if (!e.altKey) {
+            const caught = snap({ x, y, w, h }, others, box, { l: side.includes("w"), r: side.includes("e"), t: side.includes("n"), b: side.includes("s") });
+            ({ x, y, w, h } = caught.rect);
+            guides = caught.guides;
+          }
+          showGuides(control.name, done ? [] : guides);
           w = Math.max(4, w);
           h = Math.max(4, h);
           Object.assign((find(control.name) ?? node).style, { left: `${x}px`, top: `${y}px`, width: `${w}px`, height: `${h}px` });
@@ -503,7 +727,7 @@ export function mountDesigner(host: HTMLElement, doc: Doc, rails: Rails) {
   }
 
   /** Follows the mouse from a press to the release; `move` gets how far it has gone. */
-  function drag(event: PointerEvent, move: (dx: number, dy: number, done: boolean) => void) {
+  function drag(event: PointerEvent, move: (dx: number, dy: number, done: boolean, at: PointerEvent) => void) {
     event.preventDefault();
     // Selecting a control redraws the form, so the pressed element may already be gone:
     // listen on the window instead of capturing the pointer on it.
@@ -511,11 +735,11 @@ export function mountDesigner(host: HTMLElement, doc: Doc, rails: Rails) {
     const startX = event.clientX;
     const startY = event.clientY;
     const delta = (e: PointerEvent): [number, number] => [Math.round(e.clientX - startX), Math.round(e.clientY - startY)];
-    const onMove = (e: PointerEvent) => move(...delta(e), false);
+    const onMove = (e: PointerEvent) => move(...delta(e), false, e);
     const onUp = (e: PointerEvent) => {
       target.removeEventListener("pointermove", onMove);
       target.removeEventListener("pointerup", onUp);
-      move(...delta(e), true);
+      move(...delta(e), true, e);
     };
     target.addEventListener("pointermove", onMove);
     target.addEventListener("pointerup", onUp);
@@ -527,8 +751,9 @@ export function mountDesigner(host: HTMLElement, doc: Doc, rails: Rails) {
   }
 
   function select(name: string | null) {
-    if (selected === name) return;
+    if (selected === name && !more.size) return;
     selected = name;
+    more.clear();
     draw();
     host.focus({ preventScroll: true });
   }
@@ -544,17 +769,20 @@ export function mountDesigner(host: HTMLElement, doc: Doc, rails: Rails) {
     const control = selected ? byName(selected) : null;
     const isForm = selected === "" && !!form?.found;
     const any = !!control || isForm;
-    who.textContent = control ? `${control.name} · ${control.kind}` : isForm ? t("Form") : t("Click a control to select it.");
+    const group = picked().filter(movable).length;
+    for (const { button, least } of arrangers) button.disabled = group < least;
+    arrangeBox.hidden = group < 2;
+    who.textContent = control && more.size ? t("{0} and {1} more", control.name, String(more.size)) : control ? `${control.name} · ${control.kind}` : isForm ? t("Form") : t("Click a control to select it.");
     const own = control ? control.props : (form?.props ?? []);
     textField.input.disabled = !any;
     textField.input.value = any ? (stringValue(prop(own, "Text")?.value ?? "") ?? "") : "";
     const rect = control ? rects.get(control.name) : null;
     const size = form ? formSize(form) : { w: 0, h: 0 };
     const values = control && rect ? [rect.x, rect.y, rect.w, rect.h] : isForm ? [0, 0, size.w, size.h] : null;
-    const movable = !!control && !!rect && !dockOf(control) && control.kind !== "TabPage";
+    const canMove = !!control && !!rect && !dockOf(control) && control.kind !== "TabPage";
     nums.forEach((num, i) => {
       num.input.value = values ? String(values[i]) : "";
-      num.input.disabled = control ? !movable : !(isForm && i >= 2);
+      num.input.disabled = control ? !canMove : !(isForm && i >= 2);
     });
     renderProps();
   }
@@ -680,10 +908,13 @@ export function mountDesigner(host: HTMLElement, doc: Doc, rails: Rails) {
     place(kind, parent, 16 + step, 24 + step);
   }
 
+  /** Deletes a control – and with it the rest of the selection, when it is one of several selected. */
   function remove(name: string) {
     if (!form || !byName(name)) return;
+    const names = name === selected || more.has(name) ? picked().map((c) => c.name) : [name];
     selected = null;
-    commit(removeControl(form, name, doc.line));
+    more.clear();
+    commit(removeControl(form, names, doc.line));
   }
 
   function rename(control: Control, next: string) {
@@ -723,7 +954,7 @@ export function mountDesigner(host: HTMLElement, doc: Doc, rails: Rails) {
     event.preventDefault();
     event.stopPropagation();
     closeMenu();
-    select(name);
+    if (name !== selected && !more.has(name)) select(name); // a right click on one of several keeps them all
     if (!form) return;
     const control = name ? byName(name) : null;
     const kind = control?.kind ?? "";
@@ -740,8 +971,13 @@ export function mountDesigner(host: HTMLElement, doc: Doc, rails: Rails) {
         entries.push([t("Bring to front"), () => commit(reorder(form!, control, true, doc.line))]);
         entries.push([t("Send to back"), () => commit(reorder(form!, control, false, doc.line))]);
       }
-      entries.push([t("Delete"), () => remove(control.name)]);
+      if (!ITEM_KINDS.has(kind)) {
+        entries.push([t("Copy"), () => void copy()]);
+        entries.push([t("Cut"), () => copy() && remove(control.name)]);
+      }
     }
+    if (copied) entries.push([t("Paste"), paste]);
+    if (control) entries.push([t("Delete"), () => remove(control.name)]);
     menu = el("div", "design-menu");
     for (const [label, run] of entries) {
       const item = el("button", "", label) as HTMLButtonElement;
@@ -1009,15 +1245,32 @@ export function mountDesigner(host: HTMLElement, doc: Doc, rails: Rails) {
     const move = step[event.key];
     const control = selected ? byName(selected) : null;
     if (event.key === "Escape") closeMenu();
-    if (event.key === "Delete" && control && event.target === host) {
+    if (event.target !== host || !form?.found) return;
+    if (event.key === "Delete" && control) {
       event.preventDefault();
       return remove(control.name);
     }
-    const rect = control ? rects.get(control.name) : null;
-    if (!move || !control || !rect || !form || event.target !== host || dockOf(control) || ITEM_KINDS.has(control.kind)) return;
+    // Ctrl+C / X / V work on the controls, Ctrl+A selects everything beside the selected one.
+    if (event.ctrlKey && !event.shiftKey && !event.altKey && "cxva".includes(event.key.toLowerCase())) {
+      const key = event.key.toLowerCase();
+      event.preventDefault();
+      if (key === "v") return paste();
+      if (key === "a") {
+        const inside = control?.parent ?? "";
+        const all = form.controls.filter((c) => c.parent === inside && rects.has(c.name)).map((c) => c.name);
+        return all.length ? pick(control && all.includes(control.name) ? [control.name, ...all.filter((n) => n !== control.name)] : all) : undefined;
+      }
+      if (copy() && key === "x" && control) remove(control.name);
+      return;
+    }
+    const group = picked().filter(movable);
+    if (!move || !group.length) return;
     event.preventDefault();
     const by = event.shiftKey ? 10 : 1;
-    commit([setProp(form, control, "Location", pointExpr(form, rect.x + move[0] * by, rect.y + move[1] * by), doc.line)]);
+    commit(group.map((c) => {
+      const rect = rects.get(c.name)!;
+      return setProp(form!, c, "Location", pointExpr(form!, rect.x + move[0] * by, rect.y + move[1] * by), doc.line);
+    }));
   });
 
   return { refresh };
