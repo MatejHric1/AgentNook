@@ -13,7 +13,8 @@ import { PDFArray, PDFDict, PDFDocument, PDFName, PDFRawStream, type PDFFont, ty
 export type FontFamily = "sans" | "serif" | "mono";
 /** Places and sizes are in points (1/72 inch), measured from the page's top left corner. */
 export type TextItem = { kind: "text"; x: number; y: number; w: number; text: string; size: number; bold: boolean; font: FontFamily; color: string };
-export type ImageItem = { kind: "image"; x: number; y: number; w: number; h: number; data: string; mime: "image/png" | "image/jpeg" };
+/** `src` = the picture was cut out of the file's page `from` at that place (in points): the text in it is still known. */
+export type ImageItem = { kind: "image"; x: number; y: number; w: number; h: number; data: string; mime: "image/png" | "image/jpeg"; src?: { from: number; x: number; y: number; w: number } };
 /** A filled box: white by default, to cover something on the page before writing over it. */
 /** `fixed` = it covers the place something was lifted from: it stays there and cannot be grabbed. */
 export type BoxItem = { kind: "box"; x: number; y: number; w: number; h: number; color: string; fixed?: boolean };

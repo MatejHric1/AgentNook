@@ -292,6 +292,7 @@ export async function openPdfEditor(root: string, path: string) {
       const ghost = el("i", "pdf-ghost");
       ghost.title = t("Click to select, drag to move, double click to rewrite");
       Object.assign(ghost.style, { left: `${line.x - 1}px`, top: `${line.base - line.size * 0.95}px`, width: `${line.w + 2}px`, height: `${line.size * 1.3}px` });
+      ghost.addEventListener("contextmenu", (event) => thingMenu(event, lineFrame(page, line)));
       ghost.addEventListener("pointerdown", (event) => {
         if (event.button !== 0 || placing) return;
         event.stopPropagation();
@@ -313,7 +314,7 @@ export async function openPdfEditor(root: string, path: string) {
     piece.getContext("2d")!.drawImage(canvas, Math.round(cover.x * scale), Math.round(cover.y * scale), piece.width, piece.height, 0, 0, piece.width, piece.height);
     const url = piece.toDataURL("image/png");
     cover.color = paper ?? hexOf(dot(canvas, page, cover.x + 1, cover.y + 1));
-    return { kind: "image", x: cover.x, y: cover.y, w: cover.w, h: cover.h, data: url.slice(url.indexOf(",") + 1), mime: "image/png" };
+    return { kind: "image", x: cover.x, y: cover.y, w: cover.w, h: cover.h, data: url.slice(url.indexOf(",") + 1), mime: "image/png", src: { from: page.from!, x: cover.x, y: cover.y, w: cover.w } };
   }
 
   /** The drawn thing of the file at a point of a page (in points, with one point of room around it), or null. */
@@ -326,6 +327,7 @@ export async function openPdfEditor(root: string, path: string) {
     if (covered) return null;
     const [px, py] = [Math.round(x * scale), Math.round(y * scale)];
     let found: Area | null = inkBox(picture.data, picture.width, picture.height, px, py, Math.round(8 * scale));
+    const small = !!found;
     if (!found && px >= 0 && py >= 0 && px < picture.width && py < picture.height) {
       // Nothing small here. Then perhaps the point is inside something big: a coloured band, a
       // tinted box. Those are told from the paper of the whole page.
@@ -344,8 +346,12 @@ export async function openPdfEditor(root: string, path: string) {
       }
     }
     if (!found) return null;
-    // One point of room around it, so the soft edge of the drawing is taken along too.
-    return { x: Math.floor(found.x / scale - 1), y: Math.floor(found.y / scale - 1), w: Math.ceil(found.w / scale + 2), h: Math.ceil(found.h / scale + 2), paper: hexOf(found.paper) };
+    // Found from beside a cover (the mouse reaches 8 points): the thing under that cover is no longer there.
+    const [cx, cy] = [(found.x + found.w / 2) / scale, (found.y + found.h / 2) / scale];
+    if (page.items.some((item) => item.kind === "box" && cx >= item.x && cx <= item.x + item.w && cy >= item.y && cy <= item.y + item.h)) return null;
+    // Room around it, so the soft edge of the drawing is taken along too (more for a big tinted area, whose edge fades into the paper).
+    const room = small ? 1 : 2;
+    return { x: Math.floor(found.x / scale - room), y: Math.floor(found.y / scale - room), w: Math.ceil(found.w / scale + room * 2), h: Math.ceil(found.h / scale + room * 2), paper: hexOf(found.paper) };
   }
 
   /** Shows, while the mouse moves over a page, the frame of the thing a double click would pick up. */
@@ -458,6 +464,35 @@ export async function openPdfEditor(root: string, path: string) {
     const [sx, sy] = [canvas.width / item.w, canvas.height / item.h]; // dots of the picture per point of the page
     const found = inkLine(picture.data, canvas.width, canvas.height, ((event.clientX - frame.left) / zoom) * sx, ((event.clientY - frame.top) / zoom) * sy, Math.round(6 * sx));
     if (!found || found.w * found.h > canvas.width * canvas.height * 0.8) return say(t("Nothing smaller to take out of this picture here."));
+    const keep = () => {
+      const whole = canvas.toDataURL("image/png");
+      item.data = whole.slice(whole.indexOf(",") + 1);
+      item.mime = "image/png";
+    };
+    // A picture cut out of the page still knows where from: a line of the page's text under the
+    // mouse comes out as real text, to be rewritten, not as a picture of it.
+    const src = item.src;
+    if (src && page.from === src.from) {
+      const grown = item.w / src.w;
+      const [ox, oy] = [src.x + (event.clientX - frame.left) / zoom / grown, src.y + (event.clientY - frame.top) / zoom / grown];
+      const line = (lines.get(src.from) ?? []).find((one) => ox >= one.x - 1 && ox <= one.x + one.w + 1 && oy >= one.base - one.size * 0.95 && oy <= one.base + one.size * 0.35);
+      if (line) {
+        const tone = colours(page, line.x - 1, line.base - line.size * 0.95, line.w + 2, line.size * 1.3);
+        const [cover, words] = liftText(line, page, tone.paper, tone.ink);
+        pen.fillStyle = tone.paper;
+        pen.fillRect((cover.x - src.x) * grown * sx, (cover.y - src.y) * grown * sy, cover.w * grown * sx, cover.h * grown * sy);
+        keep();
+        const tenth = (value: number) => Math.round(value * 10) / 10;
+        Object.assign(words, { x: tenth(item.x + (words.x - src.x) * grown), y: tenth(item.y + (words.y - src.y) * grown), w: Math.round(words.w * grown), size: tenth(words.size * grown) });
+        commitText();
+        page.items.push(words);
+        picked = { page, item: words };
+        editing = true;
+        say("");
+        changed();
+        return render();
+      }
+    }
     const [x, y] = [Math.max(0, found.x - 2), Math.max(0, found.y - 2)];
     const [w, h] = [Math.min(canvas.width - x, found.w + 4), Math.min(canvas.height - y, found.h + 4)];
     const piece = el("canvas");
@@ -466,9 +501,8 @@ export async function openPdfEditor(root: string, path: string) {
     piece.getContext("2d")!.drawImage(canvas, x, y, w, h, 0, 0, w, h);
     pen.fillStyle = hexOf(found.paper);
     pen.fillRect(x, y, w, h);
-    const [whole, part] = [canvas.toDataURL("image/png"), piece.toDataURL("image/png")];
-    item.data = whole.slice(whole.indexOf(",") + 1);
-    item.mime = "image/png";
+    keep();
+    const part = piece.toDataURL("image/png");
     const small: Item = { kind: "image", x: Math.round((item.x + x / sx) * 10) / 10, y: Math.round((item.y + y / sy) * 10) / 10, w: Math.round((w / sx) * 10) / 10, h: Math.round((h / sy) * 10) / 10, data: part.slice(part.indexOf(",") + 1), mime: "image/png" };
     page.items.push(small);
     picked = { page, item: small };
@@ -476,6 +510,101 @@ export async function openPdfEditor(root: string, path: string) {
     changed();
     render();
     box.focus({ preventScroll: true });
+  }
+
+  /** Turns a picture a quarter of a turn (around its middle). */
+  function turn(item: Item & { kind: "image" }, node: HTMLElement, right: boolean) {
+    const shown = node.querySelector("img");
+    if (!shown?.naturalWidth) return;
+    const canvas = el("canvas");
+    canvas.width = shown.naturalHeight;
+    canvas.height = shown.naturalWidth;
+    const pen = canvas.getContext("2d")!;
+    pen.translate(canvas.width / 2, canvas.height / 2);
+    pen.rotate(right ? Math.PI / 2 : -Math.PI / 2);
+    pen.drawImage(shown, -shown.naturalWidth / 2, -shown.naturalHeight / 2);
+    const url = canvas.toDataURL("image/png");
+    const [mx, my] = [item.x + item.w / 2, item.y + item.h / 2];
+    Object.assign(item, { data: url.slice(url.indexOf(",") + 1), mime: "image/png", w: item.h, h: item.w, x: Math.round(mx - item.h / 2), y: Math.round(my - item.w / 2) });
+    delete item.src; // turned: the page's text no longer lies where the picture shows it
+    changed();
+    render();
+  }
+
+  /** In front of everything, or behind everything of ours (the covers of lifted things stay at the very bottom). */
+  function restack(page: Page, item: Item, front: boolean) {
+    page.items.splice(page.items.indexOf(item), 1);
+    const bottom = page.items.filter((one) => one.kind === "box" && one.fixed).length ? page.items.reduce((at, one, i) => (one.kind === "box" && one.fixed ? i + 1 : at), 0) : 0;
+    if (front) page.items.push(item);
+    else page.items.splice(bottom, 0, item);
+    changed();
+    render();
+  }
+
+  // --- The menu of the right mouse button (our own: the browser's offers "Save image as") ---
+  let menu: HTMLElement | null = null;
+  const closeMenu = () => (menu?.remove(), (menu = null));
+  function openMenu(event: MouseEvent, entries: [string, () => void][]) {
+    event.preventDefault();
+    event.stopPropagation();
+    closeMenu();
+    if (!entries.length) return;
+    menu = el("div", "design-menu pdf-menu");
+    for (const [label, run] of entries) {
+      const entry = button(label, "", "");
+      entry.addEventListener("click", () => {
+        closeMenu();
+        run();
+      });
+      menu.append(entry);
+    }
+    const frame = box.getBoundingClientRect();
+    Object.assign(menu.style, { left: `${Math.min(event.clientX - frame.left, frame.width - 230)}px`, top: `${Math.min(event.clientY - frame.top, frame.height - entries.length * 30 - 16)}px` });
+    box.append(menu);
+  }
+  box.addEventListener("pointerdown", (event) => {
+    if (menu && !menu.contains(event.target as Node)) closeMenu();
+  }, true);
+
+  /** The menu of an item of ours. */
+  function itemMenu(event: MouseEvent, page: Page, item: Item) {
+    if (placing) return event.preventDefault();
+    if (picked?.item !== item) {
+      commitText();
+      held = null;
+      picked = { page, item };
+      editing = false;
+      render();
+    }
+    const node = scroll.querySelector<HTMLElement>(".pdf-item[data-picked]");
+    const entries: [string, () => void][] = [];
+    if (item.kind === "text") entries.push([t("Rewrite the text"), () => ((editing = true), render())]);
+    if (item.kind === "image" && node) {
+      if (item.w > 30 && item.h > 30) entries.push([t("Take out what is under the mouse"), () => takeOut(page, item, node, event)]);
+      entries.push([t("Turn right"), () => turn(item, node, true)], [t("Turn left"), () => turn(item, node, false)]);
+    }
+    entries.push([t("Copy"), duplicate], [t("Bring to front"), () => restack(page, item, true)], [t("Send to back"), () => restack(page, item, false)], [t("Delete"), removePicked]);
+    openMenu(event, entries);
+    box.focus({ preventScroll: true });
+  }
+
+  /** The menu of a thing of the page itself: it is selected first. */
+  function thingMenu(event: MouseEvent, thing: Held | null) {
+    if (placing || !thing) return event.preventDefault();
+    commitText();
+    const redraw = !!picked;
+    picked = null;
+    editing = false;
+    held = thing;
+    heldAt = 0;
+    if (redraw) render();
+    else (showHeld(), renderBar());
+    box.focus({ preventScroll: true });
+    openMenu(event, [
+      [thing.line ? t("Rewrite the text") : t("Take it off the page to move it"), () => void lift(thing, true)],
+      [t("Copy"), duplicate],
+      [t("Delete"), erase],
+    ]);
   }
 
   /** Removes the held thing from the page: all that is added is a cover in the colour of the paper. */
@@ -587,6 +716,10 @@ export async function openPdfEditor(root: string, path: string) {
       sheet.addEventListener("pointerdown", (event) => onPage(event, page, index, sheet));
       sheet.addEventListener("pointermove", (event) => hover(event, page, sheet));
       sheet.addEventListener("pointerleave", () => sheet.querySelector(".pdf-hover")?.remove());
+      sheet.addEventListener("contextmenu", (event) => {
+        const found = thingAt(page, ...pointOn(sheet, event));
+        thingMenu(event, found && { page, ...found });
+      });
       row.append(head, sheet);
       scroll.append(row);
     });
@@ -729,6 +862,7 @@ export async function openPdfEditor(root: string, path: string) {
         getSelection()?.addRange(range);
       });
     }
+    node.addEventListener("contextmenu", (event) => itemMenu(event, page, item));
     node.addEventListener("dblclick", (event) => {
       if (item.kind === "image" && item.w > 30 && item.h > 30) return takeOut(page, item, node, event);
       if (item.kind !== "text" || (mine && editing)) return;
@@ -902,6 +1036,10 @@ export async function openPdfEditor(root: string, path: string) {
       event.preventDefault();
       event.stopPropagation();
       return void saveNow();
+    }
+    if (event.key === "Escape" && menu) {
+      event.stopPropagation();
+      return void closeMenu();
     }
     if (event.key === "Escape" && (placing || picked || held)) {
       // Esc first leaves what is going on; only the next one closes the editor.
