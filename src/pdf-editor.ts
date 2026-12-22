@@ -7,7 +7,7 @@ import { invoke } from "@tauri-apps/api/core";
 import * as pdfjs from "pdfjs-dist";
 import workerUrl from "pdfjs-dist/build/pdf.worker.min.mjs?url";
 import { t } from "./i18n";
-import { A4, type FontFamily, type Item, type Page, type Piece, type TextItem, fitPicture, inkBox, liftText, openPdf, textLines, writePdf } from "./pdf-model";
+import { A4, type FontFamily, type Item, type Page, type Piece, type TextItem, fitPicture, inkBox, liftText, openPdf, paperOf, textLines, writePdf } from "./pdf-model";
 import { closePopup, guardPopup, openPopup } from "./popup";
 
 pdfjs.GlobalWorkerOptions.workerSrc = workerUrl;
@@ -86,10 +86,18 @@ export async function openPdfEditor(root: string, path: string) {
   let picked: { page: Page; item: Item } | null = null;
   let editing = false; // the picked text is being typed into
   let placing: "text" | "box" | "cut" | "tick" | null = null;
+  // Something of the file itself that a click selected: still part of the page, nothing is
+  // changed until it is dragged, deleted or copied. `line` = it is a line of text.
+  type Held = { page: Page; x: number; y: number; w: number; h: number; paper: string; line?: Piece };
+  let held: Held | null = null;
+  let heldAt = 0; // when it was clicked, to tell a double click
   let current = 0; // the page that new pictures and pages go to
   const canvases = new Map<number, HTMLCanvasElement>(); // the drawn pages of the file, by their number in it
   const lines = new Map<number, Piece[]>(); // the lines of text the file has on each of its pages
   const shapes = new Map<number, ImageData>(); // each drawn page without its text: where shapes are looked for
+  const papers = new Map<number, [number, number, number]>(); // the paper colour of each drawn page
+  type Area = { x: number; y: number; w: number; h: number; paper: [number, number, number] };
+  const areas = new Map<number, Area[]>(); // the big coloured areas already found on a page (in dots)
 
   // --- The bar ---
   const bar = el("div", "pdf-bar");
@@ -112,10 +120,11 @@ export async function openPdfEditor(root: string, path: string) {
   color.type = "color";
   color.title = t("Colour");
   const remove = button(t("Delete"), t("Delete the selected thing (Delete)"));
+  const copy = button(t("Copy"), t("Make a copy of the selected thing (Ctrl+D)"));
   const hint = el("span", "pdf-hint");
   const save = button(t("Save"), "Ctrl+S", "primary pdf-save");
   const style = el("span", "pdf-style");
-  style.append(fontPick, sizeBox, bold, color, remove);
+  style.append(fontPick, sizeBox, bold, color, copy, remove);
   bar.append(pointer, addText, addPicture, addTick, addBox, addCut, addPage, style, hint, save);
   const scroll = el("div", "pdf-scroll");
   body.append(bar, scroll);
@@ -131,7 +140,7 @@ export async function openPdfEditor(root: string, path: string) {
 
   function renderBar() {
     const item = picked?.item;
-    style.hidden = !item;
+    style.hidden = !item && !held;
     for (const node of [fontPick, sizeBox, bold]) node.hidden = item?.kind !== "text";
     color.hidden = !item || item.kind === "image";
     if (item?.kind === "text") {
@@ -235,26 +244,22 @@ export async function openPdfEditor(root: string, path: string) {
     return { paper: hexOf(paper), ink: ink === paper ? "#000000" : hexOf(ink) };
   }
 
-  /** Invisible frames over the file's own lines of text: they light up under the mouse, a double click lifts the line. */
+  /** The frame of a line of the file's text, as something that can be held. */
+  const lineFrame = (page: Page, line: Piece): Held => ({ page, x: line.x - 1, y: line.base - line.size * 0.95, w: line.w + 2, h: line.size * 1.3, paper: "#ffffff", line });
+
+  /** Invisible frames over the file's own lines of text: they light up under the mouse; a click selects the line, a double click lifts it to be rewritten. */
   function ghosts(page: Page, layer: HTMLElement) {
     if (page.from === null || page.locked) return;
     for (const old of layer.querySelectorAll(".pdf-ghost")) old.remove();
     for (const line of lines.get(page.from) ?? []) {
       const ghost = el("i", "pdf-ghost");
-      ghost.title = t("Double click to move or rewrite this text");
+      ghost.title = t("Click to select, drag to move, double click to rewrite");
       Object.assign(ghost.style, { left: `${line.x - 1}px`, top: `${line.base - line.size * 0.95}px`, width: `${line.w + 2}px`, height: `${line.size * 1.3}px` });
-      ghost.addEventListener("dblclick", (event) => {
+      ghost.addEventListener("pointerdown", (event) => {
+        if (event.button !== 0 || placing) return;
         event.stopPropagation();
-        commitText();
-        const tone = colours(page, line.x - 1, line.base - line.size * 0.95, line.w + 2, line.size * 1.3);
-        const [cover, words] = liftText(line, page, tone.paper, tone.ink);
-        page.items.push(cover, words);
-        picked = { page, item: words };
-        editing = false;
-        current = pages.indexOf(page);
-        changed();
-        render();
-        box.focus({ preventScroll: true });
+        event.preventDefault();
+        grab(event, lineFrame(page, line));
       });
       layer.prepend(ghost);
     }
@@ -281,7 +286,26 @@ export async function openPdfEditor(root: string, path: string) {
     const scale = picture.width / page.w;
     // Something already lifted is not found a second time: its place is covered now.
     const covered = page.items.some((item) => item.kind === "box" && x >= item.x && x <= item.x + item.w && y >= item.y && y <= item.y + item.h);
-    const found = covered ? null : inkBox(picture.data, picture.width, picture.height, x * scale, y * scale, Math.round(8 * scale));
+    if (covered) return null;
+    const [px, py] = [Math.round(x * scale), Math.round(y * scale)];
+    let found: Area | null = inkBox(picture.data, picture.width, picture.height, px, py, Math.round(8 * scale));
+    if (!found && px >= 0 && py >= 0 && px < picture.width && py < picture.height) {
+      // Nothing small here. Then perhaps the point is inside something big: a coloured band, a
+      // tinted box. Those are told from the paper of the whole page.
+      let sheet = papers.get(page.from!);
+      if (!sheet) papers.set(page.from!, (sheet = paperOf(picture.data, picture.width, picture.height)));
+      const at = (py * picture.width + px) * 4;
+      const tinted = Math.abs(picture.data[at] - sheet[0]) + Math.abs(picture.data[at + 1] - sheet[1]) + Math.abs(picture.data[at + 2] - sheet[2]) > 36;
+      if (tinted) {
+        // Found once, remembered: the mouse asks again with every move over it.
+        const known = areas.get(page.from!) ?? [];
+        found = known.find((area) => px >= area.x && py >= area.y && px < area.x + area.w && py < area.y + area.h) ?? null;
+        if (!found) {
+          found = inkBox(picture.data, picture.width, picture.height, px, py, 1, sheet);
+          if (found) areas.set(page.from!, [...known, found]);
+        }
+      }
+    }
     if (!found) return null;
     // One point of room around it, so the soft edge of the drawing is taken along too.
     return { x: Math.floor(found.x / scale - 1), y: Math.floor(found.y / scale - 1), w: Math.ceil(found.w / scale + 2), h: Math.ceil(found.h / scale + 2), paper: hexOf(found.paper) };
@@ -292,7 +316,8 @@ export async function openPdfEditor(root: string, path: string) {
     const layer = sheet.querySelector<HTMLElement>(".pdf-layer")!;
     let frame = layer.querySelector<HTMLElement>(".pdf-hover");
     const target = event.target as HTMLElement;
-    const found = placing || event.buttons || target.closest(".pdf-item, .pdf-ghost") ? null : thingAt(page, ...pointOn(sheet, event));
+    let found = placing || event.buttons || target.closest(".pdf-item, .pdf-ghost") ? null : thingAt(page, ...pointOn(sheet, event));
+    if (found && held && held.page === page && held.x === found.x && held.y === found.y) found = null; // already framed
     if (!found) return void frame?.remove();
     if (!frame) {
       frame = el("i", "pdf-hover");
@@ -301,21 +326,114 @@ export async function openPdfEditor(root: string, path: string) {
     Object.assign(frame.style, { left: `${found.x}px`, top: `${found.y}px`, width: `${found.w}px`, height: `${found.h}px` });
   }
 
-  /**
-   * A double click on something of the page that is not text (a check box, a line, a logo):
-   * the thing under the mouse is found in the page's picture and lifted like a cut-out.
-   */
-  function liftThing(page: Page, x: number, y: number) {
-    const found = thingAt(page, x, y);
-    if (!found) return say(t("Nothing to pick up here – use \"Cut out\" and draw a frame around it."));
-    const cover: Item & { kind: "box" } = { kind: "box", x: found.x, y: found.y, w: found.w, h: found.h, color: "#ffffff" };
-    const piece = cutOut(page, cover, found.paper);
-    if (!piece) return;
+  /** What covers a held thing where it was, and the item that takes its place (a text, or a picture of it). */
+  function parts(thing: Held): [Item & { kind: "box" }, Item] | null {
+    if (thing.line) {
+      const tone = colours(thing.page, thing.x, thing.y, thing.w, thing.h);
+      return liftText(thing.line, thing.page, tone.paper, tone.ink) as [Item & { kind: "box" }, Item];
+    }
+    const cover: Item & { kind: "box" } = { kind: "box", x: thing.x, y: thing.y, w: thing.w, h: thing.h, color: "#ffffff" };
+    const piece = cutOut(thing.page, cover, thing.paper);
+    return piece ? [cover, piece] : null;
+  }
+
+  /** Takes the held thing off the page: from now on it is an item of ours, where it was is covered. */
+  function lift(thing: Held, write: boolean): Item | null {
+    const made = parts(thing);
+    if (!made) return null;
     commitText();
-    page.items.push(cover, piece);
-    picked = { page, item: piece };
+    thing.page.items.push(...made);
+    picked = { page: thing.page, item: made[1] };
+    editing = write && made[1].kind === "text";
+    held = null;
+    say(editing ? "" : t("Drag it where it should be; Delete removes it from the page."));
+    changed();
+    render();
+    if (!editing) box.focus({ preventScroll: true });
+    return made[1];
+  }
+
+  /** Draws the frame of the held thing (without drawing everything again: a double click must still find its target). */
+  function showHeld() {
+    for (const old of scroll.querySelectorAll(".pdf-held")) old.remove();
+    if (!held) return;
+    const layer = scroll.querySelectorAll<HTMLElement>(".pdf-layer")[pages.indexOf(held.page)];
+    if (!layer) return;
+    const frame = el("i", "pdf-held");
+    Object.assign(frame.style, { left: `${held.x}px`, top: `${held.y}px`, width: `${held.w}px`, height: `${held.h}px` });
+    layer.append(frame);
+    layer.querySelector(".pdf-hover")?.remove();
+  }
+
+  /**
+   * A press on something of the file itself. A click selects it (Delete then removes it, the
+   * bar can copy it), dragging takes it off the page and moves it, a second click right after
+   * the first lifts it – a text to be rewritten.
+   */
+  function grab(event: PointerEvent, thing: Held) {
+    current = pages.indexOf(thing.page);
+    const again = held && held.page === thing.page && held.x === thing.x && held.y === thing.y && performance.now() - heldAt < 450;
+    if (again) return void lift(thing, true);
+    commitText();
+    const redraw = !!picked || editing;
+    picked = null;
     editing = false;
-    say(t("Drag it where it should be; Delete removes it from the page."));
+    held = thing;
+    heldAt = performance.now();
+    say(t("Drag it to move it, Delete removes it, \"Copy\" makes another one."));
+    if (redraw) render();
+    else (showHeld(), renderBar());
+    box.focus({ preventScroll: true });
+    let item: Item | null = null;
+    let from: [number, number] = [0, 0];
+    let failed = false;
+    drag(event, (dx, dy, done) => {
+      if (failed) return;
+      if (!item) {
+        if (Math.hypot(dx, dy) * zoom < 4) return; // a click with a shaky hand is not a drag
+        item = lift(thing, false);
+        if (!item) return void (failed = true);
+        from = [item.x, item.y];
+      }
+      item.x = Math.round(from[0] + dx);
+      item.y = Math.round(from[1] + dy);
+      const live = scroll.querySelector<HTMLElement>(".pdf-item[data-picked]");
+      if (live) Object.assign(live.style, { left: `${item.x}px`, top: `${item.y}px` });
+      if (done) changed();
+    });
+  }
+
+  /** Removes the held thing from the page: all that is added is a cover in the colour of the paper. */
+  function erase() {
+    if (!held) return;
+    const made = parts(held);
+    if (!made) return;
+    held.page.items.push(made[0]);
+    held = null;
+    say(t("Removed from the page."));
+    changed();
+    render();
+    box.focus({ preventScroll: true });
+  }
+
+  /** A copy of what is selected, a little to the side: of an item of ours, or of a thing of the page (which stays where it is). */
+  function duplicate() {
+    commitText();
+    let page: Page;
+    let like: Item;
+    if (held) {
+      const made = parts(held);
+      if (!made) return;
+      [page, like] = [held.page, made[1]];
+    } else if (picked && picked.page.items.includes(picked.item)) {
+      [page, like] = [picked.page, picked.item];
+    } else return;
+    const item: Item = { ...like, x: Math.round(like.x + 12), y: Math.round(like.y + 12) };
+    page.items.push(item);
+    picked = { page, item };
+    editing = false;
+    held = null;
+    say(t("Drag the copy where it should be."));
     changed();
     render();
     box.focus({ preventScroll: true });
@@ -394,15 +512,11 @@ export async function openPdfEditor(root: string, path: string) {
       sheet.addEventListener("pointerdown", (event) => onPage(event, page, index, sheet));
       sheet.addEventListener("pointermove", (event) => hover(event, page, sheet));
       sheet.addEventListener("pointerleave", () => sheet.querySelector(".pdf-hover")?.remove());
-      sheet.addEventListener("dblclick", (event) => {
-        if (placing || (event.target as HTMLElement).closest(".pdf-item, .pdf-ghost")) return;
-        const frame = sheet.getBoundingClientRect();
-        liftThing(page, (event.clientX - frame.left) / zoom, (event.clientY - frame.top) / zoom);
-      });
       row.append(head, sheet);
       scroll.append(row);
     });
     scroll.scrollTop = keptScroll;
+    showHeld();
     renderBar();
   }
 
@@ -476,10 +590,18 @@ export async function openPdfEditor(root: string, path: string) {
         render();
       });
     }
-    if (picked || !wasCurrent) {
+    // Something of the file under the mouse: it is selected, and moved if the mouse drags on.
+    const found = placing ? null : thingAt(page, x, y);
+    if (found) {
+      event.preventDefault();
+      return grab(event, { page, ...found });
+    }
+    if (picked || held || !wasCurrent) {
       commitText();
       picked = null;
+      held = null;
       editing = false;
+      say("");
       render();
     }
   }
@@ -540,6 +662,7 @@ export async function openPdfEditor(root: string, path: string) {
       current = pages.indexOf(page);
       if (!mine) {
         commitText();
+        held = null;
         picked = { page, item };
         editing = false;
         render();
@@ -581,6 +704,7 @@ export async function openPdfEditor(root: string, path: string) {
     commitText();
     editing = false;
     picked = null;
+    held = null;
     placing = placing === what ? null : what;
     say(placing ? words : "");
     render();
@@ -656,6 +780,7 @@ export async function openPdfEditor(root: string, path: string) {
   });
 
   function removePicked() {
+    if (held) return erase();
     if (!picked) return;
     picked.page.items.splice(picked.page.items.indexOf(picked.item), 1);
     picked = null;
@@ -664,6 +789,7 @@ export async function openPdfEditor(root: string, path: string) {
     render();
   }
   remove.addEventListener("click", removePicked);
+  copy.addEventListener("click", duplicate);
 
   let saving = false;
   async function saveNow() {
@@ -693,18 +819,28 @@ export async function openPdfEditor(root: string, path: string) {
       event.stopPropagation();
       return void saveNow();
     }
-    if (event.key === "Escape" && (placing || picked)) {
+    if (event.key === "Escape" && (placing || picked || held)) {
       // Esc first leaves what is going on; only the next one closes the editor.
       event.stopPropagation();
       commitText();
       placing = null;
       editing = false;
       picked = null;
+      held = null;
       say("");
       render();
       return box.focus({ preventScroll: true });
     }
-    if (typing || !picked) return;
+    if (typing || (!picked && !held)) return;
+    if (event.ctrlKey && event.key.toLowerCase() === "d") {
+      event.preventDefault();
+      return duplicate();
+    }
+    if (!picked) {
+      // A thing of the page is only held: Delete removes it, nothing else applies yet.
+      if (event.key === "Delete" || event.key === "Backspace") (event.preventDefault(), erase());
+      return;
+    }
     const step: Record<string, [number, number]> = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1] };
     if (event.key === "Delete" || event.key === "Backspace") {
       event.preventDefault();
@@ -745,7 +881,7 @@ export async function openPdfEditor(root: string, path: string) {
 
   render();
   box.focus({ preventScroll: true });
-  if (base && pages.some((page) => page.from !== null)) say(t("Double click a text, a box or a line of the page to move it; \"Cut out\" takes a whole area."));
+  if (base && pages.some((page) => page.from !== null)) say(t("Click anything on the page to select it: drag moves it, Delete removes it, a double click rewrites a text."));
 }
 
 /** Closes the editor (used by tests and by whoever opens something else in its place). */

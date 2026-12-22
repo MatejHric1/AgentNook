@@ -257,27 +257,30 @@ export function liftText(line: Piece, page: { w: number }, paper: string, ink: s
  * the nearest dot of another colour (within `reach` dots) everything touching it is collected.
  * Returns its frame in dots and the paper's colour – or null when there is nothing there, or
  * the thing is most of the page (a background).
+ *
+ * Inside a big coloured area (a band behind a heading, a tinted box) the colour around the point
+ * is the area's own, so nothing is found. For those, pass the `sheet` – the paper of the whole
+ * page (`paperOf`): then everything that is not that paper and touches the point is one thing.
  */
-export function inkBox(data: Uint8ClampedArray, width: number, height: number, px: number, py: number, reach: number): { x: number; y: number; w: number; h: number; paper: [number, number, number] } | null {
+export function inkBox(data: Uint8ClampedArray, width: number, height: number, px: number, py: number, reach: number, sheet?: [number, number, number]): { x: number; y: number; w: number; h: number; paper: [number, number, number] } | null {
   px = Math.round(px);
   py = Math.round(py);
   if (px < 0 || py < 0 || px >= width || py >= height) return null;
-  // The paper: sampled on a square around the point, far enough to be outside a small thing.
-  const votes = new Map<number, number>();
-  const ring = reach * 3;
-  for (let step = -ring; step <= ring; step += 2) {
-    for (const [x, y] of [[px + step, py - ring], [px + step, py + ring], [px - ring, py + step], [px + ring, py + step]]) {
-      if (x < 0 || y < 0 || x >= width || y >= height) continue;
-      const i = (y * width + x) * 4;
-      const key = ((data[i] >> 3) << 10) | ((data[i + 1] >> 3) << 5) | (data[i + 2] >> 3);
-      votes.set(key, (votes.get(key) ?? 0) + 1);
+  let paper = sheet;
+  if (!paper) {
+    // The paper: sampled on a square around the point, far enough to be outside a small thing.
+    const votes = new Votes();
+    const ring = reach * 3;
+    for (let step = -ring; step <= ring; step += 2) {
+      for (const [x, y] of [[px + step, py - ring], [px + step, py + ring], [px - ring, py + step], [px + ring, py + step]]) {
+        if (x >= 0 && y >= 0 && x < width && y < height) votes.add(data, (y * width + x) * 4);
+      }
     }
+    paper = votes.winner();
   }
-  let top = 0;
-  let key = 0x7fff; // white, should there be no votes at all
-  for (const [colour, count] of votes) if (count > top) (top = count), (key = colour);
-  const paper: [number, number, number] = [((key >> 10) << 3) | 4, (((key >> 5) & 31) << 3) | 4, ((key & 31) << 3) | 4];
-  const ink = (at: number) => Math.abs(data[at * 4] - paper[0]) + Math.abs(data[at * 4 + 1] - paper[1]) + Math.abs(data[at * 4 + 2] - paper[2]) > 60;
+  // A pale tint (cream on white) is still a thing when the whole page says what paper is.
+  const least = sheet ? 36 : 60;
+  const ink = (at: number) => Math.abs(data[at * 4] - paper[0]) + Math.abs(data[at * 4 + 1] - paper[1]) + Math.abs(data[at * 4 + 2] - paper[2]) > least;
 
   // The nearest dot that is not paper.
   let start = -1;
@@ -295,7 +298,7 @@ export function inkBox(data: Uint8ClampedArray, width: number, height: number, p
   const todo = [start];
   seen[start] = 1;
   let [left, right, up, down, count] = [width, 0, height, 0, 0];
-  const most = width * height * 0.3;
+  const most = width * height * (sheet ? 0.6 : 0.3);
   while (todo.length) {
     const at = todo.pop()!;
     const [x, y] = [at % width, Math.floor(at / width)];
@@ -314,6 +317,33 @@ export function inkBox(data: Uint8ClampedArray, width: number, height: number, p
     }
   }
   return { x: left, y: up, w: right - left + 1, h: down - up + 1, paper };
+}
+
+/**
+ * Counts colours (in steps of 8, so nearly equal shades count as one) and names the commonest –
+ * as the exact colour first seen of that shade, so a cover painted with it cannot be told from the paper.
+ */
+class Votes {
+  private counts = new Map<number, number>();
+  private exact = new Map<number, [number, number, number]>();
+  add(data: Uint8ClampedArray, i: number) {
+    const key = ((data[i] >> 3) << 10) | ((data[i + 1] >> 3) << 5) | (data[i + 2] >> 3);
+    this.counts.set(key, (this.counts.get(key) ?? 0) + 1);
+    if (!this.exact.has(key)) this.exact.set(key, [data[i], data[i + 1], data[i + 2]]);
+  }
+  winner(): [number, number, number] {
+    let top = 0;
+    let key = -1;
+    for (const [colour, count] of this.counts) if (count > top) (top = count), (key = colour);
+    return this.exact.get(key) ?? [255, 255, 255]; // white, should there be no votes at all
+  }
+}
+
+/** The paper of a whole page: the commonest colour of its picture (every 8th dot is looked at). */
+export function paperOf(data: Uint8ClampedArray, width: number, height: number): [number, number, number] {
+  const votes = new Votes();
+  for (let y = 0; y < height; y += 8) for (let x = 0; x < width; x += 8) votes.add(data, (y * width + x) * 4);
+  return votes.winner();
 }
 
 /** The size a picture gets when it is put on a page: its own, but no more than 60 % of the page. */

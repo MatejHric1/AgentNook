@@ -2,7 +2,7 @@
 import { readFileSync } from "node:fs";
 import { PDFDocument } from "pdf-lib";
 import { describe, expect, it } from "vitest";
-import { A4, type Item, type Page, colorParts, fitPicture, inkBox, liftText, openPdf, textLines, wrapText, writePdf } from "./pdf-model";
+import { A4, type Item, type Page, colorParts, fitPicture, inkBox, liftText, openPdf, paperOf, textLines, wrapText, writePdf } from "./pdf-model";
 
 // The fonts of Windows; on another system these tests have nothing to write with and are skipped.
 const fonts = "C:/Windows/Fonts";
@@ -107,5 +107,21 @@ describe("picking a drawn thing out of a page's picture", () => {
   });
   it("finds nothing on empty paper", () => {
     expect(inkBox(data, width, height, 30, 5, 3)).toBeNull();
+  });
+  it("takes a big tinted area as one thing once it knows the paper of the page", () => {
+    // 200 × 200, white, with a cream box at (40..119, 50..99) and a dark line inside it.
+    const [w, h] = [200, 200];
+    const big = new Uint8ClampedArray(w * h * 4).fill(255);
+    for (let y = 50; y < 100; y++) for (let x = 40; x < 120; x++) big.set([253, 236, 208, 255], (y * w + x) * 4);
+    for (let x = 50; x < 110; x++) big.set([30, 30, 30, 255], (80 * w + x) * 4);
+    // In the middle of the cream there is only cream around: nothing to find.
+    expect(inkBox(big, w, h, 80, 62, 3)).toBeNull();
+    const sheet = paperOf(big, w, h);
+    expect(sheet.every((part) => part > 245)).toBe(true);
+    expect(inkBox(big, w, h, 80, 62, 1, sheet)).toMatchObject({ x: 40, y: 50, w: 80, h: 50 });
+    // The line inside it is still found on its own.
+    expect(inkBox(big, w, h, 80, 79, 3)).toMatchObject({ x: 50, y: 80, w: 60, h: 1 });
+    // And white paper is nothing, whichever way it is asked.
+    expect(inkBox(big, w, h, 150, 150, 1, sheet)).toBeNull();
   });
 });
